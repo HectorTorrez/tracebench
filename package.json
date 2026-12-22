@@ -1,0 +1,18 @@
+{
+  "name": "tracebench",
+  "private": true,
+  "packageManager": "pnpm@11.23.0",
+  "scripts": {
+    "dev": "./scripts/dev.sh",
+    "dev:api": "DB_PATH=\"${DB_PATH:-$PWD/tracebench.db}\" go run -C apps/api .",
+    "dev:web": "pnpm --filter tracebench-web dev",
+    "build": "make build",
+    "build:web": "pnpm --filter tracebench-web build",
+    "build:api": "go build -C apps/api -o ../../bin/tracebench .",
+    "start": "make start",
+    "test": "make test",
+    "test:api": "go vet -C apps/api ./... && go test -C apps/api ./...",
+    "test:web": "pnpm --filter tracebench-web test",
+    "test:e2e": "make test-e2e"
+  }
+}

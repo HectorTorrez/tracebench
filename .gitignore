@@ -1,0 +1,11 @@
+bin/
+node_modules/
+apps/web/dist/
+apps/api/static/dist/*
+!apps/api/static/dist/.gitkeep
+*.db
+*.db-shm
+*.db-wal
+.DS_Store
+*.db.key
+apps/web/test-results/

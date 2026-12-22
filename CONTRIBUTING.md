@@ -1,0 +1,33 @@
+# Contributing
+
+You need Go 1.27+, Node 24+ and pnpm.
+
+```sh
+pnpm install
+make dev     # API on :4680, web page with hot reload on :4681
+make test    # Go and web checks
+make build   # one binary with everything, in bin/tracebench
+make smoke   # runs the example project file with that binary
+```
+
+`make dev` stops if port 4680 is taken. Use another one with `ADDR=127.0.0.1:4690 make dev`. It keeps its data in `tracebench.db`; set `DB_PATH` to try something without touching it.
+
+## Where things are
+
+- `apps/api`: the Go server. `internal/agent` runs the tests, `internal/store` is the database, `internal/otlp` reads traces, `internal/api` is the HTTP API and `internal/cli` the terminal commands.
+- `apps/web`: the React app. Its texts are written in English and translated in `src/es.ts`; the compiler rejects one without a translation.
+- `examples`: a small external agent, and a project file for `tracebench test`.
+
+## Before opening a pull request
+
+- Run `make test`. A bug fix comes with a test that failed before it.
+- Existing databases must keep working: a change to the schema needs a migration in `internal/store`.
+- Keep it small. Prefer plain code over a new dependency or setting.
+- Add a line to `CHANGELOG.md` if people using TraceBench will notice the change.
+- Never commit a database, its `.key` file or real traces.
+
+Report security problems privately, as [SECURITY.md](SECURITY.md) explains.
+
+## Releases
+
+Move the entries in `CHANGELOG.md` under the new version and push a tag such as `v0.1.0`. The release workflow runs the tests, builds the binaries and publishes them with their checksums.

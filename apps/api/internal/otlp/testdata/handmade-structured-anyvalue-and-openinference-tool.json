@@ -1,0 +1,108 @@
+{
+ "resourceSpans": [
+  {
+   "scopeSpans": [
+    {
+     "spans": [
+      {
+       "traceId": "6898d5abcc11922423b2f229fc6374a5",
+       "spanId": "aaaaaaaaaaaaaaaa",
+       "name": "chat m",
+       "startTimeUnixNano": "1766400000000000000",
+       "endTimeUnixNano": "1766400000005000000",
+       "attributes": [
+        {
+         "key": "gen_ai.operation.name",
+         "value": {
+          "stringValue": "chat"
+         }
+        },
+        {
+         "key": "gen_ai.input.messages",
+         "value": {
+          "arrayValue": {
+           "values": [
+            {
+             "kvlistValue": {
+              "values": [
+               {
+                "key": "role",
+                "value": {
+                 "stringValue": "user"
+                }
+               },
+               {
+                "key": "parts",
+                "value": {
+                 "arrayValue": {
+                  "values": [
+                   {
+                    "kvlistValue": {
+                     "values": [
+                      {
+                       "key": "type",
+                       "value": {
+                        "stringValue": "text"
+                       }
+                      },
+                      {
+                       "key": "content",
+                       "value": {
+                        "stringValue": "Will it rain?"
+                       }
+                      }
+                     ]
+                    }
+                   }
+                  ]
+                 }
+                }
+               }
+              ]
+             }
+            }
+           ]
+          }
+         }
+        }
+       ]
+      },
+      {
+       "traceId": "6898d5abcc11922423b2f229fc6374a5",
+       "spanId": "bbbbbbbbbbbbbbbb",
+       "name": "get_forecast",
+       "startTimeUnixNano": "1766400000006000000",
+       "endTimeUnixNano": "1766400000011000000",
+       "attributes": [
+        {
+         "key": "openinference.span.kind",
+         "value": {
+          "stringValue": "TOOL"
+         }
+        },
+        {
+         "key": "tool.name",
+         "value": {
+          "stringValue": "get_forecast"
+         }
+        },
+        {
+         "key": "input.value",
+         "value": {
+          "stringValue": "{\"city\":\"Lima\"}"
+         }
+        },
+        {
+         "key": "output.value",
+         "value": {
+          "stringValue": "5"
+         }
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

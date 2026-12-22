@@ -1,0 +1,14 @@
+import { fileURLToPath } from "node:url";
+import tailwindcss from "@tailwindcss/vite";
+import react from "@vitejs/plugin-react";
+import { defineConfig } from "vite";
+
+// ADDR is where the API listens. One that listens everywhere is reached through localhost.
+const addr = process.env.ADDR || "127.0.0.1:4680";
+const server = `http://${addr.replace(/^(0\.0\.0\.0|\[::\])?:/, "127.0.0.1:")}`;
+
+export default defineConfig({
+  plugins: [react(), tailwindcss()],
+  resolve: { alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) } },
+  server: { port: 4681, strictPort: true, proxy: { "/api": server, "/v1": server, "/auth": server } },
+});

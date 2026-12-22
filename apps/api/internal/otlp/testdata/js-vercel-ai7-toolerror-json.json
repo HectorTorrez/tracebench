@@ -1,0 +1,467 @@
+{
+ "resourceSpans": [
+  {
+   "resource": {
+    "attributes": [
+     {
+      "key": "service.name",
+      "value": {
+       "stringValue": "dx-vercel"
+      }
+     },
+     {
+      "key": "telemetry.sdk.language",
+      "value": {
+       "stringValue": "nodejs"
+      }
+     },
+     {
+      "key": "telemetry.sdk.name",
+      "value": {
+       "stringValue": "opentelemetry"
+      }
+     },
+     {
+      "key": "telemetry.sdk.version",
+      "value": {
+       "stringValue": "3.2.0"
+      }
+     }
+    ]
+   },
+   "scopeSpans": [
+    {
+     "scope": {
+      "name": "gen_ai"
+     },
+     "spans": [
+      {
+       "traceId": "5a004665c86cb6e5e84b937480411351",
+       "spanId": "9e53d699435e0e9b",
+       "parentSpanId": "a096f5750f841623",
+       "name": "chat gpt-fake-1",
+       "kind": 3,
+       "startTimeUnixNano": "1797958555670000000",
+       "endTimeUnixNano": "1797958555684283958",
+       "attributes": [
+        {
+         "key": "gen_ai.operation.name",
+         "value": {
+          "stringValue": "chat"
+         }
+        },
+        {
+         "key": "gen_ai.provider.name",
+         "value": {
+          "stringValue": "openai"
+         }
+        },
+        {
+         "key": "gen_ai.request.model",
+         "value": {
+          "stringValue": "gpt-fake-1"
+         }
+        },
+        {
+         "key": "gen_ai.system_instructions",
+         "value": {
+          "stringValue": "[{\"type\":\"text\",\"content\":\"You are a weather assistant.\"}]"
+         }
+        },
+        {
+         "key": "gen_ai.input.messages",
+         "value": {
+          "stringValue": "[{\"role\":\"user\",\"parts\":[{\"type\":\"text\",\"content\":\"Will it rain in Lima?\"}]}]"
+         }
+        },
+        {
+         "key": "gen_ai.tool.definitions",
+         "value": {
+          "stringValue": "[{\"type\":\"function\",\"name\":\"get_forecast\",\"inputSchema\":{\"$schema\":\"http://json-schema.org/draft-07/schema#\",\"type\":\"object\",\"properties\":{\"city\":{\"type\":\"string\"}},\"required\":[\"city\"],\"additionalProperties\":false},\"description\":\"Rain chance\"}]"
+         }
+        },
+        {
+         "key": "gen_ai.client.operation.duration",
+         "value": {
+          "doubleValue": 0.013322916999999962
+         }
+        },
+        {
+         "key": "server.address",
+         "value": {
+          "stringValue": "127.0.0.1"
+         }
+        },
+        {
+         "key": "server.port",
+         "value": {
+          "intValue": 4753
+         }
+        },
+        {
+         "key": "gen_ai.response.finish_reasons",
+         "value": {
+          "arrayValue": {
+           "values": [
+            {
+             "stringValue": "tool-calls"
+            }
+           ]
+          }
+         }
+        },
+        {
+         "key": "gen_ai.response.id",
+         "value": {
+          "stringValue": "chatcmpl-1"
+         }
+        },
+        {
+         "key": "gen_ai.response.model",
+         "value": {
+          "stringValue": "gpt-fake-1"
+         }
+        },
+        {
+         "key": "gen_ai.usage.input_tokens",
+         "value": {
+          "intValue": 50
+         }
+        },
+        {
+         "key": "gen_ai.usage.output_tokens",
+         "value": {
+          "intValue": 9
+         }
+        },
+        {
+         "key": "gen_ai.usage.cache_read.input_tokens",
+         "value": {
+          "intValue": 0
+         }
+        },
+        {
+         "key": "gen_ai.output.messages",
+         "value": {
+          "stringValue": "[{\"role\":\"assistant\",\"parts\":[{\"type\":\"tool_call\",\"id\":\"call_1\",\"name\":\"get_forecast\",\"arguments\":{\"city\":\"Lima\"}}],\"finish_reason\":\"tool_call\"}]"
+         }
+        }
+       ],
+       "status": {},
+       "flags": 257
+      },
+      {
+       "traceId": "5a004665c86cb6e5e84b937480411351",
+       "spanId": "4f1c23253dbecda0",
+       "parentSpanId": "a096f5750f841623",
+       "name": "execute_tool get_forecast",
+       "kind": 1,
+       "startTimeUnixNano": "1797958555684000000",
+       "endTimeUnixNano": "1797958555684897333",
+       "attributes": [
+        {
+         "key": "gen_ai.operation.name",
+         "value": {
+          "stringValue": "execute_tool"
+         }
+        },
+        {
+         "key": "gen_ai.tool.name",
+         "value": {
+          "stringValue": "get_forecast"
+         }
+        },
+        {
+         "key": "gen_ai.tool.call.id",
+         "value": {
+          "stringValue": "call_1"
+         }
+        },
+        {
+         "key": "gen_ai.tool.type",
+         "value": {
+          "stringValue": "function"
+         }
+        },
+        {
+         "key": "gen_ai.tool.call.arguments",
+         "value": {
+          "stringValue": "{\"city\":\"Lima\"}"
+         }
+        },
+        {
+         "key": "gen_ai.execute_tool.duration",
+         "value": {
+          "doubleValue": 5.7041999999967176e-05
+         }
+        }
+       ],
+       "events": [
+        {
+         "attributes": [
+          {
+           "key": "exception.type",
+           "value": {
+            "stringValue": "Error"
+           }
+          },
+          {
+           "key": "exception.message",
+           "value": {
+            "stringValue": "upstream timed out"
+           }
+          },
+          {
+           "key": "exception.stacktrace",
+           "value": {
+            "stringValue": "Error: upstream timed out\n    at Object.execute (file:/app/dx/js/run-fail.mjs:16:256)\n    at executeTool (file:/app/dx/js/node_modules/@ai-sdk/provider-utils/dist/utils-DU_wvgOM.js:3822:22)\n    at executeTool.next (<anonymous>)\n    at execute (file:/app/dx/js/node_modules/ai/dist/core-DyTXdX13.js:1760:25)\n    at AsyncLocalStorage.run (node:internal/async_local_storage/async_context_frame:65:14)\n    at AsyncLocalStorageContextManager.with (/app/dx/js/node_modules/@opentelemetry/context-async-hooks/dist/AsyncLocalStorageContextManager.cjs:45:34)\n    at ContextAPI.with (/app/dx/js/node_modules/@ai-sdk/otel/node_modules/@opentelemetry/api/build/src/api/context.js:51:46)\n    at OpenTelemetry.executeTool (file:/app/dx/js/node_modules/@ai-sdk/otel/dist/index.js:1106:22)\n    at wrappedExecute (file:/app/dx/js/node_modules/ai/dist/core-DyTXdX13.js:3557:28)\n    at executeTool (file:/app/dx/js/node_modules/ai/dist/core-DyTXdX13.js:3562:17)"
+           }
+          }
+         ],
+         "name": "exception",
+         "timeUnixNano": "1797958555684869958"
+        }
+       ],
+       "status": {
+        "code": 2,
+        "message": "upstream timed out"
+       },
+       "flags": 257
+      },
+      {
+       "traceId": "5a004665c86cb6e5e84b937480411351",
+       "spanId": "a096f5750f841623",
+       "parentSpanId": "6c168faceca7cae4",
+       "name": "step 1",
+       "kind": 1,
+       "startTimeUnixNano": "1797958555669000000",
+       "endTimeUnixNano": "1797958555685492125",
+       "attributes": [
+        {
+         "key": "gen_ai.operation.name",
+         "value": {
+          "stringValue": "agent_step"
+         }
+        }
+       ],
+       "status": {},
+       "flags": 257
+      },
+      {
+       "traceId": "5a004665c86cb6e5e84b937480411351",
+       "spanId": "ec0a6d8e54ca0039",
+       "parentSpanId": "c10f5765b1f4269d",
+       "name": "chat gpt-fake-1",
+       "kind": 3,
+       "startTimeUnixNano": "1797958555686000000",
+       "endTimeUnixNano": "1797958555688196333",
+       "attributes": [
+        {
+         "key": "gen_ai.operation.name",
+         "value": {
+          "stringValue": "chat"
+         }
+        },
+        {
+         "key": "gen_ai.provider.name",
+         "value": {
+          "stringValue": "openai"
+         }
+        },
+        {
+         "key": "gen_ai.request.model",
+         "value": {
+          "stringValue": "gpt-fake-1"
+         }
+        },
+        {
+         "key": "gen_ai.system_instructions",
+         "value": {
+          "stringValue": "[{\"type\":\"text\",\"content\":\"You are a weather assistant.\"}]"
+         }
+        },
+        {
+         "key": "gen_ai.input.messages",
+         "value": {
+          "stringValue": "[{\"role\":\"user\",\"parts\":[{\"type\":\"text\",\"content\":\"Will it rain in Lima?\"}]},{\"role\":\"assistant\",\"parts\":[{\"type\":\"tool_call\",\"id\":\"call_1\",\"name\":\"get_forecast\",\"arguments\":{\"city\":\"Lima\"}}]},{\"role\":\"tool\",\"parts\":[{\"type\":\"tool_call_response\",\"id\":\"call_1\",\"response\":\"Error: upstream timed out\"}]}]"
+         }
+        },
+        {
+         "key": "gen_ai.tool.definitions",
+         "value": {
+          "stringValue": "[{\"type\":\"function\",\"name\":\"get_forecast\",\"inputSchema\":{\"$schema\":\"http://json-schema.org/draft-07/schema#\",\"type\":\"object\",\"properties\":{\"city\":{\"type\":\"string\"}},\"required\":[\"city\"],\"additionalProperties\":false},\"description\":\"Rain chance\"}]"
+         }
+        },
+        {
+         "key": "gen_ai.client.operation.duration",
+         "value": {
+          "doubleValue": 0.0021817910000000323
+         }
+        },
+        {
+         "key": "server.address",
+         "value": {
+          "stringValue": "127.0.0.1"
+         }
+        },
+        {
+         "key": "server.port",
+         "value": {
+          "intValue": 4753
+         }
+        },
+        {
+         "key": "gen_ai.response.finish_reasons",
+         "value": {
+          "arrayValue": {
+           "values": [
+            {
+             "stringValue": "stop"
+            }
+           ]
+          }
+         }
+        },
+        {
+         "key": "gen_ai.response.id",
+         "value": {
+          "stringValue": "chatcmpl-2"
+         }
+        },
+        {
+         "key": "gen_ai.response.model",
+         "value": {
+          "stringValue": "gpt-fake-1"
+         }
+        },
+        {
+         "key": "gen_ai.usage.input_tokens",
+         "value": {
+          "intValue": 80
+         }
+        },
+        {
+         "key": "gen_ai.usage.output_tokens",
+         "value": {
+          "intValue": 12
+         }
+        },
+        {
+         "key": "gen_ai.usage.cache_read.input_tokens",
+         "value": {
+          "intValue": 0
+         }
+        },
+        {
+         "key": "gen_ai.output.messages",
+         "value": {
+          "stringValue": "[{\"role\":\"assistant\",\"parts\":[{\"type\":\"text\",\"content\":\"Probably not: 5% chance of rain in Lima.\"}],\"finish_reason\":\"stop\"}]"
+         }
+        }
+       ],
+       "status": {},
+       "flags": 257
+      },
+      {
+       "traceId": "5a004665c86cb6e5e84b937480411351",
+       "spanId": "c10f5765b1f4269d",
+       "parentSpanId": "6c168faceca7cae4",
+       "name": "step 2",
+       "kind": 1,
+       "startTimeUnixNano": "1797958555686000000",
+       "endTimeUnixNano": "1797958555688369334",
+       "attributes": [
+        {
+         "key": "gen_ai.operation.name",
+         "value": {
+          "stringValue": "agent_step"
+         }
+        }
+       ],
+       "status": {},
+       "flags": 257
+      },
+      {
+       "traceId": "5a004665c86cb6e5e84b937480411351",
+       "spanId": "6c168faceca7cae4",
+       "name": "invoke_agent gpt-fake-1",
+       "kind": 1,
+       "startTimeUnixNano": "1797958555667000000",
+       "endTimeUnixNano": "1797958555688866833",
+       "attributes": [
+        {
+         "key": "gen_ai.operation.name",
+         "value": {
+          "stringValue": "invoke_agent"
+         }
+        },
+        {
+         "key": "gen_ai.provider.name",
+         "value": {
+          "stringValue": "openai"
+         }
+        },
+        {
+         "key": "gen_ai.request.model",
+         "value": {
+          "stringValue": "gpt-fake-1"
+         }
+        },
+        {
+         "key": "gen_ai.system_instructions",
+         "value": {
+          "stringValue": "[{\"type\":\"text\",\"content\":\"You are a weather assistant.\"}]"
+         }
+        },
+        {
+         "key": "gen_ai.input.messages",
+         "value": {
+          "stringValue": "[{\"role\":\"user\",\"parts\":[{\"type\":\"text\",\"content\":\"Will it rain in Lima?\"}]}]"
+         }
+        },
+        {
+         "key": "gen_ai.response.finish_reasons",
+         "value": {
+          "arrayValue": {
+           "values": [
+            {
+             "stringValue": "stop"
+            }
+           ]
+          }
+         }
+        },
+        {
+         "key": "gen_ai.usage.input_tokens",
+         "value": {
+          "intValue": 130
+         }
+        },
+        {
+         "key": "gen_ai.usage.output_tokens",
+         "value": {
+          "intValue": 21
+         }
+        },
+        {
+         "key": "gen_ai.usage.cache_read.input_tokens",
+         "value": {
+          "intValue": 0
+         }
+        },
+        {
+         "key": "gen_ai.output.messages",
+         "value": {
+          "stringValue": "[{\"role\":\"assistant\",\"parts\":[{\"type\":\"tool_call\",\"id\":\"call_1\",\"name\":\"get_forecast\",\"arguments\":{\"city\":\"Lima\"}},{\"type\":\"tool_call_response\",\"id\":\"call_1\",\"response\":\"Error: upstream timed out\"},{\"type\":\"text\",\"content\":\"Probably not: 5% chance of rain in Lima.\"}],\"finish_reason\":\"stop\"}]"
+         }
+        }
+       ],
+       "status": {},
+       "flags": 257
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

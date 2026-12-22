@@ -1,0 +1,13 @@
+# Only what the build needs. Databases hold traces and keys, so they must never get in.
+**
+!apps
+!package.json
+!pnpm-lock.yaml
+!pnpm-workspace.yaml
+**/node_modules
+**/dist
+**/*.db
+**/*.db-*
+**/*.db.key
+**/.env*
+**/.DS_Store
