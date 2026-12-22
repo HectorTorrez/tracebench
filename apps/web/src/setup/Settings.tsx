@@ -16,7 +16,7 @@ export function Settings({ draft, external, setExternal, hasAgentKey, edit, chil
   const config = useConfig();
   return (
     <>
-      <Field label={tr("Project name")}><Input required maxLength={100} value={draft.name} onChange={(e) => edit((d) => ({ ...d, name: e.target.value }))} /></Field>
+      <Field label={tr("Project name")} required><Input required maxLength={100} value={draft.name} onChange={(e) => edit((d) => ({ ...d, name: e.target.value }))} /></Field>
       <fieldset>
         <legend>{tr("What runs the tests?")}</legend>
         <RadioGroup value={external ? "agent" : "model"} onValueChange={(v) => {
@@ -36,7 +36,7 @@ export function Settings({ draft, external, setExternal, hasAgentKey, edit, chil
       {!external && !draft.example && <HowToRun />}
       {external && (
         <div className="fields indent">
-          <Field label={tr("Agent URL")}>
+          <Field label={tr("Agent URL")} required>
             <Input type="url" required pattern="https?://.+" placeholder="https://" value={draft.agentUrl ?? ""} onChange={(e) => edit((d) => ({ ...d, agentUrl: e.target.value }))} />
           </Field>
           <AgentKey id={draft.id} saved={hasAgentKey} />

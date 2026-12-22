@@ -41,8 +41,8 @@ const CaseItem = memo(function CaseItem({ c, tools, isNew, edit, onRemove }: {
   return (
     <Item startOpen={c.title === ""} summary={<><strong>{c.title || tr("New test")}</strong> <span>{c.expect || c.message}</span> <em>{plural(c.checks.length, "check")}</em></>}>
       <div className="fields">
-        <Field label={tr("Test name")}><Input required autoFocus={isNew} maxLength={100} value={c.title} onChange={(e) => set({ title: e.target.value })} /></Field>
-        <Field label={tr("Message to the agent")}><Textarea required value={c.message} onChange={(e) => set({ message: e.target.value })} /></Field>
+        <Field label={tr("Test name")} required><Input required autoFocus={isNew} maxLength={100} value={c.title} onChange={(e) => set({ title: e.target.value })} /></Field>
+        <Field label={tr("Message to the agent")} required><Textarea required value={c.message} onChange={(e) => set({ message: e.target.value })} /></Field>
         <Field label={tr("What a good answer looks like (optional)")} hint={tr("A note for you. The agent never sees it.")}>
           <Input value={c.expect} onChange={(e) => set({ expect: e.target.value })} />
         </Field>

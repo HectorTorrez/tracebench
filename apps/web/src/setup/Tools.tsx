@@ -46,10 +46,10 @@ const ToolItem = memo(function ToolItem({ t, names, external, isNew, edit, onRem
   return (
     <Item startOpen={isNew || t.description === ""} summary={<><code>{t.name}</code> <span>{t.description}</span>{t.effect && <em>{tr("Changes something")}</em>}</>}>
       <div className="fields">
-        <Field label={tr("Name")}>
+        <Field label={tr("Name")} required>
           <NameInput autoFocus={isNew} value={t.name} taken={names.filter((n) => n !== t.name)} onCommit={(name) => edit((d) => renameTool(d, t.key, name))} />
         </Field>
-        <Field label={external ? tr("Description (optional)") : tr("Description")} hint={external ? undefined : tr("The model reads this to decide when to use the tool.")}>
+        <Field label={external ? tr("Description (optional)") : tr("Description")} required={!external} hint={external ? undefined : tr("The model reads this to decide when to use the tool.")}>
           <Textarea required={!external} value={t.description} onChange={(e) => setTool({ description: e.target.value })} />
         </Field>
         <Check label={tr("Changes something, such as a payment or a booking. The replay lists these calls.")} checked={t.effect} onChange={(effect) => setTool({ effect })} />
@@ -59,7 +59,7 @@ const ToolItem = memo(function ToolItem({ t, names, external, isNew, edit, onRem
           const set = (change: Partial<Param>) => setTool({ params: at(t.params, j, change) });
           return (
             <div className="param" key={p.key}>
-              <Field label={tr("Name")}>
+              <Field label={tr("Name")} required>
                 <NameInput value={p.name} taken={t.params.filter((o) => o !== p).map((o) => o.name)} onCommit={(name) => edit((d) => renameParam(d, t.key, j, name))} />
               </Field>
               <Field label={tr("Type")}>

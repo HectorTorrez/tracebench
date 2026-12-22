@@ -182,12 +182,20 @@ export function Choice({ value, title, children }: { value: string; title: strin
 }
 
 /** A label over one control, which receives the id that ties them. */
-export function Field({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
+export function Field({ label, hint, required, error, children }: {
+  label: string;
+  hint?: string;
+  required?: boolean;
+  error?: string;
+  children: ReactNode;
+}) {
   const id = useId();
+  const described = [hint && `${id}-hint`, error && `${id}-error`].filter(Boolean).join(" ") || undefined;
   return (
     <div className="field">
-      <Label htmlFor={id}>{label}</Label>
-      <Slot.Root id={id} aria-describedby={hint ? `${id}-hint` : undefined}>{children}</Slot.Root>
+      <Label htmlFor={id} data-required={required || undefined}>{label}</Label>
+      <Slot.Root id={id} aria-describedby={described} aria-invalid={error ? true : undefined}>{children}</Slot.Root>
+      {error && <p id={`${id}-error`} className="error" role="alert">{error}</p>}
       {hint && <p id={`${id}-hint`} className="fine">{hint}</p>}
     </div>
   );

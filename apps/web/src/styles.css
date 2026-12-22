@@ -87,7 +87,8 @@ a { color: inherit; text-underline-offset: 3px; }
 pre, code { font: 13px/1.55 var(--font-mono); }
 pre { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--soft); border-radius: var(--radius); padding: 12px 14px; }
 kbd { font: 12px var(--font-mono); opacity: 0.7; margin-left: 4px; }
-summary { color: var(--muted-foreground); font-size: 14px; }
+button:not(:disabled), [role="button"]:not([aria-disabled="true"]) { cursor: pointer; }
+summary { color: var(--muted-foreground); font-size: 14px; cursor: pointer; }
 .muted, .fine { color: var(--muted-foreground); }
 .fine { font-size: 13px; }
 .error { color: var(--bad); font-size: 14px; }
@@ -159,7 +160,9 @@ main.alone { margin-inline: auto; max-width: 720px; }
 .form footer { position: sticky; bottom: 0; display: flex; align-items: center; justify-content: flex-end; gap: 10px; margin-inline: -24px; padding: 14px 24px; border-top: 1px solid var(--border); background: var(--raised); }
 legend { margin-bottom: 10px; font-weight: 600; }
 .field { display: grid; gap: 6px; align-content: start; }
-.tick { display: flex; gap: 8px; align-items: center; }
+.field label[data-required="true"]::after { content: " *"; color: var(--bad); }
+.tick { display: flex; gap: 8px; align-items: center; cursor: pointer; }
+.tick label { cursor: pointer; }
 .choice { display: flex; gap: 12px; align-items: baseline; padding: 12px 14px; border: 1px solid var(--border); border-radius: var(--radius); cursor: pointer; }
 .choice:hover { background: var(--soft); }
 .choice:has(:checked) { border-color: var(--blue); background: var(--blue-bg); }

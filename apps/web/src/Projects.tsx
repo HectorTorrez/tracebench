@@ -165,11 +165,11 @@ function NewProject({ onClose }: { onClose: () => void }) {
           </RadioGroup>
         </fieldset>
         {from === "model" && <HowToRun />}
-        <Field label={tr("Project name")}>
+        <Field label={tr("Project name")} required={!example}>
           <Input required={!example} maxLength={100} value={name} placeholder={example?.name} onChange={(e) => setName(e.target.value)} />
         </Field>
         {from === "agent" && (
-          <Field label={tr("Agent URL")} hint={tr("You can see the format it has to answer with in the project's settings.")}>
+          <Field label={tr("Agent URL")} required hint={tr("You can see the format it has to answer with in the project's settings.")}>
             <Input type="url" required pattern="https?://.+" placeholder="https://" value={agentUrl} onChange={(e) => setAgentUrl(e.target.value)} />
           </Field>
         )}

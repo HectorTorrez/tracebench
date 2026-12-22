@@ -78,13 +78,13 @@ function Form({ traceId, draft, onClose }: { traceId: string; draft: CaseDraft; 
         />
       </Field>
       {projectId === "" && (
-        <Field label={tr("Project name")}><Input required maxLength={100} value={name} onChange={(e) => setName(e.target.value)} /></Field>
+        <Field label={tr("Project name")} required><Input required maxLength={100} value={name} onChange={(e) => setName(e.target.value)} /></Field>
       )}
       {(projectId === "" || (target.data && !target.data.project.example && !target.data.project.agentUrl)) && (
         <HowToRun><p><strong>{tr("Nothing can run this test yet.")}</strong> {tr("You can create it now.")}</p></HowToRun>
       )}
-      <Field label={tr("Test name")}><Input required maxLength={100} value={title} onChange={(e) => setTitle(e.target.value)} /></Field>
-      <Field label={tr("Message to the agent")}><Textarea required value={message} onChange={(e) => setMessage(e.target.value)} /></Field>
+      <Field label={tr("Test name")} required><Input required maxLength={100} value={title} onChange={(e) => setTitle(e.target.value)} /></Field>
+      <Field label={tr("Message to the agent")} required><Textarea required value={message} onChange={(e) => setMessage(e.target.value)} /></Field>
       <Field label={tr("What a good answer looks like (optional)")}><Input value={expect} onChange={(e) => setExpect(e.target.value)} /></Field>
       <fieldset>
       <legend>{tr("What should have happened?")}</legend>

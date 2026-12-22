@@ -65,7 +65,7 @@ function ModelForm({ saved, models }: { saved: string; models: string[] }) {
           />
         </Field>
         {model !== "" && (
-          <Field label={tr("Anthropic API key")} hint={tr("Stored encrypted and never shown again. Going back to the simulated model deletes it.")}>
+          <Field label={tr("Anthropic API key")} required={saved === ""} hint={tr("Stored encrypted and never shown again. Going back to the simulated model deletes it.")}>
             <Input type="password" autoComplete="off" required={saved === ""} value={key} placeholder={saved ? tr("Leave blank to keep the saved one") : ""} onChange={(e) => setKey(e.target.value)} />
           </Field>
         )}
