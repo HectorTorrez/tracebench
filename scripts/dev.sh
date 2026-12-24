@@ -2,7 +2,15 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-export DB_PATH="${DB_PATH:-$ROOT_DIR/tracebench.db}"
+# Your own settings, such as the GitHub app for accounts. See .env.example.
+if [ -f "$ROOT_DIR/.env" ]; then
+  set -a
+  # shellcheck source=/dev/null
+  . "$ROOT_DIR/.env"
+  set +a
+fi
+# With accounts everyone starts empty, so they don't share the database of a server without them.
+export DB_PATH="${DB_PATH:-$ROOT_DIR/${GITHUB_CLIENT_ID:+accounts-}tracebench.db}"
 export ADDR="${ADDR:-127.0.0.1:4680}" # vite.config.ts sends API calls here
 
 # Without this check the web page would talk to whatever already owns the port, which

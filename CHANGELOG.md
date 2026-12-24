@@ -6,6 +6,9 @@ Notable changes to TraceBench. Versions follow [Semantic Versioning](https://sem
 
 ### Added
 
+- A landing page for servers with accounts, also at `/welcome`. Its mosaic shows which tests of the Refund store example each prompt version passes.
+- Signing in goes back to the page you opened, so an invitation to a team works for someone without a session.
+- `pnpm dev` reads `.env`, to try GitHub accounts on your machine. See `.env.example`.
 - A command palette (⌘K or Ctrl K) that finds projects, pages and traces. `/` goes to the search of the page.
 - Light, dark and system themes.
 - The share of passing tests by version, as a chart in the results and a line in the list of projects.

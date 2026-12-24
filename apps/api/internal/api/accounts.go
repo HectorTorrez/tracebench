@@ -24,6 +24,7 @@ import (
 const (
 	sessionCookie = "tracebench_session"
 	stateCookie   = "tracebench_state"
+	nextCookie    = "tracebench_next"
 
 	// What one account can use, because everyone shares the server.
 	maxProjects      = 50
@@ -164,21 +165,47 @@ func setCookie(w http.ResponseWriter, r *http.Request, name, value string, age t
 	http.SetCookie(w, c)
 }
 
+// localPath is where to go after signing in: a page of this site, or the first one. A link
+// to sign in must not be able to send people to another site.
+func localPath(raw string) string {
+	u, err := url.Parse(raw)
+	if err != nil || u.Scheme != "" || u.Host != "" || u.User != nil || len(raw) > 2048 ||
+		!strings.HasPrefix(u.Path, "/") || strings.HasPrefix(u.Path, "//") || strings.Contains(u.Path, "\\") ||
+		strings.HasPrefix(u.Path, "/auth/") || strings.HasPrefix(u.Path, "/api/") {
+		return "/"
+	}
+	q := u.Query()
+	q.Del("signin")
+	return (&url.URL{Path: u.Path, RawQuery: q.Encode()}).String()
+}
+
 func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 	state := rand.Text()
 	setCookie(w, r, stateCookie, state, 10*time.Minute)
+	setCookie(w, r, nextCookie, url.QueryEscape(localPath(r.URL.Query().Get("next"))), 10*time.Minute)
 	q := url.Values{"client_id": {s.github.ClientID}, "state": {state}}
 	http.Redirect(w, r, cmp.Or(s.github.Web, "https://github.com")+"/login/oauth/authorize?"+q.Encode(), http.StatusFound)
 }
 
 func (s *Server) callback(w http.ResponseWriter, r *http.Request) {
+	next := "/"
+	if c, err := r.Cookie(nextCookie); err == nil {
+		if raw, err := url.QueryUnescape(c.Value); err == nil {
+			next = localPath(raw)
+		}
+	}
 	setCookie(w, r, stateCookie, "", 0)
+	setCookie(w, r, nextCookie, "", 0)
 	if err := s.signIn(w, r); err != nil {
 		log.Printf("sign in: %v", err)
-		http.Redirect(w, r, "/?signin=failed", http.StatusFound)
+		sep := "?"
+		if strings.Contains(next, "?") {
+			sep = "&"
+		}
+		http.Redirect(w, r, next+sep+"signin=failed", http.StatusFound)
 		return
 	}
-	http.Redirect(w, r, "/", http.StatusFound)
+	http.Redirect(w, r, next, http.StatusFound)
 }
 
 func (s *Server) signIn(w http.ResponseWriter, r *http.Request) error {

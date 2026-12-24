@@ -172,6 +172,9 @@ DB_PATH=public.db       # use a fresh DB for multi-user mode
 - **Shared team workspaces:** Create teams in **Team & CI**, invite teammates via 7-day `/join/<token>` links, switch workspaces from the sidebar, and optionally configure a shared team model key and team OTLP trace key.
 - **Shareable read-only links:** Share any trace replay or version report (`/share/<token>`) so teammates or reviewers can inspect failures and steps without signing in.
 - **CI / PR publishing:** Generate a Bearer CI token in **Team & CI**, then run `TRACEBENCH_TOKEN=tb_ci_... tracebench test --publish https://your-domain --share --pr-comment report.md` in GitHub Actions to record PR/branch/commit history on the server and post a Markdown summary to pull requests.
+To try it on your machine, copy `.env.example` to `.env`, follow its steps and run `pnpm dev`. Accounts use their own database, `accounts-tracebench.db`.
+
+- Signed-out visitors see the landing page at `/`. It is also at `/welcome` on any server.
 - OTLP ingestion requires a per-user or per-team trace key (`Authorization: Bearer <key>`).
 - External agent URLs must use HTTPS and public addresses (private IPs and redirects to private IPs are blocked).
 - A health endpoint is available at `GET /healthz`.

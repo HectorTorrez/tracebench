@@ -113,6 +113,11 @@ func writeJSON(w http.ResponseWriter, r *http.Request, code int, v any) {
 // static serves the built web app, falling back to index.html for client routes.
 func (s *Server) static(w http.ResponseWriter, r *http.Request) {
 	name := strings.TrimPrefix(r.URL.Path, "/")
+	// Only the landing page is for search engines. Links to shared reports are private to
+	// whoever has them.
+	if s.github == nil || name != "" {
+		w.Header().Set("X-Robots-Tag", "noindex")
+	}
 	if info, err := fs.Stat(s.web, name); name == "" || err != nil || info.IsDir() {
 		if strings.HasPrefix(name, "assets/") {
 			http.NotFound(w, r)

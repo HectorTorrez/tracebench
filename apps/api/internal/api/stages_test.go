@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -341,6 +342,48 @@ func TestSignInNeedsItsState(t *testing.T) {
 		t.Fatalf("got %s", res.Header.Get("Location"))
 	}
 	p.do("GET", "/api/projects", "", 401, nil)
+}
+
+func TestSignInGoesBackToThePage(t *testing.T) {
+	signIn, _, _ := publicServer(t)
+	for next, want := range map[string]string{
+		"/join/abc":               "/join/abc",
+		"/traces?q=a+b&status=ok": "/traces?q=a+b&status=ok",
+		"/join/abc?signin=failed": "/join/abc",
+		"":                        "/",
+		"//evil.example":          "/",
+		"/\\evil.example":         "/",
+		"/%5Cevil.example":        "/",
+		"/%2Fevil.example":        "/",
+		"https://evil.example/":   "/",
+		"javascript:alert(1)":     "/",
+		"/auth/login":             "/",
+		"/x\r\nSet-Cookie: a=b":   "/",
+	} {
+		for _, ok := range []bool{true, false} {
+			p := signIn("")
+			res, err := p.http.Get(p.base + "/auth/login?next=" + url.QueryEscape(next))
+			if err != nil {
+				t.Fatal(err)
+			}
+			to, _ := res.Location()
+			state, want := to.Query().Get("state"), want
+			if !ok {
+				state = "guess"
+				if strings.Contains(want, "?") {
+					want += "&signin=failed"
+				} else {
+					want += "?signin=failed"
+				}
+			}
+			if res, err = p.http.Get(p.base + "/auth/callback?code=1&state=" + state); err != nil {
+				t.Fatal(err)
+			}
+			if got := res.Header.Get("Location"); got != want {
+				t.Errorf("next %q, ok %v: went to %q, want %q", next, ok, got, want)
+			}
+		}
+	}
 }
 
 func TestPublicServerStaysOutOfPrivateNetworks(t *testing.T) {

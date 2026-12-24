@@ -154,10 +154,6 @@ summary { color: var(--muted-foreground); font-size: 14px; cursor: pointer; }
 .share-step-io { display: grid; gap: 10px; margin-top: 10px; }
 main { width: 100%; max-width: 1280px; margin-inline: auto; padding: 28px 36px 72px; }
 main.alone { margin-inline: auto; max-width: 720px; }
-.alone .brand { padding: 0; }
-.alone > header { display: flex; align-items: center; justify-content: space-between; }
-.signin { display: grid; gap: 16px; justify-items: start; padding-top: 12vh; }
-.signin h1 { font-size: 36px; }
 
 /* Page tops */
 .page-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 16px 24px; margin-bottom: 24px; }

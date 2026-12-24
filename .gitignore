@@ -9,3 +9,4 @@ apps/api/static/dist/*
 .DS_Store
 *.db.key
 apps/web/test-results/
+.env

@@ -22,19 +22,21 @@ import { tr, lang, setLang, type Lang } from "./i18n";
 
 // Only the first page comes with the app. The others arrive when a link to them is pointed at.
 const Palette = lazy(() => import("./Palette"));
-const SignIn = lazy(() => import("./Account").then((m) => ({ default: m.SignIn })));
+const Landing = lazy(() => import("./landing/Landing").then((m) => ({ default: m.Landing })));
+const SignIn = lazy(() => import("./landing/Landing").then((m) => ({ default: m.SignIn })));
 
 function Shell() {
   const path = useRouterState({ select: (s) => (s.resolvedLocation ?? s.location).pathname });
-  // Shared links open without signing in.
-  return path.startsWith("/share/") ? <Outlet /> : <App />;
+  // Shared links and the landing page open without signing in.
+  return path.startsWith("/share/") || path === "/welcome" ? <Outlet /> : <App />;
 }
 
 function App() {
   const { data: config, error, refetch } = useConfigQuery();
+  const home = useRouterState({ select: (s) => s.location.pathname === "/" });
   if (!config && error) return <main className="alone"><Failed title={tr("Couldn't open TraceBench")} error={error} retry={() => void refetch()} /></main>;
   if (!config) return <main className="alone"><Loading /></main>;
-  if (config.accounts && !config.user) return <main className="alone"><header><Brand /><Language /></header><Suspense><SignIn /></Suspense></main>;
+  if (config.accounts && !config.user) return <Suspense>{home ? <Landing /> : <SignIn />}</Suspense>;
   return (
     <div className="shell">
       <aside className="side" aria-label={tr("Menu")}>
@@ -250,6 +252,8 @@ const traces = createRoute({
 const account = createRoute({ getParentRoute: () => root, path: "/account", component: lazyRouteComponent(() => import("./Account"), "AccountPage") });
 const team = createRoute({ getParentRoute: () => root, path: "/team", component: lazyRouteComponent(() => import("./Team"), "TeamPage") });
 const joinTeam = createRoute({ getParentRoute: () => root, path: "/join/$token", component: lazyRouteComponent(() => import("./Team"), "JoinTeamPage") });
+/** The landing page for those who are already in, or on a server without accounts. */
+const welcome = createRoute({ getParentRoute: () => root, path: "/welcome", component: lazyRouteComponent(() => import("./landing/Landing"), "Landing") });
 const share = createRoute({
   getParentRoute: () => root,
   path: "/share/$token",
@@ -268,7 +272,7 @@ const replay = createRoute({
 const Broken = ({ error }: ErrorComponentProps) => <Failed title={tr("Something broke on this page")} error={error instanceof Error ? error : new Error(String(error))} retry={() => void router.invalidate()} />;
 
 const router = createRouter({
-  routeTree: root.addChildren([projects, bench, setup, traces, replay, account, team, joinTeam, share]),
+  routeTree: root.addChildren([projects, bench, setup, traces, replay, account, team, joinTeam, share, welcome]),
   scrollRestoration: true,
   defaultPreload: "intent",
   defaultPreloadDelay: 60,

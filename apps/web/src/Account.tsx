@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -6,21 +6,6 @@ import { traceEnv } from "./api";
 import { useConfig, useDeleteAccount, useLogout, useNewTraceKey, useSaveModel } from "./data/account";
 import { confirm, Field, Page, Picker } from "./ui";
 import { tr } from "./i18n";
-
-export function SignIn() {
-  const failed = new URLSearchParams(location.search).get("signin") === "failed";
-  useEffect(() => {
-    if (failed) toast.error(tr("GitHub didn't complete the sign-in. Try again."), { id: "signin", duration: Infinity });
-  }, [failed]);
-  return (
-    <div className="signin">
-      <h1>{tr("Find the step where your agent went wrong")}</h1>
-      <p>{tr("Replay a run, change the prompt at that point and see which cases it fixes or breaks. Your projects, traces and keys are only yours.")}</p>
-      <p><Button asChild size="lg"><a href="/auth/login">{tr("Sign in with GitHub")}</a></Button></p>
-      <p className="fine">{tr("TraceBench only reads your public profile.")}</p>
-    </div>
-  );
-}
 
 export function AccountPage() {
   const config = useConfig();
