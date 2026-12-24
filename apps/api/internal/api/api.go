@@ -196,6 +196,7 @@ func (s *Server) Handler() http.Handler {
 	private("GET /api/projects/{id}/run", handle(s.runProgress))
 	private("DELETE /api/projects/{id}/run", handle(s.stopRun))
 	private("POST /api/projects/{id}/try-agent", slow(handle(s.tryAgent)))
+	private("POST /api/projects/{id}/suggest", slow(handle(s.suggestCases)))
 	private("POST /api/projects/{id}/reset", slow(handle(s.reset)))
 	private("POST /api/rules", handle(s.rules))
 	private("GET /api/traces", handle(s.traces))
@@ -278,7 +279,7 @@ func handle(fn func(*http.Request) (any, error)) http.HandlerFunc {
 				code = he.code
 			case errors.Is(err, store.ErrNotFound):
 				code = http.StatusNotFound
-			case errors.Is(err, agent.ErrNotForkable), errors.Is(err, agent.ErrNoTraceContent), errors.Is(err, agent.ErrOtherModel), errors.Is(err, agent.ErrNeedsModel), errors.Is(err, store.ErrSecret), errors.Is(err, store.ErrFull):
+			case errors.Is(err, agent.ErrNotForkable), errors.Is(err, agent.ErrNoTraceContent), errors.Is(err, agent.ErrOtherModel), errors.Is(err, agent.ErrNeedsModel), errors.Is(err, agent.ErrSuggestNeedsModel), errors.Is(err, store.ErrSecret), errors.Is(err, store.ErrFull):
 				code = http.StatusUnprocessableEntity
 			case errors.As(err, &me), errors.As(err, &ce):
 				log.Printf("%s %s: %v", r.Method, r.URL.Path, err)

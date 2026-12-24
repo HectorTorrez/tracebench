@@ -172,3 +172,35 @@ test("an agent is tried before its tests run", async ({ page, request }) => {
     agent.close();
   }
 });
+
+test("suggested tests are added only when chosen", async ({ page, request }) => {
+  const { id } = await copyExample(request);
+  // The server here has no real model, so what one would answer comes from the test.
+  await page.route("**/api/config", async (route) => {
+    const res = await route.fetch();
+    await route.fulfill({ response: res, json: { ...(await res.json()), model: "real-1", simulated: false } });
+  });
+  const suggestion = (n: number, more: object) => ({
+    case: { id: `suggested-${n}`, title: `Idea ${n}`, message: `Message ${n}`, expect: "", checks: [{ kind: "replies" }] }, responses: [], why: "It could go wrong", ...more,
+  });
+  await page.route("**/suggest", (route) => route.fulfill({ json: { suggestions: [suggestion(1, {}), suggestion(2, {}), suggestion(3, { question: "Is this allowed?" })] } }));
+  await page.goto(`/projects/${id}/setup`);
+  await page.getByRole("button", { name: "Suggest tests" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("button", { name: "Suggest", exact: true }).click();
+  await expect(dialog.getByRole("checkbox", { name: "Idea 3" })).not.toBeChecked();
+  await dialog.getByRole("checkbox", { name: "Idea 1" }).click();
+  expect((await bench(request, id)).project.cases).toHaveLength(8);
+  await dialog.getByRole("button", { name: "Add 1 test" }).click();
+  await expect(dialog).toBeHidden();
+  await saved(page);
+  expect((await bench(request, id)).project.cases.map((c) => c.title).slice(8)).toEqual(["Idea 2"]);
+});
+
+test("the simulated model can't suggest tests, and the page says so", async ({ page, request }) => {
+  const { id } = await copyExample(request);
+  await page.goto(`/projects/${id}/setup`);
+  await page.getByRole("button", { name: "Suggest tests" }).click();
+  await expect(page.getByRole("dialog").getByText("this needs a real one")).toBeVisible();
+  await expect(page.getByRole("dialog").getByRole("button", { name: "Suggest", exact: true })).toBeDisabled();
+});

@@ -209,7 +209,7 @@ function Editor({ project, hasAgentKey, filePath, tab }: { project: Project; has
         </div>
       )}
       <section hidden={tab !== "cases"} data-tab="cases">
-        <Tests cases={cases} tools={tools} edit={edit} onRemove={dropCase} />
+        <Tests projectId={project.id} cases={cases} tools={tools} external={external} saved={!dirty && !saving} edit={edit} onRemove={dropCase} />
       </section>
       <section hidden={tab !== "tools"} data-tab="tools">
         <Tools tools={tools} external={external} edit={edit} onRemove={dropTool} />

@@ -7,7 +7,7 @@ import { Copy, Field, Modal, ModalClose } from "../ui";
 import type { CaseDraft } from "./draft";
 import { casesFrom } from "./import";
 
-const EXAMPLE = `title,message,contains,excludes,expect
+const example = () => `title,message,contains,excludes,expect
 ${tr("Refund window")},${tr("Can I return this after 40 days?")},30|${tr("receipt")},${tr("of course")},${tr("Explains the 30-day limit")}`;
 
 /** Tests from a CSV file, or pasted from a spreadsheet. `room` is how many more the project takes. */
@@ -32,7 +32,7 @@ export function ImportTests({ room, onImport, onClose }: { room: number; onImpor
         <details>
           <summary>{tr("Columns it understands")}</summary>
           <p className="fine my-2">{tr("Each text in contains and excludes becomes a check, separated by |. A judge column has criteria for an LLM judge. Without any, the test checks that the agent replies.")}</p>
-          <Copy text={EXAMPLE} />
+          <Copy text={example()} />
         </details>
         <div role="status" className="grid gap-2">
           {cases.length > 0 && <p><strong>{tr("{0} to add", plural(some.length, "test"))}</strong></p>}

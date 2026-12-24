@@ -6,6 +6,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { ago, count, ms, passed, traceEnv, type TraceSummary } from "./api";
+import { EXAMPLES, terminal } from "./connect";
 import { useConfig } from "./data/account";
 import { useProjects } from "./data/projects";
 import { useArrivingTraces, useDeleteTraces, useTraces } from "./data/traces";
@@ -181,18 +182,36 @@ function Connect({ onClose }: { onClose: () => void }) {
   const { data: list } = useArrivingTraces();
   const [before, setBefore] = useState<ReadonlySet<string>>();
   if (list && !before) setBefore(new Set(list.map((t) => t.id)));
+  const [sdk, setSdk] = useState("any");
+  const example = EXAMPLES.find((e) => e.id === sdk);
+  const env = traceEnv(accounts ? `<${tr("your trace key")}>` : undefined);
   const arrived = before && list?.find((t) => !before.has(t.id));
   return (
-    <Modal title={tr("Send traces from your agent")} onClose={onClose}>
+    <Modal wide title={tr("Send traces from your agent")} onClose={onClose}>
       <div className="form">
-        <p>{tr("Set these variables where your agent runs. They work with any OpenTelemetry SDK that exports over HTTP.")}</p>
-        <Copy text={traceEnv(accounts ? `<${tr("your trace key")}>` : undefined)} />
+        <Segments label={tr("Your agent's SDK")} value={sdk} onChange={setSdk} options={[{ value: "any", label: tr("Any SDK") }, ...EXAMPLES.map((e) => ({ value: e.id, label: e.label }))]} />
+        {example ? (
+          <>
+            <p>{tr("In a terminal, install the packages and set the variables, with your own keys:")}</p>
+            <Copy key={`${sdk}-terminal`} text={terminal(example, env)} />
+            <p>{tr("Save this as {0} and run {1} in the same terminal. It makes one call to the model, which costs a little.", example.file, example.run)}</p>
+            <Copy key={`${sdk}-code`} text={example.code} />
+            <p className="fine">{sdk === "vercel"
+              ? tr("In your own agent, copy the lines up to registerTelemetry and run them once, when it starts. This is for version 7 of the AI SDK.")
+              : tr("In your own agent, copy the setup and put each run inside a start_as_current_span, so that all its calls arrive as one trace.")}</p>
+          </>
+        ) : (
+          <>
+            <p>{tr("Set these variables where your agent runs. They work with any OpenTelemetry SDK that exports over HTTP.")}</p>
+            <Copy text={env} />
+          </>
+        )}
         {accounts && <p>{tr("Create your trace key in")} <Link to="/account">{tr("Account")}</Link>.</p>}
-        <p className="fine">
+        {!example && <p className="fine">
           {tr("Protobuf and JSON both work; gRPC doesn't. If TraceBench is the only place your agent reports to, you can set {0} instead.", `OTEL_EXPORTER_OTLP_ENDPOINT=${location.origin}`)}
-        </p>
-        <p className="fine">{tr("Steps with")} <code>gen_ai.*</code> {tr("attributes are recognised as model and tool steps. Turn on content capture in your SDK so the messages come too.")}</p>
-        {!accounts && (
+        </p>}
+        {!example && <p className="fine">{tr("Steps with")} <code>gen_ai.*</code> {tr("attributes are recognised as model and tool steps. Turn on content capture in your SDK so the messages come too.")}</p>}
+        {!accounts && !example && (
           <>
             <p>{tr("No agent at hand? Send a sample trace from the TraceBench folder:")}</p>
             <Copy text={`./scripts/send-sample-trace.sh ${location.origin}`} />

@@ -6,7 +6,7 @@ import { tr } from "../i18n";
 import { Picker } from "../ui";
 import type { ToolNames } from "./draft";
 
-const KINDS: Record<CheckKind, string> = {
+const kinds = (): Record<CheckKind, string> => ({
   called: tr("Calls a tool"),
   called_once: tr("Calls a tool exactly once"),
   not_called: tr("Never calls a tool"),
@@ -19,9 +19,16 @@ const KINDS: Record<CheckKind, string> = {
   max_latency_ms: tr("Max latency (ms)"),
   max_cost_usd: tr("Max cost (USD)"),
   judge: tr("LLM judge rubric"),
-};
+});
 const usesTool = (kind: CheckKind) => kind === "called" || kind === "called_once" || kind === "not_called" || kind === "called_before";
 const usesLimit = (kind: CheckKind) => kind === "max_steps" || kind === "max_latency_ms" || kind === "max_cost_usd";
+
+/** A check in one line, to read and not to edit. */
+export function checkText({ kind, tool, before, args, text, max }: CheckDef) {
+  const values = Object.entries(args ?? {}).map(([k, v]) => `${k}=${v}`).join(", ");
+  const what = tool ? `${tool}${values && ` (${values})`}${before ? ` → ${before}` : ""}` : text || max;
+  return what ? `${kinds()[kind]}: ${what}` : kinds()[kind];
+}
 
 export function CheckEditor({ check, tools, onChange, onRemove }: {
   check: CheckDef;
@@ -35,7 +42,7 @@ export function CheckEditor({ check, tools, onChange, onRemove }: {
   const withLimit = usesLimit(check.kind);
   const defaultMax = (kind: CheckKind) => (kind === "max_steps" ? 5 : kind === "max_latency_ms" ? 5000 : 0.05);
   return (
-    <div className="check" role="group" aria-label={KINDS[check.kind]}>
+    <div className="check" role="group" aria-label={kinds()[check.kind]}>
       <div className="row">
         <Picker aria-label={tr("Check")} value={check.kind} onChange={(v) => {
           const kind = v as CheckKind;
@@ -50,7 +57,7 @@ export function CheckEditor({ check, tools, onChange, onRemove }: {
           } else {
             onChange({ kind, tool: undefined, before: undefined, args: undefined, max: undefined });
           }
-        }} options={Object.entries(KINDS).map(([value, label]) => ({
+        }} options={Object.entries(kinds()).map(([value, label]) => ({
           value,
           label,
           disabled: (value === "called_before" && tools.length < 2) || (tools.length === 0 && usesTool(value as CheckKind)),
@@ -90,7 +97,7 @@ export function CheckEditor({ check, tools, onChange, onRemove }: {
             onChange={(e) => onChange({ max: e.target.value === "" ? undefined : Number(e.target.value) })}
           />
         )}
-        <Button type="button" variant="ghost" size="sm" aria-label={tr("Remove check: {0}", KINDS[check.kind])} onClick={onRemove}>{tr("Remove")}</Button>
+        <Button type="button" variant="ghost" size="sm" aria-label={tr("Remove check: {0}", kinds()[check.kind])} onClick={onRemove}>{tr("Remove")}</Button>
       </div>
       {check.kind === "judge" && (
         <Textarea

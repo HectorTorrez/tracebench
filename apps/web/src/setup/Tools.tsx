@@ -3,13 +3,13 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import type { Param, Response } from "../api";
-import { tr } from "../i18n";
+import { tr, useLang } from "../i18n";
 import { Empty, Field, Picker } from "../ui";
 import { Conditions } from "./CheckEditor";
 import { at, type Edit, editTool, freeName, keyed, newTool, removeParam, renameParam, renameTool, type ToolDraft, without } from "./draft";
 import { Check, CODE, Item, NameInput, Subhead } from "./fields";
 
-const TYPES = [
+const types = () => [
   { value: "string", label: tr("Text") },
   { value: "number", label: tr("Number") },
   { value: "integer", label: tr("Whole number") },
@@ -44,6 +44,7 @@ export function Tools({ tools, external, edit, onRemove }: { tools: ToolDraft[];
 const ToolItem = memo(function ToolItem({ t, names, external, isNew, edit, onRemove }: {
   t: ToolDraft; names: string[]; external: boolean; isNew: boolean; edit: Edit; onRemove: (key: string) => void;
 }) {
+  useLang();
   const setTool = (change: Partial<ToolDraft>) => edit((d) => editTool(d, t.key, change));
   return (
     <Item startOpen={isNew || t.description === ""} summary={<><code>{t.name}</code> <span>{t.description}</span>{t.effect && <em>{tr("Changes something")}</em>}</>}>
@@ -65,7 +66,7 @@ const ToolItem = memo(function ToolItem({ t, names, external, isNew, edit, onRem
                 <NameInput value={p.name} taken={t.params.filter((o) => o !== p).map((o) => o.name)} onCommit={(name) => edit((d) => renameParam(d, t.key, j, name))} />
               </Field>
               <Field label={tr("Type")}>
-                <Picker value={p.type} onChange={(v) => set({ type: v as Param["type"] })} options={TYPES} />
+                <Picker value={p.type} onChange={(v) => set({ type: v as Param["type"] })} options={types()} />
               </Field>
               <Field label={tr("Description")}><Input value={p.description} onChange={(e) => set({ description: e.target.value })} /></Field>
               <Check label={tr("Required")} checked={p.required} onChange={(required) => set({ required })} />

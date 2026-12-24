@@ -157,18 +157,7 @@ func parseJudgeVerdict(raw string) (bool, string) {
 	if text == "" {
 		return false, "judge returned an empty response"
 	}
-	// Strip optional markdown fences.
-	if strings.HasPrefix(text, "```") {
-		if nl := strings.IndexByte(text, '\n'); nl >= 0 {
-			text = text[nl+1:]
-		}
-		text = strings.TrimSuffix(strings.TrimSpace(text), "```")
-		text = strings.TrimSpace(text)
-	}
-	// Extract the JSON object if surrounded by extra text.
-	if start, end := strings.IndexByte(text, '{'), strings.LastIndexByte(text, '}'); start >= 0 && end > start {
-		text = text[start : end+1]
-	}
+	text = jsonObject(text)
 	var verdict struct {
 		Pass   *bool  `json:"pass"`
 		Reason string `json:"reason"`
@@ -185,4 +174,12 @@ func parseJudgeVerdict(raw string) (bool, string) {
 		}
 	}
 	return *verdict.Pass, reason
+}
+
+// jsonObject finds the object in an answer that may have a Markdown fence or text around it.
+func jsonObject(text string) string {
+	if start, end := strings.IndexByte(text, '{'), strings.LastIndexByte(text, '}'); start >= 0 && end > start {
+		return text[start : end+1]
+	}
+	return text
 }

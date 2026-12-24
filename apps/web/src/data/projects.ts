@@ -187,6 +187,10 @@ export function useSaveAgentKey(id: string, { onSuccess }: { onSuccess: After<un
 /** It saves nothing, so there is nothing to refresh. */
 export const useTryAgent = (id: string) => useMutation({ mutationFn: (message: string) => api.tryAgent(id, message), meta: { quiet: true } });
 
+/** Asks a model for tests. It saves nothing: the ones chosen go in the draft of the project. */
+export const useSuggestTests = (id: string) =>
+  useMutation({ mutationFn: async (signal: AbortSignal) => (await api.suggest(id, signal)).suggestions, meta: { quiet: true } });
+
 /** Loads the project again for sure, such as to see what someone else saved. */
 export function useLatestProject<Vars>(id: string, { onSuccess }: { onSuccess: After<Bench, Vars> }) {
   const client = useQueryClient();

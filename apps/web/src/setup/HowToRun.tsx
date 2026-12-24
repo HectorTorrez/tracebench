@@ -2,7 +2,7 @@ import { Link } from "@tanstack/react-router";
 import { useConfig } from "../data/account";
 import { tr } from "../i18n";
 
-const MODELS = `# Claude, ${tr("with")} ANTHROPIC_API_KEY
+const models = () => `# Claude, ${tr("with")} ANTHROPIC_API_KEY
 MODEL=claude-opus-5-6
 
 # OpenAI, ${tr("with")} OPENAI_API_KEY
@@ -26,7 +26,7 @@ export function HowToRun({ children }: { children?: React.ReactNode }) {
         <details>
           <summary>{tr("How to choose a model")}</summary>
           <p className="mt-2">{tr("Set these variables before you start TraceBench:")}</p>
-          <pre>{MODELS}</pre>
+          <pre>{models()}</pre>
         </details>
       )}
     </div>

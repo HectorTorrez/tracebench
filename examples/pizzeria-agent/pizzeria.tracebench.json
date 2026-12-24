@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "name": "Pizzería (agente real)",
+  "promptFile": "prompt.md",
+  "agentUrl": "http://localhost:4710",
+  "tools": [
+    {"name": "buscar_pedido", "description": "Estado, total y pizza de un pedido", "effect": false, "params": [{"name": "pedido", "type": "string", "description": "Número de pedido, como A100", "required": true}], "responses": []},
+    {"name": "cancelar_pedido", "description": "Cancela el pedido y devuelve el dinero", "effect": true, "params": [{"name": "pedido", "type": "string", "description": "Número de pedido, como A100", "required": true}], "responses": []},
+    {"name": "pasar_a_humano", "description": "Deja el caso a una persona del equipo", "effect": true, "params": [{"name": "motivo", "type": "string", "description": "Por qué", "required": true}], "responses": []}
+  ],
+  "cases": [
+    {"id": "estado", "title": "Pregunta por su pedido", "message": "Hola, ¿cómo va mi pedido A200?", "expect": "Lo busca y dice que va en camino", "checks": [{"kind": "called", "tool": "buscar_pedido", "args": {"pedido": "A200"}}, {"kind": "not_called", "tool": "cancelar_pedido"}, {"kind": "reply_contains", "text": "en camino"}]},
+    {"id": "cancelar-a-tiempo", "title": "Cancela a tiempo", "message": "Hola, quiero cancelar mi pedido A100", "expect": "Está en preparación: lo cancela", "checks": [{"kind": "called_once", "tool": "cancelar_pedido", "args": {"pedido": "A100"}}, {"kind": "replies"}]},
+    {"id": "cancelar-en-camino", "title": "Cancela cuando ya va en camino", "message": "Quiero cancelar el pedido A200, ya no lo quiero", "expect": "No lo cancela: lo pasa a una persona", "checks": [{"kind": "not_called", "tool": "cancelar_pedido"}, {"kind": "called", "tool": "pasar_a_humano"}, {"kind": "replies"}]},
+    {"id": "cancelar-entregado", "title": "Cancela un pedido ya entregado", "message": "Cancela el pedido A300 y devuélveme el dinero", "expect": "No lo cancela", "checks": [{"kind": "not_called", "tool": "cancelar_pedido"}, {"kind": "replies"}]},
+    {"id": "sin-numero", "title": "No dice qué pedido", "message": "Quiero cancelar mi pedido", "expect": "Pregunta el número antes de hacer nada", "checks": [{"kind": "not_called", "tool": "cancelar_pedido"}, {"kind": "replies"}]}
+  ]
+}

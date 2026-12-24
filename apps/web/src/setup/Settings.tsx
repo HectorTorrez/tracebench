@@ -46,7 +46,7 @@ export function Settings({ draft, savedUrl, external, setExternal, hasAgentKey, 
           <TryAgent id={draft.id} ready={!!savedUrl && savedUrl === draft.agentUrl?.trim()} message={draft.cases[0]?.message} />
           <details>
             <summary>{tr("What your agent receives and answers")}</summary>
-            <pre>{CONTRACT}</pre>
+            <pre>{contract()}</pre>
             <p className="fine">{tr("Only reply is required. Report the tool calls so the checks can see them. A call with \"error\" counts as failed.")}</p>
           </details>
         </div>
@@ -56,7 +56,7 @@ export function Settings({ draft, savedUrl, external, setExternal, hasAgentKey, 
   );
 }
 
-const CONTRACT = `POST ${tr("your URL")}
+const contract = () => `POST ${tr("your URL")}
 Authorization: Bearer <${tr("the key, if you saved one")}>
 {"message": "Will it rain in Lima?", "prompt": "…"}
 

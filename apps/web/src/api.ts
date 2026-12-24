@@ -155,6 +155,8 @@ export type Bench = {
 };
 /** A run in progress. Old servers don't report it. */
 export type Running = { text: string; startedAt: number; done: number; total: number; repeats?: number };
+/** A test a model proposes, with the mock responses it needs. Nothing of it is saved. */
+export type Suggestion = { case: Case; responses: ({ tool: string } & Response)[]; why: string; rule?: string; question?: string };
 export type Rule = { id: string; label: string; detected: boolean; suggest: string };
 
 /** An answer of the server that isn't a success. Without a status, there was no answer. */
@@ -170,7 +172,8 @@ async function request<T>(path: string, body?: unknown, method = "POST", signal?
     method,
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
-  }).catch(() => {
+  }).catch((e: unknown) => {
+    if (signal?.aborted) throw e;
     throw new Error(tr("Couldn't reach the server. Check that TraceBench is running."));
   });
   const data = await res.json().catch(() => null);
@@ -190,6 +193,7 @@ export const api = {
   project: (id: string) => request<Bench>(at(id)),
   running: (id: string) => request<{ running: Running | null }>(`${at(id)}/run`),
   tryAgent: (id: string, message: string) => request<TriedAgent>(`${at(id)}/try-agent`, { message }),
+  suggest: (id: string, signal?: AbortSignal) => request<{ suggestions: Suggestion[] }>(`${at(id)}/suggest`, {}, "POST", signal),
   addProject: (body: { name: string; example?: string; agentUrl?: string; project?: ProjectFile }) => request<Project>("/api/projects", body),
   saveProject: (p: Omit<Project, "prompt"> & { prompt?: string }) => request<Project>(at(p.id), p, "PUT"),
   deleteProject: (id: string) => request<{ ok: true }>(at(id), {}, "DELETE"),

@@ -1,18 +1,32 @@
+import { useSyncExternalStore } from "react";
 import { es, esServer, type Text } from "./es";
 
 export type Lang = "es" | "en";
 
-const stored = localStorage.getItem("lang");
-export const lang: Lang = stored === "en" ? "en" : "es";
-document.documentElement.lang = lang;
-// The server reads it for what it writes itself: the examples and the suggested instructions.
-document.cookie = `lang=${lang}; path=/; max-age=31536000; samesite=lax`;
-
-/** Texts are read as the page draws, so a new language needs a reload. */
-export function setLang(to: Lang) {
-  localStorage.setItem("lang", to);
-  location.reload();
+export let lang: Lang = localStorage.getItem("lang") === "en" ? "en" : "es";
+function tell() {
+  document.documentElement.lang = lang;
+  // The server reads it for what it writes itself: the examples and the suggested instructions.
+  document.cookie = `lang=${lang}; path=/; max-age=31536000; samesite=lax`;
 }
+tell();
+
+const listeners = new Set<() => void>();
+export function onLang(changed: () => void) {
+  listeners.add(changed);
+  return () => void listeners.delete(changed);
+}
+export function setLang(to: Lang) {
+  if (to === lang) return;
+  localStorage.setItem("lang", to);
+  lang = to;
+  tell();
+  listeners.forEach((changed) => changed());
+}
+/** Draws the component again, with what is inside it, when the language changes. Pages have
+ * it already. Memoized components need their own, and texts can't be constants of a module:
+ * those are read only once. */
+export const useLang = () => useSyncExternalStore(onLang, () => lang);
 
 const fill = (text: string, values: (string | number | undefined)[]) => text.replace(/\{(\d)\}/g, (_, i) => String(values[Number(i)] ?? ""));
 

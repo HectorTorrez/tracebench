@@ -145,7 +145,8 @@ const (
 	MaxPrompt = 128 << 10
 	maxName   = 100
 	maxTools  = 100
-	maxCases  = 500
+	// MaxCases is how many tests a project can have.
+	MaxCases = 500
 )
 
 var (
@@ -170,8 +171,8 @@ func (p *Project) Clean() error {
 		return ErrLongPrompt
 	case len(p.Tools) > maxTools:
 		return fmt.Errorf("a project can have up to %d tools", maxTools)
-	case len(p.Cases) > maxCases:
-		return fmt.Errorf("a project can have up to %d cases", maxCases)
+	case len(p.Cases) > MaxCases:
+		return fmt.Errorf("a project can have up to %d cases", MaxCases)
 	}
 
 	if p.AgentURL = strings.TrimSpace(p.AgentURL); p.AgentURL != "" {

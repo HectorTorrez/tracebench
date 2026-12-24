@@ -1,4 +1,4 @@
-import type { Case, CheckDef, Param, Project, Response, Tool } from "../api";
+import type { Case, CheckDef, Param, Project, Response, Suggestion, Tool } from "../api";
 
 // Tools, parameters, responses and checks have no id of their own, so React gets one here.
 export type Keyed<T> = T & { key: string };
@@ -51,6 +51,23 @@ type Removal = { draft: Draft; undo: (d: Draft) => Draft };
 export function copyCase(d: Draft, id: string, copy: CaseDraft): Draft {
   const i = d.cases.findIndex((c) => c.id === id);
   return i < 0 ? d : { ...d, cases: insert(d.cases, i + 1, copy) };
+}
+
+/**
+ * Adds suggested tests with the mock responses they need. The first response that matches
+ * answers, so a new one goes before any that would answer for it, and never replaces one.
+ */
+export function addSuggested(d: Draft, list: Suggestion[]): Draft {
+  const covers = (general: Response, r: Response) => Object.entries(general.when).every(([k, v]) => v.trim() === "" || r.when[k] === v);
+  let tools = d.tools;
+  for (const { tool, ...response } of list.flatMap((s) => s.responses)) {
+    tools = tools.map((t) => {
+      if (t.name !== tool || t.responses.some((old) => covers(old, response) && covers(response, old))) return t;
+      const i = t.responses.findIndex((old) => covers(old, response));
+      return { ...t, responses: insert(t.responses, i < 0 ? t.responses.length : i, keyed(response)) };
+    });
+  }
+  return { ...d, tools, cases: [...d.cases, ...list.map((s) => ({ ...s.case, id: newCase().id, checks: s.case.checks.map(keyed) }))] };
 }
 
 export function removeCase(d: Draft, id: string): Removal {

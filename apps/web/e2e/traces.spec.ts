@@ -70,3 +70,14 @@ test("a fork that ends doesn't pull you back", async ({ page, request }) => {
   await page.waitForTimeout(500);
   await expect(page).toHaveURL(/\/$/);
 });
+
+test("the examples to send traces have this server's address", async ({ page, baseURL }) => {
+  await page.goto("/traces");
+  await page.getByRole("button", { name: "Send traces from your agent" }).click();
+  const dialog = page.getByRole("dialog");
+  for (const [sdk, code] of [["OpenAI (Python)", "OpenAIInstrumentor()"], ["Anthropic (Python)", "client.messages.create"], ["Vercel AI SDK", "registerTelemetry(new OpenTelemetry())"]] as const) {
+    await dialog.getByRole("button", { name: sdk }).click();
+    await expect(dialog.locator("pre").first()).toContainText(`export OTEL_EXPORTER_OTLP_TRACES_ENDPOINT="${baseURL}/v1/traces"`);
+    await expect(dialog.locator("pre").last()).toContainText(code);
+  }
+});

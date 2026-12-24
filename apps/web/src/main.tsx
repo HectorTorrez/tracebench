@@ -4,12 +4,13 @@ import "@fontsource/ibm-plex-mono/latin-500.css";
 import "./styles.css";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { createRootRoute, createRoute, createRouter, type ErrorComponentProps, lazyRouteComponent, Link, Outlet, RouterProvider, useRouterState } from "@tanstack/react-router";
-import { lazy, StrictMode, Suspense, useEffect, useRef, useState } from "react";
+import { type ComponentType, lazy, StrictMode, Suspense, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { toast } from "sonner";
 import { Toaster } from "@/components/ui/sonner";
 import { useConfig, useConfigQuery, useSwitchTeam } from "./data/account";
 import { createClient } from "./data/client";
+import { sync } from "./data/sync";
 import { projectQuery, useProjects } from "./data/projects";
 import { traceQuery } from "./data/traces";
 import { Failed } from "./Failed";
@@ -18,7 +19,7 @@ import { ProjectsPage } from "./Projects";
 import { OutOfDate, Refreshing } from "./QueryState";
 import { setTheme, useTheme } from "./theme";
 import { Confirm, Icon, KEYS, Picker, Segments, type Tab } from "./ui";
-import { tr, lang, setLang, type Lang } from "./i18n";
+import { tr, lang, onLang, setLang, useLang, type Lang } from "./i18n";
 
 // Only the first page comes with the app. The others arrive when a link to them is pointed at.
 const Palette = lazy(() => import("./Palette"));
@@ -26,6 +27,7 @@ const Landing = lazy(() => import("./landing/Landing").then((m) => ({ default: m
 const SignIn = lazy(() => import("./landing/Landing").then((m) => ({ default: m.SignIn })));
 
 function Shell() {
+  useLang();
   const path = useRouterState({ select: (s) => (s.resolvedLocation ?? s.location).pathname });
   // Shared links and the landing page open without signing in.
   return path.startsWith("/share/") || path === "/welcome" ? <Outlet /> : <App />;
@@ -208,14 +210,24 @@ function SideProjects() {
   );
 }
 
+/** The router keeps the pages from drawing with the rest, so each one listens for itself. */
+function translated(Page: ComponentType) {
+  return function Translated() {
+    useLang();
+    return <Page />;
+  };
+}
+const page = <K extends string>(load: () => Promise<Record<K, ComponentType>>, name: K) =>
+  lazyRouteComponent(() => load().then((m) => ({ page: translated(m[name]) })), "page");
+
 const root = createRootRoute({
   component: Shell,
-  notFoundComponent: () => (
+  notFoundComponent: translated(() => (
     <div className="grid justify-items-start gap-3 py-8">
       <h1>{tr("There is nothing here")}</h1>
       <Link to="/">{tr("See all projects")}</Link>
     </div>
-  ),
+  )),
 });
 
 const text = (v: unknown) => (typeof v === "string" && v !== "" ? v : undefined);
@@ -224,19 +236,19 @@ const projects = createRoute({
   getParentRoute: () => root,
   path: "/",
   validateSearch: (s: Record<string, unknown>): { create?: true } => (s.create === true ? { create: true } : {}),
-  component: ProjectsPage,
+  component: translated(ProjectsPage),
 });
 const bench = createRoute({
   getParentRoute: () => root,
   path: "/projects/$id",
   loader: ({ params: { id } }) => void client.prefetchQuery(projectQuery(id)),
-  component: lazyRouteComponent(() => import("./Bench"), "BenchRoute"),
+  component: page(() => import("./Bench"), "BenchRoute"),
 });
 const setup = createRoute({
   getParentRoute: () => root,
   path: "/projects/$id/setup",
   validateSearch: (s: Record<string, unknown>): { tab: Tab } => ({ tab: s.tab === "tools" || s.tab === "settings" ? s.tab : "cases" }),
-  component: lazyRouteComponent(() => import("./Setup"), "SetupRoute"),
+  component: page(() => import("./Setup"), "SetupRoute"),
 });
 const traces = createRoute({
   getParentRoute: () => root,
@@ -247,25 +259,25 @@ const traces = createRoute({
     ...(s.status === "failed" || s.status === "ok" ? { status: s.status } : {}),
     ...(text(s.project) ? { project: text(s.project) } : {}),
   }),
-  component: lazyRouteComponent(() => import("./Traces"), "TracesPage"),
+  component: page(() => import("./Traces"), "TracesPage"),
 });
-const account = createRoute({ getParentRoute: () => root, path: "/account", component: lazyRouteComponent(() => import("./Account"), "AccountPage") });
-const team = createRoute({ getParentRoute: () => root, path: "/team", component: lazyRouteComponent(() => import("./Team"), "TeamPage") });
-const joinTeam = createRoute({ getParentRoute: () => root, path: "/join/$token", component: lazyRouteComponent(() => import("./Team"), "JoinTeamPage") });
+const account = createRoute({ getParentRoute: () => root, path: "/account", component: page(() => import("./Account"), "AccountPage") });
+const team = createRoute({ getParentRoute: () => root, path: "/team", component: page(() => import("./Team"), "TeamPage") });
+const joinTeam = createRoute({ getParentRoute: () => root, path: "/join/$token", component: page(() => import("./Team"), "JoinTeamPage") });
 /** The landing page for those who are already in, or on a server without accounts. */
-const welcome = createRoute({ getParentRoute: () => root, path: "/welcome", component: lazyRouteComponent(() => import("./landing/Landing"), "Landing") });
+const welcome = createRoute({ getParentRoute: () => root, path: "/welcome", component: page(() => import("./landing/Landing"), "Landing") });
 const share = createRoute({
   getParentRoute: () => root,
   path: "/share/$token",
   validateSearch: (s: Record<string, unknown>): { run?: string } => (text(s.run) ? { run: text(s.run) } : {}),
-  component: lazyRouteComponent(() => import("./Share"), "SharePage"),
+  component: page(() => import("./Share"), "SharePage"),
 });
 const replay = createRoute({
   getParentRoute: () => root,
   path: "/traces/$id",
   validateSearch: (s: Record<string, unknown>): { step?: string } => (typeof s.step === "string" ? { step: s.step } : {}),
   loader: ({ params: { id } }) => void client.prefetchQuery(traceQuery(id)),
-  component: lazyRouteComponent(() => import("./Replay"), "ReplayRoute"),
+  component: page(() => import("./Replay"), "ReplayRoute"),
 });
 
 /** The menu stays, so there is always a way out. */
@@ -294,7 +306,10 @@ const client = createClient(({ message }, { meta }) => {
   else toast.error(text, { id: message });
 });
 
+onLang(() => void sync.languageChanged(client));
+
 function Toasts() {
+  useLang();
   const theme = useTheme();
   return (
     <Toaster theme={theme} position={matchMedia("(max-width: 600px)").matches ? "top-center" : "bottom-right"} duration={6_000} closeButton containerAriaLabel={tr("Notifications")} toastOptions={{ closeButtonAriaLabel: tr("Close") }} />

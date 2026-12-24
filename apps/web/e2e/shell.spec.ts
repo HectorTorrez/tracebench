@@ -41,3 +41,27 @@ test("without a server it says so in Spanish, and tries again", async ({ page })
   await page.getByRole("button", { name: "Reintentar" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Proyectos" })).toBeVisible();
 });
+
+test("another language keeps the page and what was being written", async ({ page, request }) => {
+  const { id } = await copyExample(request, "Bilingual");
+  await page.goto(`/projects/${id}`);
+  await page.evaluate(() => Object.assign(window, { same: true }));
+  const prompt = page.locator("main textarea").first();
+  await prompt.fill("Half a sentence");
+  const pick = async (from: string, to: string) => {
+    await page.getByRole("combobox", { name: from }).first().click();
+    await page.getByRole("option", { name: to }).click();
+  };
+  await pick("Language", "Español");
+  await expect(page).toHaveTitle("Bilingual · Resultados · TraceBench");
+  await expect(page.locator("html")).toHaveAttribute("lang", "es");
+  await expect(prompt).toHaveValue("Half a sentence");
+  // The tests and tools are memoized, and have texts of their own.
+  await page.getByRole("navigation", { name: "Proyecto", exact: true }).getByRole("link", { name: "Herramientas" }).click();
+  await page.getByText("lookup_order", { exact: true }).first().click();
+  await expect(page.getByRole("combobox").filter({ hasText: "Texto" }).first()).toBeVisible();
+  await pick("Idioma", "English");
+  await expect(page.getByRole("combobox").filter({ hasText: "Text" }).first()).toBeVisible();
+  await expect(page.locator("main")).not.toContainText("Herramienta");
+  expect(await page.evaluate(() => "same" in window)).toBe(true);
+});

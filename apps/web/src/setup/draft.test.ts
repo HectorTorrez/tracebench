@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import type { Project } from "../api";
-import { draftOf, freeName, removeCase, removeParam, removeTool, renameParam, renameTool } from "./draft";
+import { addSuggested, draftOf, freeName, removeCase, removeParam, removeTool, renameParam, renameTool } from "./draft";
 
 const project: Project = {
   id: "p", name: "Shop", prompt: "",
@@ -70,6 +70,19 @@ test("removing a test and undoing keeps the order", () => {
   expect(next.cases.map((c) => c.id)).toEqual(["a", "c"]);
   expect(undo(next)).toEqual(d);
   expect(undo({ ...next, cases: [] }).cases.map((c) => c.id)).toEqual(["b"]);
+});
+
+test("suggested tests bring their responses, without changing what the others get", () => {
+  const d = draft();
+  const suggested = (amount: string, result: string) => ({
+    case: { id: "suggested-1", title: "New", message: "n", expect: "", checks: [{ kind: "replies" as const }] },
+    responses: [{ tool: "refund", when: { amount }, result, error: false }], why: "",
+  });
+  const next = addSuggested(d, [suggested("90", "new"), suggested("64", "other"), suggested("90", "late")]);
+  // Before the one that answers anything, and the ones there stay as they were.
+  expect(tool(next, "refund").responses.map((r) => [r.when, r.result])).toEqual([[{ amount: "64" }, "ok"], [{ amount: "90" }, "new"], [{}, "no"]]);
+  expect(tool(next, "lookup")).toBe(tool(d, "lookup"));
+  expect(new Set(next.cases.map((c) => c.id)).size).toBe(6);
 });
 
 test("a free name skips the ones in use", () => {

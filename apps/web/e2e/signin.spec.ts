@@ -6,14 +6,43 @@ test.use({ baseURL: site, storageState: { cookies: [], origins: [{ origin: site,
 
 const signIn = { name: "Sign in with GitHub" };
 
-test("the landing page shows what each version of the prompt does", async ({ page }) => {
+test("the landing page tells the run as it scrolls, and changes language in place", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
   await page.goto("/");
   await expect(page.getByRole("heading", { level: 1, name: "Find the step where your agent went wrong" })).toBeVisible();
-  await expect(page.getByText("4 of 8 tests pass")).toBeVisible();
-  await page.getByRole("button", { name: "v3" }).click();
-  await expect(page.getByText("5 of 8 tests pass")).toBeVisible();
+  const story = page.getByRole("region", { name: "A run of the Refund store example" });
+  await expect(story).toHaveAttribute("data-ready", "true");
+  /** A place in the story, from its start to its end. */
+  const go = (x: number) => story.evaluate((el, x) => scrollTo(0, (el.clientHeight - innerHeight) * x), x);
+  const shown = (text: string) => expect(story.locator('[data-on="true"]', { hasText: text }).first()).toBeAttached();
+  await go(0.29);
+  await shown("Ana was due $64 and got nothing.");
+  await go(0.45);
+  await shown("Change one line.");
+  await go(0.64);
+  await shown("Ana gets her $64 back.");
+  await go(0.87);
+  await shown("4/8");
+  await go(1);
+  await shown("5/8");
+  // Another language keeps the page as it is.
+  await page.evaluate(() => Object.assign(window, { same: true }));
   await page.getByRole("button", { name: "Español" }).click();
-  await expect(page.getByRole("heading", { level: 1, name: "Encuentra el paso en el que falló tu agente" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Encuentra el paso en el que falló tu agente" })).toBeAttached();
+  await expect(page.getByText("Con el límite en $200 vuelve a pasar")).toBeAttached();
+  expect(await page.evaluate(() => "same" in window && scrollY > innerHeight)).toBe(true);
+  expect(errors).toEqual([]);
+});
+
+test("without WebGL the landing page is still readable", async ({ page }) => {
+  await page.addInitScript(() => {
+    HTMLCanvasElement.prototype.getContext = () => null;
+  });
+  await page.goto("/");
+  await expect(page.getByRole("region", { name: "A run of the Refund store example" })).toHaveAttribute("data-flat", "true");
+  await expect(page.getByRole("heading", { name: "Go back to the decision." })).toBeVisible();
+  await expect(page.getByRole("banner").getByRole("link", signIn)).toBeVisible();
 });
 
 test("signs in with GitHub, stays in after a reload and signs out", async ({ page }) => {

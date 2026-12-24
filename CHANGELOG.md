@@ -6,9 +6,12 @@ Notable changes to TraceBench. Versions follow [Semantic Versioning](https://sem
 
 ### Added
 
-- A landing page for servers with accounts, also at `/welcome`. Its mosaic shows which tests of the Refund store example each prompt version passes.
+- A landing page for servers with accounts, also at `/welcome`. It tells a run of the Refund store example as a marble run in 3D: the scroll is the time, forwards and backwards.
 - Signing in goes back to the page you opened, so an invitation to a team works for someone without a session.
+- Changing the language no longer reloads the page, and keeps what you were writing.
 - `pnpm dev` reads `.env`, to try GitHub accounts on your machine. See `.env.example`.
+- "Suggest tests": a real model reads a project's prompt, tools and tests, and proposes the tests that are missing. You choose which to add; nothing is saved or run before that.
+- Examples to copy and paste in "Send traces from your agent": OpenAI and Anthropic in Python, and the Vercel AI SDK.
 - A command palette (⌘K or Ctrl K) that finds projects, pages and traces. `/` goes to the search of the page.
 - Light, dark and system themes.
 - The share of passing tests by version, as a chart in the results and a line in the list of projects.

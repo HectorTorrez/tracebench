@@ -13,7 +13,7 @@ import { tr } from "./i18n";
 import { QueryState } from "./QueryState";
 import { confirm, Copy, Field, Icon, Page, Picker } from "./ui";
 
-const ROLES = { owner: tr("Owner"), member: tr("Member") };
+const roleName = (role: "owner" | "member") => (role === "owner" ? tr("Owner") : tr("Member"));
 
 export function TeamPage() {
   const config = useConfig();
@@ -93,7 +93,7 @@ function TeamsSection() {
             <div key={t.id} className="panel team-card">
               <div className="row">
                 <strong>{t.name}</strong>
-                <Badge variant="outline">{ROLES[t.role]}</Badge>
+                <Badge variant="outline">{roleName(t.role)}</Badge>
                 {activeId === t.id && <Badge variant="success">{tr("Active")}</Badge>}
                 <div className="row ml-auto">
                   {activeId !== t.id && (
@@ -121,7 +121,7 @@ function TeamsSection() {
                   {t.members.map((m) => (
                     <li key={m.userId} className="row">
                       <span>@{m.login}</span>
-                      <span className="fine">{ROLES[m.role]}</span>
+                      <span className="fine">{roleName(m.role)}</span>
                       {(t.role === "owner" || m.login === config?.user?.login) && (
                         <Button
                           type="button"

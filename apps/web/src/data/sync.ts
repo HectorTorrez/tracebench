@@ -45,6 +45,10 @@ export const sync = {
     return refresh(client, keys.shares);
   },
 
+  /** The server wrote these in the other language, and the errors were translated to it. */
+  languageChanged: (client: QueryClient) =>
+    client.invalidateQueries({ predicate: (q) => q.queryKey[0] === keys.config[0] || q.queryKey[0] === "rules" || q.state.status === "error" }),
+
   /** A model, a name or the members of a team. The projects and traces are the same. */
   accountChanged: (client: QueryClient) => refresh(client, keys.config, keys.teams),
 

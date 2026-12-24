@@ -36,6 +36,8 @@ Press ⌘K (Ctrl K) to jump to any project, trace or action, and `/` to search t
 
 Tests can be pasted from a spreadsheet: **Tests → Import tests** reads the columns `title`, `message`, `contains`, `excludes`, `expect` and `judge`, and only `message` is required. **Settings** exports a project to the same `.tracebench.json` file the command line runs, and **New project** imports it.
 
+**Tests → Suggest tests** asks a real model (see [below](#use-a-real-model)) for up to 8 tests that are missing, from the prompt, the tools and the tests you have. Each one says why it matters, and asks you when the prompt doesn't settle what should happen. You choose which to add: nothing is saved or run before that.
+
 ## Git-first local workflow, CLI & CI
 
 The same single binary scaffolds projects in your repo, syncs the browser UI directly with your Git files, and runs evals headlessly in CI:
@@ -107,6 +109,8 @@ OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf   # or http/json
 
 It reads standard OpenTelemetry `gen_ai.*` spans as well as **OpenInference**, **OpenLLMetry**, and **Vercel AI SDK** formats. Try it with `./scripts/send-sample-trace.sh`.
 
+**Traces → Send traces from your agent** has complete examples to copy and paste for **OpenAI** and **Anthropic** in Python and for the **Vercel AI SDK**, with the address of your server already in them.
+
 - **Fork received traces:** Open any received trace with LLM spans, pick the step where it went wrong, edit the prompt, and re-run from that point using the recorded conversation and tool outputs (requires a real `MODEL`).
 - **Turn a failure into a test:** Choose **Create test** next to a failed trace. The message, prompt, and tool calls are pre-filled; you define what should have happened. The test appears in your project with an **Original** column scoring the received trace.
 
@@ -168,13 +172,13 @@ ADDR=0.0.0.0:4680
 DB_PATH=public.db       # use a fresh DB for multi-user mode
 ```
 
+To try it on your machine, copy `.env.example` to `.env`, follow its steps and run `pnpm dev`. Accounts use their own database, `accounts-tracebench.db`.
+
+- Signed-out visitors see the landing page at `/`. It is also at `/welcome` on any server.
 - Each user brings their own Anthropic or OpenAI-compatible key in **Account** (`MODEL` is rejected in multi-user mode).
 - **Shared team workspaces:** Create teams in **Team & CI**, invite teammates via 7-day `/join/<token>` links, switch workspaces from the sidebar, and optionally configure a shared team model key and team OTLP trace key.
 - **Shareable read-only links:** Share any trace replay or version report (`/share/<token>`) so teammates or reviewers can inspect failures and steps without signing in.
 - **CI / PR publishing:** Generate a Bearer CI token in **Team & CI**, then run `TRACEBENCH_TOKEN=tb_ci_... tracebench test --publish https://your-domain --share --pr-comment report.md` in GitHub Actions to record PR/branch/commit history on the server and post a Markdown summary to pull requests.
-To try it on your machine, copy `.env.example` to `.env`, follow its steps and run `pnpm dev`. Accounts use their own database, `accounts-tracebench.db`.
-
-- Signed-out visitors see the landing page at `/`. It is also at `/welcome` on any server.
 - OTLP ingestion requires a per-user or per-team trace key (`Authorization: Bearer <key>`).
 - External agent URLs must use HTTPS and public addresses (private IPs and redirects to private IPs are blocked).
 - A health endpoint is available at `GET /healthz`.

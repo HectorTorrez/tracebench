@@ -5,25 +5,29 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import type { ChatMessage, CheckDef } from "../api";
-import { plural, tr } from "../i18n";
+import { plural, tr, useLang } from "../i18n";
 import { matches } from "../text";
 import { Empty, Field, Icon, Picker } from "../ui";
 import { CheckEditor } from "./CheckEditor";
-import { at, type CaseDraft, copyCase, type Edit, editCase, keyed, newCase, type ToolDraft, type ToolNames, toolNames, without } from "./draft";
+import { addSuggested, at, type CaseDraft, copyCase, type Edit, editCase, keyed, newCase, type ToolDraft, type ToolNames, toolNames, without } from "./draft";
 import { Item, Subhead } from "./fields";
 import { ImportTests } from "./ImportTests";
+import { SuggestTests } from "./SuggestTests";
 
 /** What the server takes in a project. */
 const LIMIT = 500;
 /** From how many tests a search is worth its place. */
 const MANY = 8;
 
-export function Tests({ cases, tools, edit, onRemove }: { cases: CaseDraft[]; tools: ToolDraft[]; edit: Edit; onRemove: (id: string) => void }) {
+export function Tests({ projectId, cases, tools, external, saved, edit, onRemove }: {
+  projectId: string; cases: CaseDraft[]; tools: ToolDraft[]; external: boolean; saved: boolean; edit: Edit; onRemove: (id: string) => void;
+}) {
   // Only a new name matters to the checks, not every letter of a tool's description.
   const json = JSON.stringify(toolNames(tools));
   const names = useMemo(() => JSON.parse(json) as ToolNames, [json]);
   const [added, setAdded] = useState("");
   const [importing, setImporting] = useState(false);
+  const [suggesting, setSuggesting] = useState(false);
   const [search, setSearch] = useState("");
   const wanted = search.trim();
   const shown = new Set(cases.filter((c) => c.id === added || matches(`${c.title} ${c.message} ${c.expect}`, wanted)).map((c) => c.id));
@@ -39,6 +43,7 @@ export function Tests({ cases, tools, edit, onRemove }: { cases: CaseDraft[]; to
       <div className="section-head">
         <p>{tr("Each test sends one message to the agent. It passes when all of its checks do.")}</p>
         <div className="actions">
+          <Button type="button" variant="outline" disabled={cases.length >= LIMIT} onClick={() => setSuggesting(true)}><Icon name="model" /> {tr("Suggest tests")}</Button>
           <Button type="button" variant="outline" disabled={cases.length >= LIMIT} onClick={() => setImporting(true)}><Icon name="upload" /> {tr("Import tests")}</Button>
           <Button asChild variant="outline"><Link to="/traces">{tr("Create from a trace")}</Link></Button>
         </div>
@@ -70,6 +75,10 @@ export function Tests({ cases, tools, edit, onRemove }: { cases: CaseDraft[]; to
         edit((d) => ({ ...d, cases: [...d.cases, ...more] }));
         toast.success(tr("{0} added", plural(more.length, "test")));
       }} />}
+      {suggesting && <SuggestTests projectId={projectId} tools={tools} external={external} saved={saved} onClose={() => setSuggesting(false)} onAdd={(list) => {
+        edit((d) => addSuggested(d, list));
+        toast.success(tr("{0} added", plural(list.length, "test")));
+      }} />}
       <Button data-add type="button" variant="outline" size="sm" className="justify-self-start" onClick={() => {
         const c = newCase();
         setAdded(c.id);
@@ -79,7 +88,7 @@ export function Tests({ cases, tools, edit, onRemove }: { cases: CaseDraft[]; to
   );
 }
 
-const ROLES = [
+const roles = () => [
   { value: "user", label: tr("User") },
   { value: "assistant", label: tr("Assistant") },
 ];
@@ -88,6 +97,7 @@ const ROLES = [
 const CaseItem = memo(function CaseItem({ c, tools, isNew, edit, onRemove, onCopy }: {
   c: CaseDraft; tools: ToolNames; isNew: boolean; edit: Edit; onRemove: (id: string) => void; onCopy: (c: CaseDraft) => void;
 }) {
+  useLang();
   const set = (change: Partial<CaseDraft>) => edit((d) => editCase(d, c.id, change));
   const history = c.history ?? [];
   const setHistory = (next: ChatMessage[]) => set({ history: next.length > 0 ? next : undefined });
@@ -106,7 +116,7 @@ const CaseItem = memo(function CaseItem({ c, tools, isNew, edit, onRemove, onCop
                     aria-label={tr("Turn role")}
                     value={turn.role}
                     onChange={(v) => setHistory(at(history, idx, { role: v as ChatMessage["role"] }))}
-                    options={ROLES}
+                    options={roles()}
                   />
                   <Button type="button" variant="ghost" size="sm" onClick={() => setHistory(without(history, idx))}>{tr("Remove")}</Button>
                 </div>
