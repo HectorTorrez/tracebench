@@ -14,6 +14,8 @@ const TYPES = [
   { value: "number", label: tr("Number") },
   { value: "integer", label: tr("Whole number") },
   { value: "boolean", label: tr("True or false") },
+  { value: "object", label: tr("JSON object") },
+  { value: "array", label: tr("JSON list") },
 ];
 
 /** `external` is a project whose agent runs its own tools, so it needs no responses. */

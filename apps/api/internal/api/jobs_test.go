@@ -246,7 +246,7 @@ func TestLeavingStopsTheWorkInProgress(t *testing.T) {
 	}
 	ana.do("DELETE", "/api/account", `{}`, 200, nil)
 	wg.Wait()
-	if left, err := st.As("gh:1").Traces(t.Context(), "", 1<<60, 10); err != nil || len(left) != 0 {
+	if left, err := st.As("gh:1").Traces(t.Context(), store.Filter{Before: 1 << 60, Limit: 10}); err != nil || len(left) != 0 {
 		t.Errorf("%d traces left, %v", len(left), err)
 	}
 }

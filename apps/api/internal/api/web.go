@@ -3,6 +3,8 @@ package api
 import (
 	"bytes"
 	"compress/gzip"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"io/fs"
 	"mime"
@@ -27,6 +29,8 @@ func (s *Server) guard(next http.Handler) http.Handler {
 		h.Set("X-Frame-Options", "DENY")
 		h.Set("Content-Security-Policy", contentPolicy)
 		h.Set("Referrer-Policy", "same-origin")
+		h.Set("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
+		h.Set("Cross-Origin-Opener-Policy", "same-origin")
 		if secure(r) {
 			h.Set("Strict-Transport-Security", "max-age=31536000")
 		}
@@ -85,6 +89,19 @@ func writeJSON(w http.ResponseWriter, r *http.Request, code int, v any) {
 	data := b.Bytes()
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Vary", "Accept-Encoding")
+	w.Header().Set("Cache-Control", "no-store")
+	if code == http.StatusOK && r.Method == http.MethodGet {
+		// Pages ask again for what rarely changed. The browser keeps the answer, but checks it
+		// every time, so it never shows an old one.
+		sum := sha256.Sum256(data)
+		tag := `W/"` + hex.EncodeToString(sum[:12]) + `"`
+		w.Header().Set("Cache-Control", "private, no-cache")
+		w.Header().Set("ETag", tag)
+		if r.Header.Get("If-None-Match") == tag {
+			w.WriteHeader(http.StatusNotModified)
+			return
+		}
+	}
 	if len(data) >= minGzip && acceptsGzip(r) {
 		data = pack(data, gzip.BestSpeed)
 		w.Header().Set("Content-Encoding", "gzip")

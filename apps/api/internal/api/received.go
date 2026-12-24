@@ -63,7 +63,13 @@ func (s *Server) addCase(r *http.Request) (any, error) {
 		return nil
 	}
 	if in.ProjectID != "" {
-		return s.data(r).UpdateProject(r.Context(), in.ProjectID, add)
+		updated, err := s.data(r).UpdateProject(r.Context(), in.ProjectID, add)
+		if err == nil && s.workspace != nil {
+			if werr := s.workspace.Save(updated); werr != nil {
+				return nil, werr
+			}
+		}
+		return updated, err
 	}
 	if err := s.roomForProject(r); err != nil {
 		return nil, err
@@ -71,6 +77,11 @@ func (s *Server) addCase(r *http.Request) (any, error) {
 	p := project.Project{ID: agent.NewID(6), Name: in.Name, Prompt: cmp.Or(draft.Prompt, project.DefaultPrompt(s.lang(r))), CreatedAt: time.Now().UnixMilli()}
 	if err := add(&p); err != nil {
 		return nil, err
+	}
+	if s.workspace != nil {
+		if _, err := s.workspace.Create(&p); err != nil {
+			return nil, err
+		}
 	}
 	return s.data(r).AddProject(r.Context(), p)
 }

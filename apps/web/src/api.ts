@@ -47,26 +47,71 @@ export type TraceSummary = {
   checks: Check[];
 };
 
-export type Param = { name: string; type: "string" | "number" | "integer" | "boolean"; description: string; required: boolean };
+export type Param = { name: string; type: "string" | "number" | "integer" | "boolean" | "object" | "array"; description: string; required: boolean };
 export type Response = { when: Record<string, string>; result: string; error: boolean };
 export type Tool = { name: string; description: string; effect: boolean; params: Param[]; responses: Response[] };
-export type CheckKind = "called" | "called_once" | "not_called" | "replies" | "reply_contains" | "reply_excludes";
-export type CheckDef = { kind: CheckKind; tool?: string; args?: Record<string, string>; text?: string };
-export type Case = { id: string; title: string; message: string; expect: string; checks: CheckDef[]; traceId?: string };
+export type CheckKind =
+  | "called"
+  | "called_once"
+  | "not_called"
+  | "called_before"
+  | "replies"
+  | "reply_contains"
+  | "reply_excludes"
+  | "reply_matches"
+  | "max_steps"
+  | "max_latency_ms"
+  | "max_cost_usd"
+  | "judge";
+export type CheckDef = { kind: CheckKind; tool?: string; before?: string; args?: Record<string, string>; text?: string; max?: number };
+export type ChatMessage = { role: "user" | "assistant"; content: string };
+export type Case = { id: string; title: string; history?: ChatMessage[]; message: string; expect: string; checks: CheckDef[]; traceId?: string };
 /** `revision` grows each time its settings are saved, so an old copy can't replace a newer one. */
 export type Project = { id: string; name: string; example?: string; prompt: string; tools: Tool[]; cases: Case[]; agentUrl?: string; revision?: number };
-export type ProjectSummary = { id: string; name: string; example?: string; cases: number; tools: number; versions: number; agentUrl?: string; current: number; passing: number; lastRun?: number };
+export type WorkspaceError = { file: string; error: string };
+export type WorkspaceInfo = { root: string; name: string; errors?: WorkspaceError[] };
+export type TeamMember = { userId: string; login: string; role: "owner" | "member"; joinedAt: number };
+export type Team = { id: string; name: string; slug: string; role: "owner" | "member"; model?: string; createdAt: number; members?: TeamMember[] };
+export type APIToken = { id: string; name: string; createdAt: number; createdBy?: string };
+/** A link in the list where they are revoked. `name` is of the run, or of the version's project. */
+export type SharedItem = { token: string; kind: "trace" | "version"; targetId: string; projectId?: string; createdAt: number; createdBy?: string; name: string; version?: number };
+export type TriedAgent = { ok: boolean; reply: string; tools: string[]; durationMs: number };
+/** A project as a file, the same the command line reads. */
+export type ProjectFile = { version: 1; name: string; example?: string; prompt: string; agentUrl?: string; tools: Tool[]; cases: Case[] };
+export type TraceFilter = { source?: "otlp" | "demo"; search?: string; status?: "failed" | "ok"; project?: string; before?: number; limit?: number };
+export type ShareLink = { token: string; kind: "trace" | "version"; targetId: string; projectId?: string; url: string };
+export type RunMeta = { branch?: string; commit?: string; pr?: string; author?: string; ciUrl?: string; source?: string };
+export type ProjectSummary = {
+  id: string;
+  name: string;
+  example?: string;
+  filePath?: string;
+  promptFile?: string;
+  cases: number;
+  tools: number;
+  versions: number;
+  agentUrl?: string;
+  current: number;
+  passing: number;
+  lastRun?: number;
+  /** The latest versions, oldest first. */
+  trend: { n: number; passing: number; total: number }[];
+};
 export type Config = {
   model: string;
   simulated: boolean;
   examples: { id: string; name: string }[];
   accounts: boolean;
+  /** Set when running `tracebench dev` synced to project files on disk. */
+  workspace?: WorkspaceInfo;
   /** Only with accounts, once signed in. An empty model is the simulated one. */
   user?: { login: string; model: string };
+  teams?: Team[];
+  activeTeam?: Team;
   models?: string[];
 };
 /** What a received trace says about its run. */
-export type CaseDraft = { title: string; message: string; prompt: string; tools: Tool[]; notes: string[] };
+export type CaseDraft = { title: string; history?: ChatMessage[]; message: string; prompt: string; tools: Tool[]; notes: string[] };
 
 /** What a run used, kept as it was even if the project changes later. */
 export type Setup = { example?: string; tools: Tool[]; case: Case; agentUrl?: string };
@@ -82,12 +127,33 @@ export type CaseStats = {
   costUnknown?: boolean;
   attempts?: Attempt[];
 };
-export type Version = { id: number; n: number; text: string; createdAt: number; results: Record<string, TraceSummary>; stats?: Record<string, CaseStats> };
+export type Version = { id: number; n: number; text: string; createdAt: number; meta?: RunMeta; results: Record<string, TraceSummary>; stats?: Record<string, CaseStats> };
+export type PublicShare =
+  | { kind: "trace"; token: string; createdAt: number; createdBy?: string; trace: Trace }
+  | {
+    kind: "version";
+    token: string;
+    createdAt: number;
+    createdBy?: string;
+    projectName: string;
+    cases: Case[];
+    version: Version;
+    keys: Record<string, string>;
+  };
 /**
  * `keys` has the current setup key of each case. A result with another key is outdated.
  * `origins` has the received trace behind a case, scored with its checks.
  */
-export type Bench = { project: Project; versions: Version[]; keys: Record<string, string>; origins: Record<string, TraceSummary>; hasAgentKey: boolean; running?: Running };
+export type Bench = {
+  project: Project;
+  versions: Version[];
+  keys: Record<string, string>;
+  origins: Record<string, TraceSummary>;
+  hasAgentKey: boolean;
+  filePath?: string;
+  promptFile?: string;
+  running?: Running;
+};
 /** A run in progress. Old servers don't report it. */
 export type Running = { text: string; startedAt: number; done: number; total: number; repeats?: number };
 export type Rule = { id: string; label: string; detected: boolean; suggest: string };
@@ -118,16 +184,28 @@ const at = (id: string) => `/api/projects/${encodeURIComponent(id)}`;
 
 export const api = {
   config: () => request<Config>("/api/config"),
+  workspace: () => request<WorkspaceInfo>("/api/workspace"),
   projects: () => request<ProjectSummary[]>("/api/projects"),
   project: (id: string) => request<Bench>(at(id)),
-  addProject: (body: { name: string; example?: string; agentUrl?: string }) => request<Project>("/api/projects", body),
-  saveProject: (p: Omit<Project, "prompt"> & { prompt?: undefined }) => request<Project>(at(p.id), p, "PUT"),
+  running: (id: string) => request<{ running: Running | null }>(`${at(id)}/run`),
+  tryAgent: (id: string, message: string) => request<TriedAgent>(`${at(id)}/try-agent`, { message }),
+  addProject: (body: { name: string; example?: string; agentUrl?: string; project?: ProjectFile }) => request<Project>("/api/projects", body),
+  saveProject: (p: Omit<Project, "prompt"> & { prompt?: string }) => request<Project>(at(p.id), p, "PUT"),
   deleteProject: (id: string) => request<{ ok: true }>(at(id), {}, "DELETE"),
-  traces: (source: "otlp" | "demo", before?: number) => request<TraceSummary[]>(`/api/traces?source=${source}${before ? `&before=${before}` : ""}`),
+  traces: ({ source, search, status, project, before, limit }: TraceFilter) => {
+    const q = new URLSearchParams();
+    for (const [name, value] of Object.entries({ source, q: search, status, project, before, limit })) if (value) q.set(name, String(value));
+    return request<TraceSummary[]>(`/api/traces?${q}`);
+  },
+  deleteTraces: (ids: string[]) => request<{ deleted: number }>("/api/traces/delete", { ids }),
   trace: (id: string) => request<Trace>(`/api/traces/${encodeURIComponent(id)}`),
   rules: (example: string, text: string) => request<Rule[]>("/api/rules", { example, text }),
-  addVersion: (id: string, text: string, repeats = 1) =>
-    request<{ id: number; n: number }>(`${at(id)}/versions`, repeats > 1 ? { text, repeats } : { text }),
+  addVersion: (id: string, text: string, repeats = 1, model?: string) =>
+    request<{ id: number; n: number }>(`${at(id)}/versions`, {
+      text,
+      ...(repeats > 1 ? { repeats } : {}),
+      ...(model ? { model } : {}),
+    }),
   stopRun: (id: string) => request<{ ok: true }>(`${at(id)}/run`, {}, "DELETE"),
   fork: (id: string, spanId: string, prompt: string) =>
     request<Trace>(`/api/traces/${encodeURIComponent(id)}/fork`, { spanId, prompt }),
@@ -140,11 +218,32 @@ export const api = {
   deleteAccount: () => request<{ ok: true }>("/api/account", {}, "DELETE"),
   logout: () => request<{ ok: true }>("/api/logout", {}),
   reset: (id: string) => request<{ ok: true }>(`${at(id)}/reset`, {}),
+  teams: () => request<{ teams: Team[]; activeTeamId?: string }>("/api/teams"),
+  createTeam: (name: string) => request<Team>("/api/teams", { name }),
+  switchTeam: (teamId: string) => request<{ ok: true; teamId: string }>("/api/teams/switch", { teamId }),
+  createTeamInvite: (id: string) => request<{ token: string; url: string }>(`/api/teams/${encodeURIComponent(id)}/invites`, {}),
+  joinTeam: (token: string) => request<Team>("/api/teams/join", { token }),
+  removeTeamMember: (teamId: string, userId: string) =>
+    request<{ ok: true }>(`/api/teams/${encodeURIComponent(teamId)}/members/${encodeURIComponent(userId)}`, {}, "DELETE"),
+  deleteTeam: (id: string) => request<{ ok: true }>(`/api/teams/${encodeURIComponent(id)}`, {}, "DELETE"),
+  setTeamModel: (id: string, model: string, key: string) =>
+    request<{ ok: true }>(`/api/teams/${encodeURIComponent(id)}/model`, { model, key }, "PUT"),
+  newTeamTraceKey: (id: string) => request<{ key: string }>(`/api/teams/${encodeURIComponent(id)}/trace-key`, {}),
+  tokens: () => request<APIToken[]>("/api/tokens"),
+  createToken: (name: string) => request<{ token: APIToken; secret: string }>("/api/tokens", { name }),
+  deleteToken: (id: string) => request<{ ok: true }>(`/api/tokens/${encodeURIComponent(id)}`, {}, "DELETE"),
+  shares: () => request<SharedItem[]>("/api/shares"),
+  createShare: (body: { kind: "trace" | "version"; targetId: string; projectId?: string }) => request<ShareLink>("/api/shares", body),
+  deleteShare: (token: string) => request<{ ok: true }>(`/api/shares/${encodeURIComponent(token)}`, {}, "DELETE"),
+  publicShare: (token: string, run?: string) => request<PublicShare>(`/api/share/${encodeURIComponent(token)}${run ? `/traces/${encodeURIComponent(run)}` : ""}`),
 };
 
 /** It only changes from the account page, which refreshes it. */
 export const useConfigQuery = () => useQuery({ queryKey: ["config"], queryFn: api.config, staleTime: Infinity });
 export const useConfig = () => useConfigQuery().data;
+/** Live file status when running `tracebench dev` in a Git workspace. */
+export const useWorkspaceQuery = (enabled: boolean) =>
+  useQuery({ queryKey: ["workspace"], queryFn: api.workspace, enabled, refetchInterval: enabled ? 2_500 : false });
 
 /** The settings an OpenTelemetry SDK needs to send traces here. */
 export const traceEnv = (key?: string) => [

@@ -109,7 +109,7 @@ func TestClean(t *testing.T) {
 			p.Name, p.Prompt = strings.Repeat("ñ", 100), strings.Repeat("é", MaxPrompt)
 		},
 		"the project name is too long":                  func(p *Project) { p.Name = strings.Repeat("ñ", 101) },
-		"the prompt is longer than 8192 characters":     func(p *Project) { p.Prompt = strings.Repeat("é", MaxPrompt+1) },
+		"the prompt is longer than 131072 characters":   func(p *Project) { p.Prompt = strings.Repeat("é", MaxPrompt+1) },
 		"tool 2 needs a name":                           func(p *Project) { p.Tools = append(p.Tools, Tool{}) },
 		"two tools are called pay":                      func(p *Project) { p.Tools = append(p.Tools, p.Tools[0]) },
 		"pay: parameter 2 needs a name":                 func(p *Project) { p.Tools[0].Params = append(p.Tools[0].Params, Param{}) },
@@ -131,6 +131,23 @@ func TestClean(t *testing.T) {
 		}
 	}
 	p := valid()
+	p.AgentURL, p.Tools[0].Responses = "http://localhost:1", nil
+	p.Tools[0].Params = append(p.Tools[0].Params,
+		Param{Name: "filters", Type: "object"},
+		Param{Name: "tags", Type: "array"},
+	)
+	p.Cases[0].History = []ChatMessage{
+		{Role: "user", Content: "Hi"},
+		{Role: "assistant", Content: "Hello! How can I help?"},
+	}
+	if err := p.Clean(); err != nil {
+		t.Fatalf("expected complex params + history valid, got %v", err)
+	}
+	p.Cases[0].History = []ChatMessage{{Role: "system", Content: "bad"}}
+	if err := p.Clean(); err == nil || !strings.Contains(err.Error(), "role must be user or assistant") {
+		t.Fatalf("expected invalid role error, got %v", err)
+	}
+	p = valid()
 	p.AgentURL, p.Tools[0].Responses = "http://localhost:1", nil
 	if err := p.Clean(); err != nil {
 		t.Errorf("an external agent needs no test responses: %v", err)

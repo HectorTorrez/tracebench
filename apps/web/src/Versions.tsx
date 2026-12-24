@@ -1,8 +1,12 @@
+import { useMutation } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
-import { ago, type Bench, passed, type Version } from "./api";
+import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
+import { ago, api, type Bench, modelOf, passed, type Version } from "./api";
 import { diffLines } from "./diff";
-import { type Outcome, outcome } from "./results";
+import { compareOutcome, type Outcome, versionTotals } from "./results";
+import { MetaBadges } from "./Share";
 import { Icon, Modal, ModalClose, Picker } from "./ui";
 import { tr } from "./i18n";
 
@@ -41,21 +45,43 @@ export function Versions({ bench, n, editing, onUse, onClose }: {
   const [from, setFrom] = useState(() => versions[versions.findIndex((v) => v.n === n) - 1]?.n ?? versions.find((v) => v.n !== n)?.n);
   const a = versions.find((v) => v.n === from);
   const b = versions.find((v) => v.n === to) ?? versions.at(-1);
+  const shareVersion = useMutation({
+    mutationFn: (v: Version) => api.createShare({ kind: "version", targetId: String(v.id), projectId: bench.project.id }),
+    onSuccess: (res) => {
+      const full = `${location.origin}${res.url}`;
+      navigator.clipboard?.writeText(full).then(
+        () => toast.success(tr("Share link copied"), { description: full }),
+        () => toast(tr("Share link created"), { description: full }),
+      );
+    },
+  });
   if (!b) return null;
-  const kinds = new Map(cases.map((c) => [c.id, outcome(a?.results[c.id], b.results[c.id])]));
+  const kinds = new Map(cases.map((c) => [c.id, compareOutcome(a?.results[c.id], b.results[c.id])]));
   const having = (kind: Outcome) => cases.filter((c) => kinds.get(c.id) === kind);
 
   const side = (v: Version, other: number | undefined, change: (n: number) => void, label: string) => {
     const ran = cases.flatMap((c) => v.results[c.id] ?? []);
+    const totals = versionTotals(bench, v);
+    const model = [...new Set(ran.map(modelOf))].map((m) => m.replace(" (simulated)", "")).join(", ");
     return (
       <section aria-label={label}>
         <Picker
           aria-label={label}
           value={String(v.n)}
           onChange={(x) => change(Number(x))}
-          options={versions.map((o) => ({ value: String(o.n), label: `v${o.n}`, disabled: o.n === other })).reverse()}
+          options={versions.map((o) => {
+            const m = [...new Set(Object.values(o.results).map(modelOf))].map((x) => x.replace(" (simulated)", "")).join(", ");
+            return { value: String(o.n), label: m ? `v${o.n} · ${m}` : `v${o.n}`, disabled: o.n === other };
+          }).reverse()}
         />
-        <p className="fine">{tr("{0} of {1} pass", ran.filter(passed).length, ran.length)}, {ago(v.createdAt)}</p>
+        <p className="fine">
+          {tr("{0} of {1} pass", ran.filter(passed).length, ran.length)}
+          {model ? ` · ${model}` : ""}
+          {totals.time !== "–" ? ` · ${totals.time}` : ""}
+          {totals.cost ? ` · ${totals.cost}` : ""}
+          {`, ${ago(v.createdAt)}`}
+        </p>
+        <MetaBadges meta={v.meta} />
         {v.text.trim() === editing.trim()
           ? <p className="fine in-editor"><Icon name="pass" /> {tr("In the editor")}</p>
           : <ModalClose variant="outline" size="sm" onClick={() => onUse(v)}>{tr("Use this prompt")}<span className="sr-only"> (v{v.n})</span></ModalClose>}
@@ -96,7 +122,12 @@ export function Versions({ bench, n, editing, onUse, onClose }: {
           </section>
         ))}
         {a && having("unknown").length > 0 && <p className="fine">{tr("Can't be compared: {0}. They didn't run in both versions, or the test, the tools or the model changed in between.", having("unknown").length)}</p>}
-        <footer><ModalClose variant="outline">{tr("Close")}</ModalClose></footer>
+        <footer>
+          <Button type="button" variant="outline" disabled={shareVersion.isPending} onClick={() => shareVersion.mutate(b)}>
+            <Icon name="share" /> {tr("Share v{0}", b.n)}
+          </Button>
+          <ModalClose variant="outline">{tr("Close")}</ModalClose>
+        </footer>
       </div>
     </Modal>
   );

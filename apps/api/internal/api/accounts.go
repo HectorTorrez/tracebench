@@ -55,8 +55,12 @@ func withUser(r *http.Request, u store.User) *http.Request {
 	return r.WithContext(context.WithValue(r.Context(), userKey{}, u))
 }
 
-// data is the store limited to whoever makes the request.
-func (s *Server) data(r *http.Request) *store.Store { return s.store.As(userOf(r).ID) }
+// data is the store limited to whoever makes the request (active team or personal user).
+func (s *Server) data(r *http.Request) *store.Store { return s.store.As(s.ownerID(r)) }
+
+// personal is the store of the person who makes the request, whatever team is active. The
+// account page is about them, never about the team.
+func (s *Server) personal(r *http.Request) *store.Store { return s.store.As(userOf(r).ID) }
 
 // lock keeps one person's sign-ins and account deletion apart, without making others wait.
 func (s *Server) lock(user string) (unlock func()) {
@@ -87,17 +91,34 @@ func (s *Server) private(next http.HandlerFunc) http.HandlerFunc {
 			handle(func(*http.Request) (any, error) { return nil, err })(w, r)
 			return
 		}
-		next(w, withUser(r, u))
+		r = withUser(r, u)
+		if team := s.resolveActiveTeam(r, u.ID); team != nil {
+			r = withTeam(r, team)
+		}
+		next(w, r)
 	}
 }
 
-// modelFor is the server's model or, with accounts, the one each person pays for.
+// modelFor is the server's model or, with accounts, the active team's or person's model.
 func (s *Server) modelFor(r *http.Request) (agent.Model, error) {
-	u := userOf(r)
-	if s.github == nil || u.Model == "" {
+	if s.github == nil {
 		return s.model, nil
 	}
-	key, err := s.data(r).ModelKey(r.Context())
+	if team := teamOf(r); team != nil && team.Model != "" {
+		key, err := s.data(r).ModelKey(r.Context())
+		if err != nil {
+			return nil, err
+		}
+		if key == "" {
+			return nil, httpError{http.StatusUnprocessableEntity, "save your API key again in Account"}
+		}
+		return agent.ClaudeWithKey(team.Model, key), nil
+	}
+	u := userOf(r)
+	if u.Model == "" {
+		return s.model, nil
+	}
+	key, err := s.store.As(u.ID).ModelKey(r.Context())
 	if err != nil {
 		return nil, err
 	}
@@ -128,7 +149,7 @@ func (l *limiter) allow(key string, n, limit int) bool {
 }
 
 func (s *Server) spend(r *http.Request, what string, n, limit int) error {
-	if s.github == nil || s.limits.allow(what+" "+userOf(r).ID, n, limit) {
+	if s.github == nil || s.limits.allow(what+" "+s.ownerID(r), n, limit) {
 		return nil
 	}
 	return httpError{http.StatusTooManyRequests, "you reached this hour's limit: try again in the next one"}
@@ -276,7 +297,7 @@ func (s *Server) setModel(r *http.Request) (any, error) {
 		return nil, err
 	}
 	if in.Model == "" {
-		return map[string]bool{"ok": true}, s.data(r).SetModel(r.Context(), "", "")
+		return map[string]bool{"ok": true}, s.personal(r).SetModel(r.Context(), "", "")
 	}
 	if !slices.Contains(agent.ClaudeModels(), in.Model) {
 		return nil, httpError{http.StatusBadRequest, "there is no such model"}
@@ -284,7 +305,7 @@ func (s *Server) setModel(r *http.Request) (any, error) {
 	key := strings.TrimSpace(in.Key)
 	if key == "" { // changing only the model
 		var err error
-		if key, err = s.data(r).ModelKey(r.Context()); err != nil {
+		if key, err = s.personal(r).ModelKey(r.Context()); err != nil {
 			return nil, err
 		}
 	}
@@ -297,14 +318,14 @@ func (s *Server) setModel(r *http.Request) (any, error) {
 	if err := agent.CheckKey(r.Context(), in.Model, key); err != nil {
 		return nil, httpError{http.StatusUnprocessableEntity, err.Error()}
 	}
-	return map[string]bool{"ok": true}, s.data(r).SetModel(r.Context(), in.Model, key)
+	return map[string]bool{"ok": true}, s.personal(r).SetModel(r.Context(), in.Model, key)
 }
 
 func (s *Server) newTraceKey(r *http.Request) (any, error) {
 	if err := decode(r, &struct{}{}); err != nil {
 		return nil, err
 	}
-	key, err := s.data(r).NewTraceKey(r.Context())
+	key, err := s.personal(r).NewTraceKey(r.Context())
 	return map[string]string{"key": key}, err
 }
 
@@ -317,5 +338,5 @@ func (s *Server) deleteAccount(r *http.Request) (any, error) {
 	if err := s.stopJobs(r.Context(), errStopped, func(j *job) bool { return j.user == user }); err != nil {
 		return nil, err
 	}
-	return map[string]bool{"ok": true}, s.data(r).DeleteUser(r.Context())
+	return map[string]bool{"ok": true}, s.personal(r).DeleteUser(r.Context())
 }

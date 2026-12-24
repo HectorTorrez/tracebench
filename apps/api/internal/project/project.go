@@ -53,12 +53,18 @@ type Response struct {
 	Error  bool              `json:"error"`
 }
 
+type ChatMessage struct {
+	Role    string `json:"role"` // user | assistant
+	Content string `json:"content"`
+}
+
 type Case struct {
-	ID      string  `json:"id"`
-	Title   string  `json:"title"`
-	Message string  `json:"message"`
-	Expect  string  `json:"expect"` // a note for people
-	Checks  []Check `json:"checks"`
+	ID      string        `json:"id"`
+	Title   string        `json:"title"`
+	History []ChatMessage `json:"history,omitempty"`
+	Message string        `json:"message"`
+	Expect  string        `json:"expect"` // a note for people
+	Checks  []Check       `json:"checks"`
 	// TraceID is the received trace this case was made from, if any.
 	TraceID string `json:"traceId,omitempty"`
 }
@@ -67,16 +73,24 @@ const (
 	Called        = "called"
 	CalledOnce    = "called_once"
 	NotCalled     = "not_called"
+	CalledBefore  = "called_before"
 	Replies       = "replies"
 	ReplyContains = "reply_contains"
 	ReplyExcludes = "reply_excludes"
+	ReplyMatches  = "reply_matches"
+	MaxSteps      = "max_steps"
+	MaxLatencyMs  = "max_latency_ms"
+	MaxCostUSD    = "max_cost_usd"
+	Judge         = "judge"
 )
 
 type Check struct {
-	Kind string            `json:"kind"`
-	Tool string            `json:"tool,omitempty"`
-	Args map[string]string `json:"args,omitempty"`
-	Text string            `json:"text,omitempty"`
+	Kind   string            `json:"kind"`
+	Tool   string            `json:"tool,omitempty"`
+	Before string            `json:"before,omitempty"` // second tool for called_before
+	Args   map[string]string `json:"args,omitempty"`
+	Text   string            `json:"text,omitempty"` // substring, regex, or judge rubric
+	Max    float64           `json:"max,omitempty"`  // threshold for max_steps, max_latency_ms, max_cost_usd
 }
 
 // Setup is everything besides the prompt that decides how a case runs. Each run
@@ -94,6 +108,9 @@ func (p Project) Setup(c Case) Setup { return Setup{p.Example, p.Tools, c, p.Age
 // Key identifies the parts of a setup that can change a result.
 func (s Setup) Key() string {
 	parts := []any{s.Tools, s.Case.Message, s.Case.Checks}
+	if len(s.Case.History) > 0 {
+		parts = append(parts, s.Case.History)
+	}
 	if s.AgentURL != "" {
 		parts = append(parts, s.AgentURL)
 	}
@@ -125,15 +142,15 @@ func (t Tool) Call(args map[string]any) (string, error) {
 
 const (
 	// MaxPrompt, like every limit on text, counts characters, as the fields in the page do.
-	MaxPrompt = 8 << 10
+	MaxPrompt = 128 << 10
 	maxName   = 100
-	maxTools  = 30
-	maxCases  = 50
+	maxTools  = 100
+	maxCases  = 500
 )
 
 var (
 	reName = regexp.MustCompile(`^[a-zA-Z0-9_-]{1,64}$`)
-	types  = []string{"string", "number", "integer", "boolean"}
+	types  = []string{"string", "number", "integer", "boolean", "object", "array"}
 )
 
 // ErrLongPrompt is shown as it is.
@@ -226,6 +243,23 @@ func (p *Project) Clean() error {
 		if strings.TrimSpace(c.Message) == "" {
 			return fmt.Errorf("%s: write the message the agent receives", c.Title)
 		}
+		if len(c.History) > 0 {
+			cleanHistory := make([]ChatMessage, 0, len(c.History))
+			for j, h := range c.History {
+				h.Role = strings.TrimSpace(strings.ToLower(h.Role))
+				h.Content = strings.TrimSpace(h.Content)
+				if h.Role != "user" && h.Role != "assistant" {
+					return fmt.Errorf("%s: history turn %d role must be user or assistant", c.Title, j+1)
+				}
+				if h.Content == "" {
+					return fmt.Errorf("%s: history turn %d needs content", c.Title, j+1)
+				}
+				cleanHistory = append(cleanHistory, h)
+			}
+			c.History = cleanHistory
+		} else {
+			c.History = nil
+		}
 		if len(c.Checks) == 0 {
 			return fmt.Errorf("%s needs at least one check", c.Title)
 		}
@@ -233,7 +267,7 @@ func (p *Project) Clean() error {
 			k := &c.Checks[j]
 			switch k.Kind {
 			case Called, CalledOnce, NotCalled:
-				k.Text = ""
+				k.Text, k.Before, k.Max = "", "", 0
 				if k.Tool == "" {
 					return fmt.Errorf("%s: choose the tool for check %d", c.Title, j+1)
 				}
@@ -244,10 +278,46 @@ func (p *Project) Clean() error {
 				if k.Args, err = conditions(k.Args, params[k.Tool]); err != nil {
 					return fmt.Errorf("%s: %w", c.Title, err)
 				}
+			case CalledBefore:
+				k.Text, k.Max = "", 0
+				if k.Tool == "" || k.Before == "" {
+					return fmt.Errorf("%s: choose both tools for check %d", c.Title, j+1)
+				}
+				if params[k.Tool] == nil {
+					return fmt.Errorf("%s: a check uses the tool %q, which doesn't exist", c.Title, k.Tool)
+				}
+				if params[k.Before] == nil {
+					return fmt.Errorf("%s: a check uses the tool %q, which doesn't exist", c.Title, k.Before)
+				}
+				if k.Tool == k.Before {
+					return fmt.Errorf("%s: check %d must compare two different tools", c.Title, j+1)
+				}
+				var err error
+				if k.Args, err = conditions(k.Args, params[k.Tool]); err != nil {
+					return fmt.Errorf("%s: %w", c.Title, err)
+				}
 			case ReplyContains, ReplyExcludes:
-				k.Tool, k.Args = "", nil
+				k.Tool, k.Before, k.Args, k.Max = "", "", nil, 0
 				if k.Text = strings.TrimSpace(k.Text); k.Text == "" {
 					return fmt.Errorf("%s: write the text to look for in the reply", c.Title)
+				}
+			case ReplyMatches:
+				k.Tool, k.Before, k.Args, k.Max = "", "", nil, 0
+				if k.Text = strings.TrimSpace(k.Text); k.Text == "" {
+					return fmt.Errorf("%s: write a regular expression for check %d", c.Title, j+1)
+				}
+				if _, err := regexp.Compile(k.Text); err != nil {
+					return fmt.Errorf("%s: check %d has an invalid regular expression: %v", c.Title, j+1, err)
+				}
+			case MaxSteps, MaxLatencyMs, MaxCostUSD:
+				k.Tool, k.Before, k.Args, k.Text = "", "", nil, ""
+				if k.Max <= 0 {
+					return fmt.Errorf("%s: check %d needs a limit greater than zero", c.Title, j+1)
+				}
+			case Judge:
+				k.Tool, k.Before, k.Args, k.Max = "", "", nil, 0
+				if k.Text = strings.TrimSpace(k.Text); k.Text == "" {
+					return fmt.Errorf("%s: write the grading criteria for check %d", c.Title, j+1)
 				}
 			case Replies:
 				*k = Check{Kind: Replies}

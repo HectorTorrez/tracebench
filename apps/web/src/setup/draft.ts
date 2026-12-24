@@ -47,6 +47,12 @@ export const editTool = (d: Draft, key: string, change: Partial<ToolDraft>): Dra
 /** Each removal comes with what puts it back, even if the draft changed in between. */
 type Removal = { draft: Draft; undo: (d: Draft) => Draft };
 
+/** Puts a copy of a test right after it. */
+export function copyCase(d: Draft, id: string, copy: CaseDraft): Draft {
+  const i = d.cases.findIndex((c) => c.id === id);
+  return i < 0 ? d : { ...d, cases: insert(d.cases, i + 1, copy) };
+}
+
 export function removeCase(d: Draft, id: string): Removal {
   const i = d.cases.findIndex((c) => c.id === id);
   const removed = d.cases[i];
@@ -62,12 +68,14 @@ export function removeTool(d: Draft, key: string): Removal {
   const i = d.tools.findIndex((t) => t.key === key);
   const removed = d.tools[i];
   if (!removed) return { draft: d, undo: (now) => now };
-  const lost = d.cases.flatMap((c) => c.checks.flatMap((check, at) => (check.tool === removed.name ? [{ id: c.id, at, check }] : [])));
+  const lost = d.cases.flatMap((c) => c.checks.flatMap((check, at) => (check.tool === removed.name || check.before === removed.name ? [{ id: c.id, at, check }] : [])));
   return {
     draft: {
       ...d,
       tools: without(d.tools, i),
-      cases: d.cases.map((c) => (c.checks.some((k) => k.tool === removed.name) ? { ...c, checks: c.checks.filter((k) => k.tool !== removed.name) } : c)),
+      cases: d.cases.map((c) => (c.checks.some((k) => k.tool === removed.name || k.before === removed.name)
+        ? { ...c, checks: c.checks.filter((k) => k.tool !== removed.name && k.before !== removed.name) }
+        : c)),
     },
     undo: (now) => {
       if (now.tools.some((t) => t.key === key)) return now;
@@ -77,7 +85,14 @@ export function removeTool(d: Draft, key: string): Removal {
         tools: insert(now.tools, i, { ...removed, name }),
         cases: now.cases.map((c) => {
           const mine = lost.filter((l) => l.id === c.id);
-          return mine.length === 0 ? c : { ...c, checks: mine.reduce((list, l) => insert(list, l.at, { ...l.check, tool: name }), c.checks) };
+          return mine.length === 0 ? c : {
+            ...c,
+            checks: mine.reduce((list, l) => insert(list, l.at, {
+              ...l.check,
+              tool: l.check.tool === removed.name ? name : l.check.tool,
+              before: l.check.before === removed.name ? name : l.check.before,
+            }), c.checks),
+          };
         }),
       };
     },
@@ -87,7 +102,19 @@ export function removeTool(d: Draft, key: string): Removal {
 export function renameTool(d: Draft, key: string, name: string): Draft {
   const old = d.tools.find((t) => t.key === key);
   if (!old) return d;
-  return { ...editTool(d, key, { name }), cases: mapToolChecks(d.cases, old.name, (k) => ({ ...k, tool: name })) };
+  return {
+    ...editTool(d, key, { name }),
+    cases: d.cases.map((c) => (c.checks.some((k) => k.tool === old.name || k.before === old.name)
+      ? {
+        ...c,
+        checks: c.checks.map((k) => ({
+          ...k,
+          tool: k.tool === old.name ? name : k.tool,
+          before: k.before === old.name ? name : k.before,
+        })),
+      }
+      : c)),
+  };
 }
 
 export function renameParam(d: Draft, key: string, j: number, name: string): Draft {

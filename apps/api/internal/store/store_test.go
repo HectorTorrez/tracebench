@@ -285,14 +285,14 @@ func TestReceivedTracesHaveLimits(t *testing.T) {
 		at := float64(100 * (i + 1))
 		s.ingest(t, lim, export(fmt.Sprint("n", i), span("a", "", at, at)))
 	}
-	list, err := s.Traces(t.Context(), trace.SourceOTLP, 1<<40, 100)
+	list, err := s.Traces(t.Context(), Filter{Source: trace.SourceOTLP, Before: 1 << 40, Limit: 100})
 	must(t, err)
 	if len(list) != 4 || list[0].ID != "n5" || list[2].ID != "n3" || list[3].ID != "t" {
 		t.Errorf("got %d traces", len(list))
 	}
 	lim.Bytes = 1
 	s.ingest(t, lim, export("z", span("a", "", 9000, 9000)))
-	if list, _ = s.Traces(t.Context(), trace.SourceOTLP, 1<<40, 100); len(list) != 1 {
+	if list, _ = s.Traces(t.Context(), Filter{Source: trace.SourceOTLP, Before: 1 << 40, Limit: 100}); len(list) != 1 {
 		t.Errorf("got %d traces over the total size", len(list))
 	}
 }
@@ -302,7 +302,7 @@ func TestNothingIsSavedForADeletedAccount(t *testing.T) {
 	_, err := s.SignIn(t.Context(), "u", "someone")
 	must(t, err)
 	u, ctx := s.As("u"), t.Context()
-	_, err = u.AddProject(ctx, project.Project{ID: "p"}, Run{"x", []*trace.Trace{run("r")}})
+	_, err = u.AddProject(ctx, project.Project{ID: "p"}, Run{Text: "x", Traces: []*trace.Trace{run("r")}})
 	must(t, err)
 	must(t, u.SetModel(ctx, "m", "k"))
 	must(t, u.DeleteUser(ctx))

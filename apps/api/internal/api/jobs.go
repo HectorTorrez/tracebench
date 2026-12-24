@@ -60,7 +60,7 @@ type jobs struct {
 
 // start registers a job. The caller must call finish, and use ctx for the work.
 func (s *Server) start(r *http.Request, projectID, text string, run bool) (ctx context.Context, j *job, err error) {
-	j = &job{user: userOf(r).ID, project: projectID, run: run, done: make(chan struct{}),
+	j = &job{user: s.ownerID(r), project: projectID, run: run, done: make(chan struct{}),
 		progress: progress{Text: text, StartedAt: time.Now().UnixMilli()}}
 	s.jobs.mu.Lock()
 	defer s.jobs.mu.Unlock()
@@ -154,6 +154,14 @@ func (s *Server) Stop(ctx context.Context) error {
 	return s.stopJobs(ctx, errStopping, func(*job) bool { return true })
 }
 
+// runProgress is what a page asks for every second while it waits, so it stays small.
+func (s *Server) runProgress(r *http.Request) (any, error) {
+	if p := s.running(s.ownerID(r), r.PathValue("id")); p != nil {
+		return map[string]any{"running": p}, nil
+	}
+	return map[string]any{"running": nil}, nil
+}
+
 func (s *Server) stopRun(r *http.Request) (any, error) {
 	if err := decode(r, &struct{}{}); err != nil {
 		return nil, err
@@ -162,7 +170,7 @@ func (s *Server) stopRun(r *http.Request) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	user := userOf(r).ID
+	user := s.ownerID(r)
 	return map[string]bool{"ok": true}, s.stopJobs(r.Context(), errStopped, func(j *job) bool { return j.run && j.user == user && j.project == p.ID })
 }
 
@@ -262,6 +270,7 @@ func (s *Server) addVersion(r *http.Request) (any, error) {
 	in := struct {
 		Text    string
 		Repeats int
+		Model   string
 	}{Repeats: 1}
 	if err := decode(r, &in); err != nil {
 		return nil, err
@@ -291,7 +300,7 @@ func (s *Server) addVersion(r *http.Request) (any, error) {
 	if len(p.Cases) == 0 {
 		return nil, httpError{http.StatusUnprocessableEntity, "add a case to this project first"}
 	}
-	model, err := s.payFor(r, in.Repeats)
+	model, err := s.payForModel(r, in.Repeats, in.Model)
 	if err != nil {
 		return nil, err
 	}
@@ -301,6 +310,11 @@ func (s *Server) addVersion(r *http.Request) (any, error) {
 		return nil, because(ctx, err)
 	}
 	v, err := st.AddVersion(ctx, p.ID, text, traces)
+	if err == nil && s.workspace != nil {
+		if updated, perr := st.Project(ctx, p.ID); perr == nil {
+			_ = s.workspace.Save(updated)
+		}
+	}
 	return v, because(ctx, err)
 }
 
@@ -331,6 +345,11 @@ func (s *Server) reset(r *http.Request) (any, error) {
 	runs, err := s.runVersions(ctx, st, model, e.Project, e.Versions)
 	if err == nil {
 		err = st.ResetProject(ctx, e.Project, runs...)
+	}
+	if err == nil && s.workspace != nil {
+		if updated, perr := st.Project(ctx, e.Project.ID); perr == nil {
+			_ = s.workspace.Save(updated)
+		}
 	}
 	return map[string]bool{"ok": true}, because(ctx, err)
 }
@@ -374,7 +393,41 @@ func (s *Server) pay(r *http.Request) (agent.Model, error) { return s.payFor(r, 
 
 // payFor is pay for something that costs as much as several runs.
 func (s *Server) payFor(r *http.Request, runs int) (agent.Model, error) {
-	model, err := s.modelFor(r)
+	return s.payForModel(r, runs, "")
+}
+
+func (s *Server) payForModel(r *http.Request, runs int, requested string) (agent.Model, error) {
+	var model agent.Model
+	var err error
+	if requested == "" {
+		model, err = s.modelFor(r)
+	} else if s.github == nil {
+		model, err = s.resolveLocalModel(r.Context(), requested)
+	} else {
+		// In accounts mode, allow choosing among Claude models with the user's saved key.
+		from := s.data(r)
+		if team := teamOf(r); team != nil && team.Model == "" {
+			from = s.personal(r) // the team has no key, so whoever runs pays, as in modelFor
+		}
+		key, kerr := from.ModelKey(r.Context())
+		if kerr != nil {
+			return nil, kerr
+		}
+		if key == "" {
+			return nil, httpError{http.StatusUnprocessableEntity, "save your API key again in Account"}
+		}
+		valid := false
+		for _, m := range agent.ClaudeModels() {
+			if m == requested {
+				valid = true
+				break
+			}
+		}
+		if !valid {
+			return nil, httpError{http.StatusBadRequest, "there is no such model"}
+		}
+		model = agent.ClaudeWithKey(requested, key)
+	}
 	if err != nil {
 		return nil, err
 	}

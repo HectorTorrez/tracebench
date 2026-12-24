@@ -32,25 +32,45 @@ docker run -p 4680:4680 -e ALLOW_NO_ACCOUNTS=1 -v tracebench-data:/data traceben
 
 **Appointment book** has the same kind of story in a hair salon.
 
-## CLI & CI
+Press ⌘K (Ctrl K) to jump to any project, trace or action, and `/` to search the page.
 
-The same single binary runs eval projects headlessly in CI without starting a server:
+Tests can be pasted from a spreadsheet: **Tests → Import tests** reads the columns `title`, `message`, `contains`, `excludes`, `expect` and `judge`, and only `message` is required. **Settings** exports a project to the same `.tracebench.json` file the command line runs, and **New project** imports it.
+
+## Git-first local workflow, CLI & CI
+
+The same single binary scaffolds projects in your repo, syncs the browser UI directly with your Git files, and runs evals headlessly in CI:
 
 ```sh
-tracebench test examples/refund-store/refund-store.tracebench.json
-tracebench test --repeats 3 --baseline main-prompt.txt --junit results.xml project.json
-tracebench test --json --agent-url http://localhost:4700 project.json
+tracebench init                          # creates evals/<name>.tracebench.json + evals/prompt.md
+tracebench init --example refunds        # scaffold the runnable Refund store example in Git
+tracebench dev                           # local UI synced bidirectionally with *.tracebench.json
+tracebench test                          # auto-discovers *.tracebench.json in the repo
+tracebench test --list                   # list discovered projects and case IDs
+tracebench test --filter refund          # run only matching cases
+tracebench test --repeat 3 --baseline base.json --junit results.xml
+tracebench test --models claude-sonnet-5-6,openai/gpt-4.1-mini evals/
+tracebench test --publish https://tb.example --share --pr-comment report.md
+tracebench test --json - --agent-url http://localhost:4700 evals/agent.tracebench.json
 ```
 
 Other subcommands:
 
 - `tracebench` — start the server and web UI
-- `tracebench test FILE...` — run one or more project files (`--baseline`, `--repeats`, `--json`, `--junit`, `--agent-url`, `--db`, `AGENT_KEY`)
+- `tracebench init [DIR]` — scaffold a Git-ready `*.tracebench.json` and `prompt.md` (`--name`, `--example`, `--agent-url`, `--force`)
+- `tracebench dev [FILE|DIR...]` — start the local UI backed directly by project files on disk (`.tracebench/runs.db` holds runs; edits in UI or IDE sync live)
+- `tracebench test [FILE|DIR...]` — run project files or auto-discovered `*.tracebench.json` (`--filter`, `--list`, `--models`, `--publish`, `--share`, `--pr-comment`, `--baseline`, `--repeat`, `--json`, `--junit`, `--agent-url`, `--db`, `AGENT_KEY`, `JUDGE_MODEL`, `TRACEBENCH_TOKEN`)
 - `tracebench export PROJECT` — export a project from a running server as JSON
 - `tracebench import FILE...` — import project files into a running server
 - `tracebench version` / `tracebench help`
 
 Exit codes: `0` passed, `1` a test failed, `2` wrong options or files, `3` couldn't run, `130` interrupted.
+
+### Evaluators & realistic cases
+
+- **Multi-turn conversations:** Add prior `history` (`user`/`assistant` turns) to any case; OTLP traces also preserve multi-turn history when converted into tests.
+- **Complex tool parameters:** Tools support `string`, `number`, `integer`, `boolean`, `object`, and `array` parameters, prompts up to 128 KB, up to 100 tools, and up to 500 cases per project.
+- **Checks:** `called`, `called_once`, `not_called`, `called_before` (tool call ordering), `replies`, `reply_contains`, `reply_excludes`, `reply_matches` (regex), `max_steps`, `max_latency_ms`, `max_cost_usd`, and `judge` (LLM-as-a-judge rubric with auditable reasoning via `JUDGE_MODEL` or the active model).
+- **Prompt × Model comparison:** Pass `--models m1,m2` in CLI or set `MODELS=m1,m2` for `tracebench dev` to compare pass rate, latency, and cost across models side by side.
 
 ## Use a real model
 
@@ -73,8 +93,8 @@ OPENAI_BASE_URL=http://localhost:11434/v1 MODEL=openai/llama3.2 DB_PATH=ollama.d
 ```
 
 - **It costs money** (unless local). A version runs every test (multiplied by repeats). Nothing runs until you ask.
-- **Results vary.** Use repeated runs (`3×`–`10×` or `--repeats`) to catch flaky prompts.
-- **Use a separate `DB_PATH`** per provider if you want clean benches. Versions from different models aren't compared directly.
+- **Results vary.** Use repeated runs (`3×`–`10×` or `--repeat`) to catch flaky prompts.
+- **Compare models side by side.** Pass `--models m1,m2` to `tracebench test` or `tracebench dev` (or set `MODELS=m1,m2`) to compare pass rate, latency, and cost across models in the same project.
 
 ## Send your own traces (OTLP)
 
@@ -149,7 +169,10 @@ DB_PATH=public.db       # use a fresh DB for multi-user mode
 ```
 
 - Each user brings their own Anthropic or OpenAI-compatible key in **Account** (`MODEL` is rejected in multi-user mode).
-- OTLP ingestion requires a per-user trace key (`Authorization: Bearer <key>`).
+- **Shared team workspaces:** Create teams in **Team & CI**, invite teammates via 7-day `/join/<token>` links, switch workspaces from the sidebar, and optionally configure a shared team model key and team OTLP trace key.
+- **Shareable read-only links:** Share any trace replay or version report (`/share/<token>`) so teammates or reviewers can inspect failures and steps without signing in.
+- **CI / PR publishing:** Generate a Bearer CI token in **Team & CI**, then run `TRACEBENCH_TOKEN=tb_ci_... tracebench test --publish https://your-domain --share --pr-comment report.md` in GitHub Actions to record PR/branch/commit history on the server and post a Markdown summary to pull requests.
+- OTLP ingestion requires a per-user or per-team trace key (`Authorization: Bearer <key>`).
 - External agent URLs must use HTTPS and public addresses (private IPs and redirects to private IPs are blocked).
 - A health endpoint is available at `GET /healthz`.
 

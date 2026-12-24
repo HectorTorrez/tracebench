@@ -16,15 +16,16 @@ import (
 
 // Draft is what a received trace says about the run, ready to become a case.
 type Draft struct {
-	Title   string         `json:"title"`
-	Message string         `json:"message"`
-	Prompt  string         `json:"prompt"` // empty when the trace has none
-	Tools   []project.Tool `json:"tools"`
-	Notes   []string       `json:"notes"` // what the trace lacked or a case can't hold
+	Title   string                `json:"title"`
+	History []project.ChatMessage `json:"history,omitempty"`
+	Message string                `json:"message"`
+	Prompt  string                `json:"prompt"` // empty when the trace has none
+	Tools   []project.Tool        `json:"tools"`
+	Notes   []string              `json:"notes"` // what the trace lacked or a case can't hold
 }
 
 const (
-	maxDraftPrompt = 8 << 10
+	maxDraftPrompt = project.MaxPrompt
 )
 
 // message covers the shapes instrumentations use: OpenTelemetry's parts, the content of
@@ -223,13 +224,17 @@ func FromTrace(t *trace.Trace) Draft {
 				bare = cmp.Or(bare, strings.TrimSpace(s.Input))
 			}
 		}
-		users := 0
+		var turns []project.ChatMessage
 		for _, m := range list {
 			switch m.Role {
 			case "user":
 				if text := m.read().text; text != "" {
-					d.Message = text
-					users++
+					turns = append(turns, project.ChatMessage{Role: "user", Content: text})
+				}
+			case "assistant":
+				s := m.read()
+				if !s.waiting && s.text != "" {
+					turns = append(turns, project.ChatMessage{Role: "assistant", Content: s.text})
 				}
 			case "system", "developer":
 				if d.Prompt == "" {
@@ -237,8 +242,18 @@ func FromTrace(t *trace.Trace) Draft {
 				}
 			}
 		}
-		if users > 1 {
-			d.Notes = append(d.Notes, "The conversation had earlier messages. A case holds one, so only the last is here.")
+		lastUser := -1
+		for i := len(turns) - 1; i >= 0; i-- {
+			if turns[i].Role == "user" {
+				lastUser = i
+				break
+			}
+		}
+		if lastUser >= 0 {
+			d.Message = turns[lastUser].Content
+			if lastUser > 0 {
+				d.History = turns[:lastUser]
+			}
 		}
 	}
 
@@ -257,7 +272,7 @@ func FromTrace(t *trace.Trace) Draft {
 		d.Notes = append(d.Notes, "The trace doesn't include the agent's prompt.")
 	} else if len(d.Prompt) > maxDraftPrompt {
 		d.Prompt = ""
-		d.Notes = append(d.Notes, "The agent's prompt is longer than 8 KB, so it was left out.")
+		d.Notes = append(d.Notes, "The agent's prompt is longer than 128 KB, so it was left out.")
 	}
 	if !complete {
 		d.Notes = append(d.Notes, "Some tool calls came without their arguments or their answer. Complete them in the project's tools.")
@@ -462,6 +477,16 @@ func receivedTools(spans []trace.Span) (tools []project.Tool, complete bool) {
 				kind, value = "number", strconv.FormatFloat(v, 'f', -1, 64)
 			case bool:
 				kind, value = "boolean", strconv.FormatBool(v)
+			case map[string]any:
+				kind = "object"
+				if b, err := json.Marshal(v); err == nil {
+					value = string(b)
+				}
+			case []any:
+				kind = "array"
+				if b, err := json.Marshal(v); err == nil {
+					value = string(b)
+				}
 			}
 			if strings.TrimSpace(value) != "" {
 				when[k] = value

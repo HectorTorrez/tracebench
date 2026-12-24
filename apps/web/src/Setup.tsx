@@ -1,14 +1,15 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link, useBlocker, useNavigate } from "@tanstack/react-router";
+import { Link, useBlocker, useNavigate, useParams, useSearch } from "@tanstack/react-router";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { api, ApiError, drafts, type Project, useConfig } from "./api";
 import { Failed } from "./Failed";
+import { Loading } from "./Loading";
 import { plural, tr } from "./i18n";
 import { type Draft, draftOf, type Edit, removeCase, removeTool } from "./setup/draft";
 import { HowToRun } from "./setup/HowToRun";
-import { DangerZone, Settings } from "./setup/Settings";
+import { Carry, DangerZone, Settings } from "./setup/Settings";
 import { Tests } from "./setup/Tests";
 import { Tools } from "./setup/Tools";
 import { confirm, ProjectHead, type Tab } from "./ui";
@@ -18,26 +19,33 @@ const SAVE_DELAY = 800;
 /** How long to wait before trying again when the server doesn't answer. */
 const RETRY_DELAY = 5_000;
 
-export function SetupPage({ id, tab }: { id: string; tab: Tab }) {
-  const bench = useQuery({ queryKey: ["project", id], queryFn: () => api.project(id), refetchOnMount: "always" });
+export function SetupRoute() {
+  const { id } = useParams({ from: "/projects/$id/setup" });
+  const { tab } = useSearch({ from: "/projects/$id/setup" });
+  return <SetupPage key={id} id={id} tab={tab} />;
+}
+
+function SetupPage({ id, tab }: { id: string; tab: Tab }) {
+  const workspace = !!useConfig()?.workspace;
+  const bench = useQuery({ queryKey: ["project", id], queryFn: () => api.project(id), refetchOnMount: "always", refetchInterval: workspace ? 2_500 : false });
   // The form copies the project once, so it must not start from an old cached one. Once it
   // is open, a refetch that fails must not close it.
   const [opened] = useState(Date.now);
   const fresh = bench.dataUpdatedAt >= opened;
   if (!bench.data || !fresh) {
     if (bench.error) return <Failed title={tr("Couldn't open this project")} error={bench.error} retry={() => void bench.refetch()} />;
-    return <p className="notice">{tr("Loading the project…")}</p>;
+    return <Loading label={tr("Loading the project…")} />;
   }
-  const { project } = bench.data;
+  const { project, filePath, promptFile } = bench.data;
   return (
     <>
-      <ProjectHead {...project} cases={project.cases.length} tools={project.tools.length} />
-      <Editor project={project} hasAgentKey={bench.data.hasAgentKey} tab={tab} />
+      <ProjectHead {...project} cases={project.cases.length} tools={project.tools.length} filePath={filePath} promptFile={promptFile} />
+      <Editor project={project} hasAgentKey={bench.data.hasAgentKey} filePath={filePath} tab={tab} />
     </>
   );
 }
 
-function Editor({ project, hasAgentKey, tab }: { project: Project; hasAgentKey: boolean; tab: Tab }) {
+function Editor({ project, hasAgentKey, filePath, tab }: { project: Project; hasAgentKey: boolean; filePath?: string; tab: Tab }) {
   const [draft, setDraft] = useState(() => draftOf(project));
   const [dirty, setDirty] = useState(false);
   const [external, setExternal] = useState(!!project.agentUrl);
@@ -219,8 +227,9 @@ function Editor({ project, hasAgentKey, tab }: { project: Project; hasAgentKey: 
         <Tools tools={tools} external={external} edit={edit} onRemove={dropTool} />
       </section>
       <section hidden={tab !== "settings"} data-tab="settings">
-        <Settings draft={draft} external={external} setExternal={setExternal} hasAgentKey={hasAgentKey} edit={edit}>
-          <DangerZone name={project.name} example={!!project.example} resetting={reset.isPending} deleting={remove.isPending} onReset={reset.mutate} onDelete={remove.mutate} />
+        <Settings draft={draft} savedUrl={dirty || saving ? undefined : project.agentUrl} external={external} setExternal={setExternal} hasAgentKey={hasAgentKey} edit={edit}>
+          <Carry project={project} dirty={dirty || saving} />
+          <DangerZone name={project.name} example={!!project.example} filePath={filePath} resetting={reset.isPending} deleting={remove.isPending} onReset={reset.mutate} onDelete={remove.mutate} />
         </Settings>
       </section>
 

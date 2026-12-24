@@ -1,19 +1,27 @@
-import { Link } from "@tanstack/react-router";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { Link, useParams } from "@tanstack/react-router";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { type Bench, drafts, modelOf, passed, type TraceSummary, useConfig, type Version } from "./api";
+import { Input } from "@/components/ui/input";
+import { api, type Bench, drafts, modelOf, passed, type TraceSummary, useConfig, type Version } from "./api";
 import { PromptEditor } from "./PromptEditor";
-import { changes, current, isUnstable, outcome, repeatsOf, score, unstable, versionTotals } from "./results";
+import { casesIn, changes, current, isUnstable, outcome, resultRows, type Show, repeatsOf, score, unstable, versionTotals } from "./results";
 import { type Run, useBench, useRun } from "./run";
 import { Failed } from "./Failed";
-import { canRun, Empty, Icon, ProjectHead, Score } from "./ui";
+import { canRun, Empty, Icon, ProjectHead, Score, Segments } from "./ui";
+import { download, fileName, toCsv } from "./csv";
+import { Loading } from "./Loading";
+import { matches } from "./text";
+import { Trend } from "./Trend";
 import { HowToRun } from "./setup/HowToRun";
 import { Versions } from "./Versions";
 import { tr, fromServer, plural } from "./i18n";
 
 const SHOWN = 3;
 const NAMED = 3;
+/** From how many tests a search is worth its place. */
+const MANY = 9;
 
 /** The tests that changed for one reason, as links to their runs. */
 function Changed({ bench, kind, runs }: { bench: Bench; kind: "broke" | "fixed" | "unstable"; runs: TraceSummary[] }) {
@@ -86,6 +94,7 @@ function Summary({ bench, onCompare }: { bench: Bench; onCompare: (n: number) =>
           </p>
         )}
       </div>
+      <Trend onPick={onCompare} points={bench.versions.map((o) => ({ n: o.n, passing: score(bench, o), total: current(bench, o).length }))} />
     </section>
   );
 }
@@ -109,13 +118,18 @@ function Progress({ run, onStopped }: { run: Run; onStopped: () => void }) {
   );
 }
 
-export function BenchPage({ id }: { id: string }) {
+export function BenchRoute() {
+  const { id } = useParams({ from: "/projects/$id" });
+  return <BenchPage key={id} id={id} />;
+}
+
+function BenchPage({ id }: { id: string }) {
   const bench = useBench(id);
   // A refetch that fails keeps what is on the page.
   if (!bench.data) {
     return bench.error
       ? <Failed title={tr("Couldn't open this project")} error={bench.error} retry={() => void bench.refetch()} />
-      : <p className="notice">{tr("Loading the project…")}</p>;
+      : <Loading label={tr("Loading the project…")} />;
   }
   return <Loaded bench={bench.data} />;
 }
@@ -134,6 +148,8 @@ function Loaded({ bench }: { bench: Bench }) {
   const text = draft ?? project.prompt;
   const simulated = config?.simulated ?? true;
   const [repeats, setRepeats] = useState(1);
+  const availableModels = !config?.accounts && config?.models && config.models.length > 1 ? config.models : undefined;
+  const [selectedModel, setSelectedModel] = useState(() => availableModels?.[0] ?? config?.model ?? "");
   const [all, setAll] = useState(false);
   const [comparing, setComparing] = useState<number>();
   const restored = useRef(false);
@@ -142,9 +158,22 @@ function Loaded({ bench }: { bench: Bench }) {
   const received = Object.keys(bench.origins).length > 0;
   // The simulated model always answers the same, so repeating a run is only useful after a change.
   const outdated = !latest || current(bench, latest).length < cases.length;
-  const worthRunning = text.trim() !== latest?.text || outdated || !simulated || external || repeats > 1;
+  const latestModels = latest ? [...new Set(Object.values(latest.results).map(modelOf))].join(", ") : "";
+  const modelChanged = !!availableModels && !!selectedModel && latestModels !== "" && latestModels !== selectedModel;
+  const worthRunning = text.trim() !== latest?.text || outdated || !simulated || external || repeats > 1 || modelChanged;
   const ready = !!config && cases.length > 0 && !unsupported && (external || text.trim() !== "") && worthRunning;
   const run = useRun(project.id);
+  const client = useQueryClient();
+  const promptTarget = bench.promptFile ?? bench.filePath;
+  const promptDirty = draft !== null && draft.trim() !== project.prompt.trim();
+  const savePrompt = useMutation({
+    mutationFn: (nextText: string) => api.saveProject({ ...project, prompt: nextText }),
+    onSuccess: async (saved) => {
+      if (drafts.get(project.id)?.trim() === saved.prompt.trim()) setDraft(null);
+      await client.invalidateQueries({ queryKey: ["project", project.id] });
+      toast.success(tr("Saved to {0}", promptTarget ?? tr("file")));
+    },
+  });
 
   const top = useRef<HTMLDivElement>(null);
   const [said, setSaid] = useState("");
@@ -189,6 +218,14 @@ function Loaded({ bench }: { bench: Bench }) {
     if (table.current) table.current.scrollLeft = table.current.scrollWidth;
   }, [all, latest?.n]);
 
+  const [show, setShow] = useState<Show>("all");
+  const [search, setSearch] = useState("");
+  const inShow = useMemo(() => ({ failing: casesIn(bench, "failing"), changed: casesIn(bench, "changed") }), [bench]);
+  // A filter that ran out of tests, such as after a run that fixed them, shows them all again.
+  const showing: Show = show !== "all" && inShow[show].length === 0 ? "all" : show;
+  const rows = (showing === "all" ? cases : inShow[showing]).filter((c) => matches(`${c.title} ${c.message} ${c.expect}`, search.trim()));
+  const exportCsv = () => download(fileName(`${project.name} v${latest!.n}`, "csv"), "text/csv;charset=utf-8", `\uFEFF${toCsv(resultRows(bench))}`);
+
   const shown = all ? versions : versions.slice(-SHOWN);
   const modelsOf = (v: Version) => [...new Set(Object.values(v.results).map(modelOf))].join(", ");
   const mixed = new Set(shown.map(modelsOf)).size > 1;
@@ -197,7 +234,7 @@ function Loaded({ bench }: { bench: Bench }) {
 
   return (
     <>
-      <ProjectHead {...project} cases={cases.length} tools={project.tools.length} />
+      <ProjectHead {...project} cases={cases.length} tools={project.tools.length} filePath={bench.filePath} promptFile={bench.promptFile} />
       {cases.length === 0 && (
         <Empty title={tr("Add the first test")} actions={
           <>
@@ -217,10 +254,25 @@ function Loaded({ bench }: { bench: Bench }) {
       <div ref={top} tabIndex={-1} className="outline-none">{run.running ? <Progress run={run} onStopped={() => top.current?.focus({ preventScroll: true })} /> : <Summary bench={bench} onCompare={setComparing} />}</div>
       <div className="bench" hidden={cases.length === 0}>
         <section aria-label={tr("Results by version")} className="panel results">
-          {versions.length > 1 && (
+          {latest && (
             <div className="all-versions">
-              <Button type="button" variant="ghost" size="sm" onClick={() => setComparing(latest!.n)}>{tr("Compare versions")}</Button>
+              {cases.length > 1 && inShow.failing.length + inShow.changed.length > 0 && (
+                <Segments
+                  label={tr("Tests to show")}
+                  value={showing}
+                  onChange={setShow}
+                  options={[
+                    { value: "all" as Show, label: tr("All"), count: cases.length },
+                    ...(inShow.failing.length > 0 ? [{ value: "failing" as Show, label: tr("Failing"), count: inShow.failing.length }] : []),
+                    ...(inShow.changed.length > 0 ? [{ value: "changed" as Show, label: tr("Changed"), count: inShow.changed.length }] : []),
+                  ]}
+                />
+              )}
+              {cases.length >= MANY && <Input type="search" className="h-8 max-w-52" aria-label={tr("Search tests")} placeholder={tr("Search tests")} value={search} onChange={(e) => setSearch(e.target.value)} />}
+              <span className="ml-auto" />
+              {versions.length > 1 && <Button type="button" variant="ghost" size="sm" onClick={() => setComparing(latest.n)}>{tr("Compare versions")}</Button>}
               {versions.length > SHOWN && <Button type="button" variant="ghost" size="sm" onClick={() => setAll(!all)}>{all ? tr("Show only the latest versions") : tr("Show all {0} versions", versions.length)}</Button>}
+              <Button type="button" variant="ghost" size="icon-sm" aria-label={tr("Export CSV")} title={tr("Export CSV")} onClick={exportCsv}><Icon name="download" /></Button>
             </div>
           )}
           <div className="scroll" ref={table}>
@@ -231,7 +283,9 @@ function Loaded({ bench }: { bench: Bench }) {
                 {received && <th scope="col" title={tr("The run each test was made from, scored with its checks")}>{tr("Original")}</th>}
                 {shown.map((v) => {
                   const rep = repeatsOf(v);
-                  const sub = [v === latest && tr("latest"), rep > 1 && `${rep}×`].filter(Boolean).join(" · ");
+                  const shortModel = mixed ? modelsOf(v).replace(" (simulated)", "").replaceAll("claude-", "") : "";
+                  const ciTag = v.meta?.pr ? `PR #${v.meta.pr}` : v.meta?.branch ? v.meta.branch : "";
+                  const sub = [v === latest && tr("latest"), rep > 1 && `${rep}×`, shortModel, ciTag].filter(Boolean).join(" · ");
                   return (
                     <th scope="col" key={v.id}>
                       <button type="button" onClick={() => setComparing(v.n)}><span>v{v.n}</span>{sub && <small>{sub}</small>}<span className="sr-only">, {tr("see its prompt and compare")}</span></button>
@@ -241,7 +295,8 @@ function Loaded({ bench }: { bench: Bench }) {
               </tr>
             </thead>
             <tbody>
-              {cases.map((c) => (
+              {rows.length === 0 && <tr><td colSpan={99}><p className="notice" role="status">{tr("Nothing matches that search.")}</p></td></tr>}
+              {rows.map((c) => (
                 <tr key={c.id}>
                   <th scope="row">
                     {c.title}
@@ -311,21 +366,33 @@ function Loaded({ bench }: { bench: Bench }) {
         <aside className="panel" aria-label={external ? tr("Run your agent") : tr("Prompt")}>
           <header>
             <h2>{external ? tr("Run your agent") : tr("Prompt")}</h2>
-            {draft !== null && draft.trim() !== latest?.text && <Button type="button" variant="ghost" size="sm" onClick={() => setDraft(null)}>{tr("Discard changes")}</Button>}
+            <div className="row">
+              {bench.filePath && promptDirty && text.trim() !== "" && (
+                <Button type="button" variant="outline" size="sm" disabled={savePrompt.isPending} onClick={() => savePrompt.mutate(text)}>
+                  {savePrompt.isPending ? tr("Saving…") : tr("Save to file")}
+                </Button>
+              )}
+              {draft !== null && draft.trim() !== latest?.text && <Button type="button" variant="ghost" size="sm" onClick={() => setDraft(null)}>{tr("Discard changes")}</Button>}
+            </div>
           </header>
           <p className="fine">{external
             ? tr("Sends every test to {0}. Its tools run for real.", project.agentUrl)
-            : latest ? tr("Edit it and run the tests. The result is saved as v{0}, next to the others.", latest.n + 1) : tr("Run the tests to save it as v1.")}</p>
+            : bench.filePath
+              ? latest ? tr("Edit it and run the tests to save v{0} and update {1}.", latest.n + 1, promptTarget!) : tr("Run the tests to save v1 and update {0}.", promptTarget!)
+              : latest ? tr("Edit it and run the tests. The result is saved as v{0}, next to the others.", latest.n + 1) : tr("Run the tests to save it as v1.")}</p>
           <PromptEditor
             label={external ? tr("Prompt to send with each test (optional)") : tr("System prompt")}
             example={external ? undefined : project.example}
             value={text}
             onChange={setDraft}
-            onRun={() => run.start(text, repeats)}
+            onRun={() => run.start(text, repeats, !external && availableModels ? selectedModel : undefined)}
             canRun={ready}
             busy={run.busy}
             repeats={repeats}
             onRepeats={setRepeats}
+            model={!external && availableModels ? selectedModel : undefined}
+            models={!external ? availableModels : undefined}
+            onModel={!external && availableModels ? setSelectedModel : undefined}
             error={run.busy || !run.error ? undefined : <>{run.error.message}{external && <> <Link to="/projects/$id/setup" params={{ id: project.id }} search={{ tab: "settings" }}>{tr("Check the agent's settings")}</Link></>}</>}
             action={run.running ? tr("Running, {0} of {1}", run.running.done, run.running.total) : run.busy ? tr("Running…") : worthRunning ? (repeats > 1 ? tr("Run {0} ({1}×)", plural(cases.length, "test"), repeats) : tr("Run {0}", plural(cases.length, "test"))) : tr("No changes to run")}
           />

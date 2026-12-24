@@ -1,7 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { cn } from "cn";
 import {
-  CheckIcon, ChevronLeftIcon, ChevronRightIcon, CircleIcon, FolderIcon, ListTreeIcon, PauseIcon, PlayIcon, PlusIcon, SparkleIcon, UserIcon, WrenchIcon, XIcon,
+  CheckIcon, ChevronLeftIcon, ChevronRightIcon, CircleIcon, CopyIcon, DownloadIcon, FolderIcon, LanguagesIcon, ListTreeIcon, MonitorIcon, MoonIcon, PauseIcon, PlayIcon, PlusIcon, SearchIcon, Share2Icon, SparkleIcon, SunIcon, Trash2Icon, UploadIcon, UserIcon, UsersIcon, WrenchIcon, XIcon,
 } from "lucide-react";
 import { Slot } from "radix-ui";
 import { type ComponentProps, type ReactNode, useEffect, useId, useRef, useState } from "react";
@@ -18,8 +18,11 @@ import { type Config, hostOf, useConfig } from "./api";
 import { tr, plural } from "./i18n";
 
 const ICONS = {
-  projects: FolderIcon, traces: ListTreeIcon, account: UserIcon, pass: CheckIcon, fail: XIcon, plus: PlusIcon,
+  projects: FolderIcon, traces: ListTreeIcon, account: UserIcon, team: UsersIcon, share: Share2Icon,
+  pass: CheckIcon, fail: XIcon, plus: PlusIcon,
   prev: ChevronLeftIcon, next: ChevronRightIcon, play: PlayIcon, pause: PauseIcon,
+  search: SearchIcon, light: SunIcon, dark: MoonIcon, system: MonitorIcon, language: LanguagesIcon,
+  copy: CopyIcon, download: DownloadIcon, upload: UploadIcon, trash: Trash2Icon,
   model: SparkleIcon, tool: WrenchIcon, other: CircleIcon,
 } as const;
 export type IconName = keyof typeof ICONS;
@@ -29,14 +32,41 @@ export function Icon({ name }: { name: IconName }) {
   return <Shape className="icon" aria-hidden="true" />;
 }
 
+/** How this keyboard names its keys. */
+export const KEYS = /Mac|iPhone|iPad/.test(navigator.platform) ? { command: "⌘", run: "⌘↵" } : { command: "Ctrl ", run: "Ctrl ↵" };
+
+/** A few options of which one is on, such as a filter. */
+export function Segments<T extends string>({ label, value, onChange, options }: {
+  label: string;
+  value: T;
+  onChange: (value: T) => void;
+  options: { value: T; label: ReactNode; name?: string; count?: number }[];
+}) {
+  return (
+    <div className="segments" role="group" aria-label={label}>
+      {options.map((o) => (
+        <button key={o.value} type="button" aria-pressed={o.value === value} aria-label={o.name} title={o.name} onClick={() => onChange(o.value)}>
+          {o.label}{o.count !== undefined && <span>{o.count}</span>}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 export function Status({ ok, children }: { ok: boolean; children?: ReactNode }) {
   return <Badge variant={ok ? "success" : "failure"} className="text-[13px]"><Icon name={ok ? "pass" : "fail"} />{children ?? (ok ? tr("Passed") : tr("Failed"))}</Badge>;
 }
 
 /** One block per test: passing, failing, and not run as it is now. */
 export function Score({ passing, current, cases }: { passing: number; current: number; cases: number }) {
+  const label = tr("{0} of {1} passing", passing, plural(cases, "test"));
+  // Too many blocks would be too thin to see, so each kind is one as wide as its share.
+  if (cases > 40) {
+    const parts = [["pass", passing], ["fail", current - passing], ["none", cases - current]] as const;
+    return <span className="score" data-many role="img" aria-label={label}>{parts.map(([state, n]) => n > 0 && <i key={state} data-state={state} style={{ flexGrow: n }} />)}</span>;
+  }
   return (
-    <span className="score" role="img" aria-label={tr("{0} of {1} passing", passing, plural(cases, "test"))}>
+    <span className="score" role="img" aria-label={label}>
       {Array.from({ length: cases }, (_, i) => <i key={i} data-state={i < passing ? "pass" : i < current ? "fail" : "none"} />)}
     </span>
   );
@@ -91,8 +121,8 @@ export const canRun = (p: { example?: string; agentUrl?: string }, config: Confi
 export type Tab = "cases" | "tools" | "settings";
 
 /** What every screen of a project has on top. */
-export function ProjectHead({ id, name, example, agentUrl, cases, tools }: {
-  id: string; name: string; example?: string; agentUrl?: string; cases: number; tools: number;
+export function ProjectHead({ id, name, example, agentUrl, cases, tools, filePath, promptFile }: {
+  id: string; name: string; example?: string; agentUrl?: string; cases: number; tools: number; filePath?: string; promptFile?: string;
 }) {
   const config = useConfig();
   const runner = agentUrl ? tr("your agent at {0}", hostOf(agentUrl)) : config?.simulated ? tr("the simulated model") : config?.model;
@@ -103,7 +133,7 @@ export function ProjectHead({ id, name, example, agentUrl, cases, tools }: {
   );
   return (
     <header className="project-head">
-      <p className="crumb"><Link to="/">{tr("Projects")}</Link></p>
+      <p className="crumb"><Link to="/">{tr("Projects")}</Link>{filePath && <> / <code className="file-tag">{filePath}</code>{promptFile && <> · <code className="file-tag">{promptFile}</code></>}</>}</p>
       <h1>{name}</h1>
       <p>{example ? `${tr("Example project.")} ` : ""}{config && !canRun({ example, agentUrl }, config) ? tr("Nothing can run these tests yet.") : runner && tr("Tests run on {0}.", runner)}</p>
       <nav className="tabs" aria-label={tr("Project")}>

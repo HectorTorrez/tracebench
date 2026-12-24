@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { tr } from "../i18n";
@@ -44,13 +44,19 @@ export function NameInput({ id, value, taken, onCommit, autoFocus }: { id?: stri
   );
 }
 
-/** A section that new entries start open. Typing in it must not close it. */
+/**
+ * A section that new entries start open. Typing in it must not close it. What is inside is drawn
+ * the first time it opens, because hundreds of closed forms take a second. Those hold what the
+ * server already took, so the form has nothing to check in them.
+ */
 export function Item({ startOpen, summary, children }: { startOpen: boolean; summary: ReactNode; children: ReactNode }) {
   const [open, setOpen] = useState(startOpen);
+  const seen = useRef(false);
+  seen.current ||= open;
   return (
     <details className="item" open={open} onToggle={(e) => setOpen(e.currentTarget.open)}>
       <summary>{summary}</summary>
-      {children}
+      {seen.current && children}
     </details>
   );
 }

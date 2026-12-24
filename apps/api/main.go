@@ -90,6 +90,15 @@ func run() error {
 		if srv, err = api.New(ctx, st, model, static.Dist(), lang); err != nil {
 			return err
 		}
+		if raw := strings.TrimSpace(os.Getenv("MODELS")); raw != "" {
+			var list []string
+			for _, m := range strings.Split(raw, ",") {
+				if m = strings.TrimSpace(m); m != "" {
+					list = append(list, m)
+				}
+			}
+			srv.SetModels(list)
+		}
 		mode = model.Name()
 	}
 

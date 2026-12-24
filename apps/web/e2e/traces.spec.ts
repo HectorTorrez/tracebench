@@ -1,22 +1,5 @@
 import { type APIRequestContext, expect, test } from "@playwright/test";
-import { bench, copyExample, menu } from "./helpers";
-
-/** A run as an OpenTelemetry exporter sends it: the tool fails and nobody answers. */
-async function sendTrace(request: APIRequestContext) {
-  const traceId = crypto.randomUUID().replaceAll("-", "");
-  const at = (ms: number) => String(BigInt(Date.now() + ms) * 1_000_000n);
-  const attributes = (values: Record<string, string>) => Object.entries(values).map(([key, stringValue]) => ({ key, value: { stringValue } }));
-  const root = "a000000000000001";
-  const res = await request.post("/v1/traces", { data: { resourceSpans: [{ scopeSpans: [{ spans: [
-    { traceId, spanId: root, name: "weather-agent", startTimeUnixNano: at(0), endTimeUnixNano: at(900), attributes: attributes({ "gen_ai.operation.name": "invoke_agent" }) },
-    { traceId, spanId: "a000000000000002", parentSpanId: root, name: "chat", startTimeUnixNano: at(10), endTimeUnixNano: at(400),
-      attributes: attributes({ "gen_ai.operation.name": "chat", "gen_ai.input.messages": JSON.stringify([{ role: "user", content: "Will it rain in Lima?" }]) }) },
-    { traceId, spanId: "a000000000000003", parentSpanId: root, name: "get_forecast", startTimeUnixNano: at(410), endTimeUnixNano: at(890), status: { code: 2, message: "timed out" },
-      attributes: attributes({ "gen_ai.operation.name": "execute_tool", "gen_ai.tool.name": "get_forecast", "gen_ai.tool.call.arguments": '{"city":"Lima"}' }) },
-  ] }] }] } });
-  expect(res.ok()).toBe(true);
-  return traceId;
-}
+import { bench, copyExample, menu, sendTrace } from "./helpers";
 
 test("a received trace becomes a test of a project", async ({ page, request }) => {
   const traceId = await sendTrace(request);

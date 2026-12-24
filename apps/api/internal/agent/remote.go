@@ -108,7 +108,11 @@ func (r *Remote) Run(ctx context.Context, key, prompt string, setup project.Setu
 	// touches the run.
 	agentTrace, parent := NewID(16), NewID(8)
 	began := time.Now()
-	answer, err := r.ask(ctx, setup.AgentURL, key, map[string]string{"message": c.Message, "prompt": prompt}, http.Header{
+	payload := map[string]any{"message": c.Message, "prompt": prompt}
+	if len(c.History) > 0 {
+		payload["history"] = c.History
+	}
+	answer, err := r.ask(ctx, setup.AgentURL, key, payload, http.Header{
 		"Traceparent":       {"00-" + agentTrace + "-" + parent + "-01"},
 		"X-Tracebench-Case": {c.ID},
 		"X-Tracebench-Run":  {t.ID},
@@ -153,7 +157,13 @@ func (r *Remote) Run(ctx context.Context, key, prompt string, setup project.Setu
 	end := trace.Span{ID: NewID(8), ParentID: root.ID, Name: "reply", Kind: trace.KindOther, Status: "ok", StartMs: clock, EndMs: max(clock, took), Output: answer.reply}
 	root.EndMs = end.EndMs
 	t.Spans = append(append([]trace.Span{root}, spans...), end)
-	t.Checks = score(setup, calls, end.ID, end.Output)
+	t.Checks = scoreWithMetrics(setup, calls, end.ID, end.Output, runMetrics{
+		steps:       len(calls),
+		durationMs:  root.EndMs,
+		costUSD:     root.CostUSD,
+		costUnknown: root.CostUnknown,
+	})
+	evaluateJudges(ctx, nil, setup, t)
 	t.Summarize()
 	// Summarize adds up model calls, and here the agent gives one total.
 	t.TokensIn, t.TokensOut, t.CostUSD, t.CostUnknown = root.TokensIn, root.TokensOut, root.CostUSD, root.CostUnknown

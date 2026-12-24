@@ -25,23 +25,28 @@ import (
 	"tracebench/internal/project"
 	"tracebench/internal/store"
 	"tracebench/internal/trace"
+	"tracebench/internal/workspace"
 )
 
 const (
 	maxOTLP = 8 << 20
-	// A project has a few KB per case and tool.
-	maxProject = 1 << 20
+	// Large projects can have hundreds of cases and long prompts.
+	maxProject = 8 << 20
 )
 
 type Server struct {
-	store    *store.Store
-	model    agent.Model
-	remote   *agent.Remote
-	web      fs.FS
-	packed   sync.Map // files of web in gzip, by name
-	github   *GitHub  // nil without accounts
-	language string
-	keep     store.Limits // of received traces
+	store     *store.Store
+	model     agent.Model
+	modelMu   sync.Mutex
+	models    map[string]agent.Model // extra models resolved by name in local mode
+	modelList []string               // advertised models for local UI picker
+	remote    *agent.Remote
+	web       fs.FS
+	packed    sync.Map // files of web in gzip, by name
+	github    *GitHub  // nil without accounts
+	workspace *workspace.Workspace
+	language  string
+	keep      store.Limits // of received traces
 	// AllowedHosts are the names, besides localhost, that this server answers to when it
 	// has no accounts.
 	AllowedHosts []string
@@ -51,12 +56,77 @@ type Server struct {
 	decoding     chan struct{}
 }
 
+// SetModels configures the model names shown in the local UI picker (e.g. from MODELS env
+// or --models). The server's default model is always included first.
+func (s *Server) SetModels(names []string) {
+	s.modelMu.Lock()
+	defer s.modelMu.Unlock()
+	seen := map[string]bool{}
+	var out []string
+	add := func(n string) {
+		n = strings.TrimSpace(n)
+		if n == "" || seen[n] {
+			return
+		}
+		seen[n] = true
+		out = append(out, n)
+	}
+	if s.model != nil && !s.model.Simulated() {
+		add(s.model.Name())
+	}
+	for _, n := range names {
+		add(n)
+	}
+	s.modelList = out
+}
+
+// resolveLocalModel returns the server's default model or resolves a named model in local mode.
+func (s *Server) resolveLocalModel(ctx context.Context, name string) (agent.Model, error) {
+	name = strings.TrimSpace(name)
+	if name == "" || (s.model != nil && name == s.model.Name()) {
+		return s.model, nil
+	}
+	if name == "sim-1" || name == (agent.SimModel{}).Name() {
+		return agent.SimModel{}, nil
+	}
+	s.modelMu.Lock()
+	cached := s.models[name]
+	s.modelMu.Unlock()
+	if cached != nil {
+		return cached, nil
+	}
+	m, err := agent.NewModel(ctx, name)
+	if err != nil {
+		return nil, httpError{http.StatusBadRequest, err.Error()}
+	}
+	s.modelMu.Lock()
+	if s.models == nil {
+		s.models = map[string]agent.Model{}
+	}
+	s.models[name] = m
+	s.modelMu.Unlock()
+	return m, nil
+}
+
 // New serves a single person, without accounts. The language is for whoever hasn't
 // chosen one.
 func New(ctx context.Context, st *store.Store, m agent.Model, web fs.FS, lang string) (*Server, error) {
 	s := &Server{store: st, model: m, web: web, remote: agent.NewRemote(false), language: lang,
 		keep: store.Limits{Traces: maxReceivedLocal}, decoding: make(chan struct{}, maxDecoding)}
 	return s, s.seed(ctx, st, m, lang)
+}
+
+// NewWorkspace serves a local Git-first workspace whose project files live on disk.
+// Built-in examples are not seeded automatically.
+func NewWorkspace(ctx context.Context, st *store.Store, m agent.Model, web fs.FS, lang string, ws *workspace.Workspace) (*Server, error) {
+	s := &Server{store: st, model: m, web: web, remote: agent.NewRemote(false), workspace: ws, language: lang,
+		keep: store.Limits{Traces: maxReceivedLocal}, decoding: make(chan struct{}, maxDecoding)}
+	if ws != nil {
+		if err := ws.Sync(ctx, st); err != nil {
+			return nil, err
+		}
+	}
+	return s, nil
 }
 
 // NewPublic serves anyone who signs in with GitHub, each with their own data. People
@@ -111,7 +181,11 @@ func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", handle(s.health))
 	mux.HandleFunc("GET /api/config", handle(s.config))
+	mux.HandleFunc("GET /api/share/{token}", handle(s.publicShare))
+	mux.HandleFunc("GET /api/share/{token}/traces/{id}", handle(s.publicShareTrace))
+	mux.HandleFunc("POST /api/ci/publish", slow(handle(s.publishCI)))
 	private := func(pattern string, h http.HandlerFunc) { mux.HandleFunc(pattern, s.private(h)) }
+	private("GET /api/workspace", handle(s.workspaceInfo))
 	private("GET /api/projects", handle(s.projects))
 	private("POST /api/projects", slow(handle(s.addProject)))
 	private("GET /api/projects/{id}", handle(s.bench))
@@ -119,19 +193,37 @@ func (s *Server) Handler() http.Handler {
 	private("DELETE /api/projects/{id}", handle(s.deleteProject))
 	private("PUT /api/projects/{id}/agent-key", handle(s.setAgentKey))
 	private("POST /api/projects/{id}/versions", slow(handle(s.addVersion)))
+	private("GET /api/projects/{id}/run", handle(s.runProgress))
 	private("DELETE /api/projects/{id}/run", handle(s.stopRun))
+	private("POST /api/projects/{id}/try-agent", slow(handle(s.tryAgent)))
 	private("POST /api/projects/{id}/reset", slow(handle(s.reset)))
 	private("POST /api/rules", handle(s.rules))
 	private("GET /api/traces", handle(s.traces))
+	private("POST /api/traces/delete", handle(s.deleteTraces))
 	private("GET /api/traces/{id}", handle(s.trace))
 	private("GET /api/traces/{id}/case", handle(s.draftCase))
 	private("POST /api/traces/{id}/case", handle(s.addCase))
 	private("POST /api/traces/{id}/fork", slow(handle(s.fork)))
+	private("GET /api/shares", handle(s.shares))
+	private("POST /api/shares", handle(s.createShare))
+	private("DELETE /api/shares/{token}", handle(s.deleteShare))
+	private("GET /api/tokens", handle(s.tokens))
+	private("POST /api/tokens", handle(s.createToken))
+	private("DELETE /api/tokens/{id}", handle(s.deleteToken))
 	mux.HandleFunc("POST /v1/traces", handleExport(s.ingest))
 
 	mux.HandleFunc("GET /auth/login", s.accountsOnly(s.login))
 	mux.HandleFunc("GET /auth/callback", s.accountsOnly(s.callback))
 	mux.HandleFunc("POST /api/logout", s.accountsOnly(s.logout))
+	private("GET /api/teams", s.accountsOnly(handle(s.teams)))
+	private("POST /api/teams", s.accountsOnly(s.createTeam))
+	private("POST /api/teams/switch", s.accountsOnly(s.switchTeam))
+	private("POST /api/teams/join", s.accountsOnly(s.joinTeam))
+	private("POST /api/teams/{id}/invites", s.accountsOnly(handle(s.createTeamInvite)))
+	private("DELETE /api/teams/{id}/members/{userId}", s.accountsOnly(s.removeTeamMember))
+	private("DELETE /api/teams/{id}", s.accountsOnly(s.deleteTeam))
+	private("PUT /api/teams/{id}/model", s.accountsOnly(slow(handle(s.setTeamModel))))
+	private("POST /api/teams/{id}/trace-key", s.accountsOnly(handle(s.newTeamTraceKey)))
 	private("PUT /api/account/model", s.accountsOnly(slow(handle(s.setModel))))
 	private("POST /api/account/trace-key", s.accountsOnly(handle(s.newTraceKey)))
 	private("DELETE /api/account", s.accountsOnly(handle(s.deleteAccount)))
@@ -192,8 +284,12 @@ func handle(fn func(*http.Request) (any, error)) http.HandlerFunc {
 				log.Printf("%s %s: %v", r.Method, r.URL.Path, err)
 				code = http.StatusBadGateway
 			default:
-				log.Printf("%s %s: %v", r.Method, r.URL.Path, err)
-				code, err = http.StatusInternalServerError, errors.New("something went wrong on the server")
+				if tc, ok := teamError(err); ok {
+					code = tc
+				} else {
+					log.Printf("%s %s: %v", r.Method, r.URL.Path, err)
+					code, err = http.StatusInternalServerError, errors.New("something went wrong on the server")
+				}
 			}
 			v = map[string]string{"error": err.Error()}
 		}
@@ -278,19 +374,25 @@ func tally(runs []trace.Trace) (trace.Trace, stats) {
 }
 
 type summary struct {
-	ID       string `json:"id"`
-	Name     string `json:"name"`
-	Example  string `json:"example,omitempty"`
-	Cases    int    `json:"cases"`
-	Tools    int    `json:"tools"`
-	Versions int    `json:"versions"`
-	AgentURL string `json:"agentUrl,omitempty"`
+	ID         string `json:"id"`
+	Name       string `json:"name"`
+	Example    string `json:"example,omitempty"`
+	FilePath   string `json:"filePath,omitempty"`
+	PromptFile string `json:"promptFile,omitempty"`
+	Cases      int    `json:"cases"`
+	Tools      int    `json:"tools"`
+	Versions   int    `json:"versions"`
+	AgentURL   string `json:"agentUrl,omitempty"`
 	// Current counts the cases whose result in the latest version matches them as they
 	// are now, and Passing the ones that passed every attempt.
 	Current int   `json:"current"`
 	Passing int   `json:"passing"`
 	LastRun int64 `json:"lastRun,omitempty"`
+	// Trend has the latest versions, oldest first.
+	Trend []store.Score `json:"trend"`
 }
+
+const maxTrend = 20
 
 func (s *Server) config(r *http.Request) (any, error) {
 	type example struct {
@@ -302,7 +404,15 @@ func (s *Server) config(r *http.Request) (any, error) {
 		examples = append(examples, example{e.ID, e.Name})
 	}
 	out := map[string]any{"model": s.model.Name(), "simulated": s.model.Simulated(), "examples": examples, "accounts": s.github != nil}
+	if s.workspace != nil {
+		out["workspace"] = s.workspace.Info()
+	}
 	if s.github == nil {
+		s.modelMu.Lock()
+		if len(s.modelList) > 0 {
+			out["models"] = slices.Clone(s.modelList)
+		}
+		s.modelMu.Unlock()
 		return out, nil
 	}
 	u, err := s.session(r)
@@ -313,48 +423,71 @@ func (s *Server) config(r *http.Request) (any, error) {
 		return nil, err
 	}
 	out["user"], out["models"] = u, agent.ClaudeModels()
+	if teams, terr := s.store.Teams(r.Context(), u.ID); terr == nil {
+		out["teams"] = teams
+	}
+	if active := s.resolveActiveTeam(r, u.ID); active != nil {
+		out["activeTeam"] = active
+		if active.Model != "" {
+			out["model"], out["simulated"] = active.Model, false
+			return out, nil
+		}
+	}
 	if u.Model != "" {
 		out["model"], out["simulated"] = u.Model, false
 	}
 	return out, nil
 }
 
+func (s *Server) workspaceInfo(r *http.Request) (any, error) {
+	if s.workspace == nil {
+		return nil, store.ErrNotFound
+	}
+	if err := s.workspace.Sync(r.Context(), s.data(r)); err != nil {
+		return nil, err
+	}
+	return s.workspace.Info(), nil
+}
+
 func (s *Server) projects(r *http.Request) (any, error) {
+	if s.workspace != nil {
+		if err := s.workspace.Sync(r.Context(), s.data(r)); err != nil {
+			return nil, err
+		}
+	}
 	all, err := s.data(r).Projects(r.Context())
+	if err != nil {
+		return nil, err
+	}
+	trends, err := s.data(r).Trends(r.Context())
+	if err != nil {
+		return nil, err
+	}
+	latest, err := s.data(r).Latest(r.Context())
 	if err != nil {
 		return nil, err
 	}
 	out := make([]summary, len(all))
 	for i, p := range all {
-		versions, err := s.data(r).Prompts(r.Context(), p.ID)
-		if err != nil {
-			return nil, err
+		sum := summary{ID: p.ID, Name: p.Name, Example: p.Example, Cases: len(p.Cases), Tools: len(p.Tools), AgentURL: p.AgentURL, Trend: []store.Score{}}
+		if s.workspace != nil {
+			sum.FilePath, sum.PromptFile, _ = s.workspace.FileOf(p.ID)
 		}
-		sum := summary{ID: p.ID, Name: p.Name, Example: p.Example, Cases: len(p.Cases), Tools: len(p.Tools), Versions: len(versions), AgentURL: p.AgentURL}
-		if len(versions) > 0 {
-			latest := versions[len(versions)-1]
-			sum.LastRun = latest.CreatedAt
-			results, err := s.data(r).VersionTraces(r.Context(), p.ID, latest.ID)
-			if err != nil {
-				return nil, err
+		if trend := trends[p.ID]; len(trend) > 0 {
+			sum.Versions, sum.LastRun = len(trend), trend[len(trend)-1].CreatedAt
+			sum.Trend = trend[max(0, len(trend)-maxTrend):]
+		}
+		keys := map[string]string{}
+		for _, c := range p.Cases {
+			keys[c.ID] = p.Setup(c).Key()
+		}
+		for _, c := range latest[p.ID] {
+			if c.SetupKey == "" || c.SetupKey != keys[c.CaseID] {
+				continue
 			}
-			keys := map[string]string{}
-			for _, c := range p.Cases {
-				keys[c.ID] = p.Setup(c).Key()
-			}
-			passed := map[string]bool{}
-			for _, t := range results {
-				if t.FillSetup(); t.SetupKey == "" || t.SetupKey != keys[t.CaseID] {
-					continue
-				}
-				all, seen := passed[t.CaseID]
-				passed[t.CaseID] = t.Passed() && (all || !seen)
-			}
-			sum.Current = len(passed)
-			for _, all := range passed {
-				if all {
-					sum.Passing++
-				}
+			sum.Current++
+			if c.Passed {
+				sum.Passing++
 			}
 		}
 		out[i] = sum
@@ -363,7 +496,10 @@ func (s *Server) projects(r *http.Request) (any, error) {
 }
 
 func (s *Server) addProject(r *http.Request) (any, error) {
-	var in struct{ Name, Example, AgentURL string }
+	var in struct {
+		Name, Example, AgentURL string
+		Project                 *project.Project // the definition in a project file
+	}
 	if err := decode(r, &in); err != nil {
 		return nil, err
 	}
@@ -382,6 +518,20 @@ func (s *Server) addProject(r *http.Request) (any, error) {
 	if in.Example == "" {
 		p.AgentURL = in.AgentURL
 	}
+	if in.Project != nil {
+		if in.Example != "" {
+			return nil, httpError{http.StatusBadRequest, "send a project or an example, not both"}
+		}
+		def := *in.Project
+		if _, known := project.FindExample(def.Example, s.lang(r)); !known {
+			def.Example = "" // the simulated model couldn't run it
+		}
+		def.Prompt = cmp.Or(strings.TrimSpace(def.Prompt), p.Prompt)
+		for i := range def.Cases {
+			def.Cases[i].TraceID = "" // of another server
+		}
+		p = def
+	}
 	p.ID, p.Name, p.CreatedAt = agent.NewID(6), cmp.Or(strings.TrimSpace(in.Name), p.Name), time.Now().UnixMilli()
 	if err := p.Clean(); err != nil {
 		return nil, httpError{http.StatusBadRequest, err.Error()}
@@ -389,6 +539,11 @@ func (s *Server) addProject(r *http.Request) (any, error) {
 	if in.Example == "" {
 		if err := s.validAgent(p); err != nil {
 			return nil, err
+		}
+		if s.workspace != nil {
+			if _, err := s.workspace.Create(&p); err != nil {
+				return nil, err
+			}
 		}
 		return s.data(r).AddProject(r.Context(), p)
 	}
@@ -400,13 +555,23 @@ func (s *Server) addProject(r *http.Request) (any, error) {
 	if err != nil {
 		return nil, err
 	}
+	if s.workspace != nil {
+		if _, err := s.workspace.Create(&p); err != nil {
+			return nil, err
+		}
+	}
 	return s.data(r).AddProject(r.Context(), p, runs...)
 }
 
 // bench is a project with its versions and their results.
 func (s *Server) bench(r *http.Request) (any, error) {
+	if s.workspace != nil {
+		if err := s.workspace.Sync(r.Context(), s.data(r)); err != nil {
+			return nil, err
+		}
+	}
 	// Read before the versions, so that a run ending now shows up in one or the other.
-	running := s.running(userOf(r).ID, r.PathValue("id"))
+	running := s.running(s.ownerID(r), r.PathValue("id"))
 	p, err := s.data(r).Project(r.Context(), r.PathValue("id"))
 	if err != nil {
 		return nil, err
@@ -449,6 +614,14 @@ func (s *Server) bench(r *http.Request) (any, error) {
 		return nil, err
 	}
 	out := map[string]any{"project": p, "versions": versions, "keys": keys, "origins": origins, "hasAgentKey": hasKey}
+	if s.workspace != nil {
+		if fp, pf, ok := s.workspace.FileOf(p.ID); ok {
+			out["filePath"] = fp
+			if pf != "" {
+				out["promptFile"] = pf
+			}
+		}
+	}
 	if running != nil {
 		out["running"] = running
 	}
@@ -464,7 +637,7 @@ func (s *Server) saveProject(r *http.Request) (any, error) {
 	if err := decode(r, &in); err != nil {
 		return nil, err
 	}
-	return st.UpdateProject(r.Context(), id, func(p *project.Project) error {
+	saved, err := st.UpdateProject(r.Context(), id, func(p *project.Project) error {
 		if in.Revision != 0 && in.Revision < p.Revision {
 			return httpError{http.StatusConflict, "this project changed somewhere else"}
 		}
@@ -475,17 +648,31 @@ func (s *Server) saveProject(r *http.Request) (any, error) {
 		*p = in
 		return s.validAgent(in)
 	})
+	if err == nil && s.workspace != nil {
+		if werr := s.workspace.Save(saved); werr != nil {
+			return nil, werr
+		}
+	}
+	return saved, err
 }
 
 func (s *Server) deleteProject(r *http.Request) (any, error) {
 	if err := decode(r, &struct{}{}); err != nil {
 		return nil, err
 	}
-	user, id := userOf(r).ID, r.PathValue("id")
+	user, id := s.ownerID(r), r.PathValue("id")
 	if err := s.stopJobs(r.Context(), errStopped, func(j *job) bool { return j.user == user && j.project == id }); err != nil {
 		return nil, err
 	}
-	return map[string]bool{"ok": true}, s.data(r).DeleteProject(r.Context(), id)
+	if err := s.data(r).DeleteProject(r.Context(), id); err != nil {
+		return nil, err
+	}
+	if s.workspace != nil {
+		if err := s.workspace.Delete(id); err != nil {
+			return nil, err
+		}
+	}
+	return map[string]bool{"ok": true}, nil
 }
 
 func (s *Server) rules(r *http.Request) (any, error) {
@@ -506,11 +693,32 @@ func (s *Server) traces(r *http.Request) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	list, err := s.data(r).Traces(r.Context(), q.Get("source"), before, int(min(limit, 1000)))
+	f := store.Filter{Source: q.Get("source"), Before: before, Search: q.Get("q"), Project: q.Get("project"), Limit: int(min(limit, 1000))}
+	switch status := q.Get("status"); status {
+	case "":
+	case "failed", "ok":
+		failed := status == "failed"
+		f.Failed = &failed
+	default:
+		return nil, httpError{http.StatusBadRequest, "status must be failed or ok"}
+	}
+	list, err := s.data(r).Traces(r.Context(), f)
 	for i := range list {
 		list[i].PromptText, list[i].Setup = "", nil
 	}
 	return list, err
+}
+
+func (s *Server) deleteTraces(r *http.Request) (any, error) {
+	var in struct{ IDs []string }
+	if err := decode(r, &in); err != nil {
+		return nil, err
+	}
+	if len(in.IDs) == 0 || len(in.IDs) > 1000 {
+		return nil, httpError{http.StatusBadRequest, "choose from 1 to 1000 traces"}
+	}
+	n, err := s.data(r).DeleteTraces(r.Context(), in.IDs)
+	return map[string]int{"deleted": n}, err
 }
 
 // number reads a positive number from the query, where it is optional.
@@ -538,14 +746,14 @@ func (s *Server) ingest(r *http.Request, protobuf bool) (otlp.Export, error) {
 	var none otlp.Export
 	if s.github != nil {
 		key, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
-		u, err := s.store.UserByTraceKey(r.Context(), key)
+		ownerID, err := s.store.OwnerByTraceKey(r.Context(), key)
 		if !ok || errors.Is(err, store.ErrNotFound) {
 			return none, httpError{http.StatusUnauthorized, "send your trace key: OTEL_EXPORTER_OTLP_HEADERS=Authorization=Bearer%20<key>"}
 		}
 		if err != nil {
 			return none, err
 		}
-		r = withUser(r, u)
+		r = withOwner(r, ownerID)
 	}
 	data, done, err := s.readExport(r, protobuf)
 	if err != nil {

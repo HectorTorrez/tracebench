@@ -19,6 +19,8 @@ if (!process.env.E2E_DIR) {
 
 export default defineConfig({
   testDir: "e2e",
+  // Each test makes its own project, so none has to wait for another.
+  fullyParallel: true,
   forbidOnly: !!process.env.CI,
   reporter: "list",
   use: {

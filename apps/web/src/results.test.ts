@@ -4,7 +4,7 @@ import type { Bench, CaseStats, TraceSummary, Version } from "./api";
 // The language is read when the module loads.
 vi.stubGlobal("localStorage", { getItem: () => "en" });
 vi.stubGlobal("document", { documentElement: {} });
-const { isUnstable, outcome, repeatsOf, unstable, versionTotals } = await import("./results");
+const { compareOutcome, isUnstable, outcome, repeatsOf, unstable, versionTotals } = await import("./results");
 
 const run = (pass: boolean, more: Partial<TraceSummary> = {}) => ({ checks: [{ label: "", pass, got: "" }], setupKey: "k", model: "m", durationMs: 100, costUsd: 0.01, ...more }) as TraceSummary;
 const stat = (passed: number, total: number, more: Partial<CaseStats> = {}): CaseStats => ({
@@ -22,6 +22,12 @@ test("doesn't blame the prompt when something else changed", () => {
   expect(outcome(undefined, run(true))).toBe("unknown");
   expect(outcome(run(false), run(true, { setupKey: "other" }))).toBe("unknown");
   expect(outcome(run(false), run(true, { model: "other" }))).toBe("unknown");
+});
+
+test("compareOutcome allows comparing two different models on the same setup", () => {
+  expect(compareOutcome(run(false, { model: "m1" }), run(true, { model: "m2" }))).toBe("fixed");
+  expect(compareOutcome(run(true, { model: "m1" }), run(false, { model: "m2" }))).toBe("broke");
+  expect(compareOutcome(run(false, { model: "m1" }), run(true, { model: "m2", setupKey: "other" }))).toBe("unknown");
 });
 
 test("detects unstable cases and repeat counts", () => {

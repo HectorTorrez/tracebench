@@ -22,11 +22,13 @@ type results struct {
 }
 
 type projectResult struct {
-	Project string       `json:"project"`
-	Model   string       `json:"model"`
-	Passed  int          `json:"passed"`
-	Failed  int          `json:"failed"`
-	Cases   []caseResult `json:"cases"`
+	Project   string       `json:"project"`
+	Model     string       `json:"model"`
+	Passed    int          `json:"passed"`
+	Failed    int          `json:"failed"`
+	ReportURL string       `json:"reportUrl,omitempty"`
+	ShareURL  string       `json:"shareUrl,omitempty"`
+	Cases     []caseResult `json:"cases"`
 }
 
 type caseResult struct {
@@ -110,7 +112,7 @@ func readBaseline(path string) (*results, error) {
 
 // compare marks what regressed. Only tests that passed every attempt in the baseline, or
 // aren't in it, can. The notes say what makes the comparison less obvious; they never change it.
-func (r *projectResult) compare(base *results) (notes []string) {
+func (r *projectResult) compare(base *results, filtered bool) (notes []string) {
 	if base == nil {
 		return nil
 	}
@@ -148,6 +150,9 @@ func (r *projectResult) compare(base *results) (notes []string) {
 			added = append(added, *c)
 		}
 		delete(before, c.ID)
+	}
+	if filtered {
+		return notes
 	}
 	// What is left was removed, or renamed if a new test has its title.
 	for _, b := range base.Projects {
@@ -244,6 +249,38 @@ func (r projectResult) print(w io.Writer, notes []string) {
 		fmt.Fprintf(w, "  $%.4f", cost)
 	}
 	fmt.Fprintln(w)
+}
+
+func printModelComparison(w io.Writer, projectName string, runs []projectResult) {
+	fmt.Fprintf(w, "Model comparison (%s):\n", oneLine(projectName))
+	fmt.Fprintf(w, "  %-28s  %-8s  %-10s  %s\n", "MODEL", "PASS", "AVG TIME", "COST")
+	for _, r := range runs {
+		var dur, cost float64
+		var attempts int
+		unknown := false
+		for _, c := range r.Cases {
+			dur += c.DurationMs
+			attempts += max(c.Attempts, 1)
+			cost += c.CostUSD
+			unknown = unknown || c.CostUnknown
+		}
+		avgMs := 0.0
+		if attempts > 0 {
+			avgMs = dur / float64(attempts)
+		}
+		timeStr := fmt.Sprintf("%.0f ms", avgMs)
+		if avgMs >= 1000 {
+			timeStr = fmt.Sprintf("%.2f s", avgMs/1000)
+		}
+		costStr := fmt.Sprintf("$%.4f", cost)
+		if unknown && cost > 0 {
+			costStr = fmt.Sprintf(">=$%.4f", cost)
+		} else if unknown {
+			costStr = "unknown"
+		}
+		passStr := fmt.Sprintf("%d/%d", r.Passed, len(r.Cases))
+		fmt.Fprintf(w, "  %-28s  %-8s  %-10s  %s\n", oneLine(r.Model), passStr, timeStr, costStr)
+	}
 }
 
 // oneLine keeps text written by an agent from adding lines or terminal codes to the

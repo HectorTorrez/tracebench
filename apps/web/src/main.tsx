@@ -1,46 +1,66 @@
 import "@fontsource-variable/dm-sans";
-import "@fontsource/ibm-plex-mono/400.css";
-import "@fontsource/ibm-plex-mono/500.css";
+import "@fontsource/ibm-plex-mono/latin-400.css";
+import "@fontsource/ibm-plex-mono/latin-500.css";
 import "./styles.css";
-import { MutationCache, type Query, QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
-import { createRootRoute, createRoute, createRouter, type ErrorComponentProps, Link, Outlet, RouterProvider, useRouterState } from "@tanstack/react-router";
-import { StrictMode, useEffect, useRef, useSyncExternalStore } from "react";
+import { MutationCache, type Query, QueryClient, QueryClientProvider, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { createRootRoute, createRoute, createRouter, type ErrorComponentProps, lazyRouteComponent, Link, Outlet, RouterProvider, useRouterState } from "@tanstack/react-router";
+import { lazy, StrictMode, Suspense, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { createRoot } from "react-dom/client";
 import { toast } from "sonner";
 import { Toaster } from "@/components/ui/sonner";
-import { AccountPage, SignIn } from "./Account";
-import { api, useConfigQuery } from "./api";
-import { BenchPage } from "./Bench";
+import { api, ApiError, useConfig, useConfigQuery } from "./api";
 import { Failed } from "./Failed";
+import { Loading } from "./Loading";
 import { ProjectsPage } from "./Projects";
-import { ReplayPage } from "./Replay";
-import { SetupPage } from "./Setup";
-import { TracesPage } from "./Traces";
-import { Confirm, Icon, Picker, type Tab } from "./ui";
+import { setTheme, useTheme } from "./theme";
+import { Confirm, Icon, KEYS, Picker, Segments, type Tab } from "./ui";
 import { tr, lang, setLang, type Lang } from "./i18n";
 
+// Only the first page comes with the app. The others arrive when a link to them is pointed at.
+const Palette = lazy(() => import("./Palette"));
+const SignIn = lazy(() => import("./Account").then((m) => ({ default: m.SignIn })));
+
 function Shell() {
+  const path = useRouterState({ select: (s) => (s.resolvedLocation ?? s.location).pathname });
+  // Shared links open without signing in.
+  return path.startsWith("/share/") ? <Outlet /> : <App />;
+}
+
+function App() {
   const { data: config, error, refetch } = useConfigQuery();
   if (!config && error) return <main className="alone"><Failed title={tr("Couldn't open TraceBench")} error={error} retry={() => void refetch()} /></main>;
-  if (!config) return <main className="alone"><p className="notice">{tr("Loading…")}</p></main>;
-  if (config.accounts && !config.user) return <main className="alone"><header><Brand /><Language /></header><SignIn /></main>;
+  if (!config) return <main className="alone"><Loading /></main>;
+  if (config.accounts && !config.user) return <main className="alone"><header><Brand /><Language /></header><Suspense><SignIn /></Suspense></main>;
   return (
     <div className="shell">
       <aside className="side" aria-label={tr("Menu")}>
         <Brand />
+        <Search />
+        {config.accounts && config.user && <TeamSwitcher />}
         <nav aria-label={tr("Main")}>
           <Link to="/" activeOptions={{ exact: true }}><Icon name="projects" /> {tr("Projects")}</Link>
           <Link to="/traces"><Icon name="traces" /> {tr("Traces")}</Link>
+          <Link to="/team"><Icon name="team" /> {config.accounts ? tr("Team & CI") : tr("CI & Sharing")}</Link>
           {config.user && <Link to="/account"><Icon name="account" /> {tr("Account")}</Link>}
         </nav>
         <SideProjects />
-        <p className="model">
-          <span>{tr("Model")}</span>
-          {config.simulated ? tr("Simulated, free") : config.model}
-        </p>
-        <Language />
+        <div className="side-foot">
+          {config.workspace && (
+            <p className="workspace" title={config.workspace.root}>
+              <span>{tr("Local workspace")}</span>
+              <code>{config.workspace.name}</code>
+            </p>
+          )}
+          <p className="model">
+            <span>{tr("Model")}</span>
+            {config.simulated ? tr("Simulated, free") : config.model}
+          </p>
+        </div>
+        <Prefs />
       </aside>
       <Content />
+      {/* A phone has no room for them on top. */}
+      <footer className="foot-prefs"><Language /><ThemePicker /></footer>
       <OutOfDate />
     </div>
   );
@@ -112,6 +132,83 @@ const Brand = () => (
   <Link to="/" className="brand"><img src="/favicon.svg" alt="" width="24" height="24" /> TraceBench</Link>
 );
 
+function TeamSwitcher() {
+  const config = useConfig();
+  const qc = useQueryClient();
+  const teams = config?.teams ?? [];
+  const activeId = config?.activeTeam?.id ?? "";
+  const sw = useMutation({
+    mutationFn: (teamId: string) => api.switchTeam(teamId),
+    onSuccess: async () => {
+      await qc.invalidateQueries();
+    },
+  });
+  if (teams.length === 0) return null;
+  return (
+    <div className="team-switcher">
+      <Picker
+        size="sm"
+        aria-label={tr("Workspace")}
+        value={activeId || "personal"}
+        disabled={sw.isPending}
+        onChange={(v) => sw.mutate(v === "personal" ? "" : v)}
+        options={[
+          { value: "personal", label: tr("Personal (@{0})", config?.user?.login ?? "") },
+          ...teams.map((t) => ({ value: t.id, label: t.name })),
+        ]}
+      />
+    </div>
+  );
+}
+
+const isTyping = (el: EventTarget | null) => el instanceof HTMLElement && (el.isContentEditable || el.matches("input, textarea, select, [role=combobox]"));
+
+/** Opens the palette, with a click or with the keyboard. */
+function Search() {
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        // On top of another dialog it would take the person away from what they were writing.
+        if (!document.querySelector("[role=dialog]:not(.palette), [role=alertdialog]")) setOpen((is) => !is);
+      } else if (e.key === "/" && !e.metaKey && !e.ctrlKey && !e.altKey && !isTyping(e.target) && !document.querySelector("[role=dialog], [role=alertdialog]")) {
+        e.preventDefault();
+        const field = document.querySelector<HTMLInputElement>("main input[type=search]");
+        if (field) field.focus();
+        else setOpen(true);
+      }
+    };
+    addEventListener("keydown", onKey);
+    return () => removeEventListener("keydown", onKey);
+  }, []);
+  return (
+    <>
+      <button type="button" className="side-search" onClick={() => setOpen(true)} aria-label={tr("Search")} aria-keyshortcuts="Meta+K Control+K">
+        <Icon name="search" /><span>{tr("Search")}</span><kbd>{KEYS.command}K</kbd>
+      </button>
+      {open && <Suspense><Palette onClose={() => setOpen(false)} /></Suspense>}
+    </>
+  );
+}
+
+const Prefs = () => <div className="prefs"><Language /><ThemePicker /></div>;
+
+function ThemePicker() {
+  return (
+    <Segments
+      label={tr("Theme")}
+      value={useTheme()}
+      onChange={setTheme}
+      options={[
+        { value: "light", label: <Icon name="light" />, name: tr("Light") },
+        { value: "dark", label: <Icon name="dark" />, name: tr("Dark") },
+        { value: "system", label: <Icon name="system" />, name: tr("Like the system") },
+      ]}
+    />
+  );
+}
+
 function Language() {
   return (
     <div className="language">
@@ -121,7 +218,8 @@ function Language() {
 }
 
 function SideProjects() {
-  const projects = useQuery({ queryKey: ["projects"], queryFn: api.projects });
+  const workspace = !!useConfig()?.workspace;
+  const projects = useQuery({ queryKey: ["projects"], queryFn: api.projects, refetchInterval: workspace ? 2_500 : false });
   if (!projects.data?.length) return null;
   return (
     <nav className="side-projects" aria-label={tr("Your projects")}>
@@ -146,49 +244,63 @@ const root = createRootRoute({
   ),
 });
 
-const projects = createRoute({ getParentRoute: () => root, path: "/", component: ProjectsPage });
+const text = (v: unknown) => (typeof v === "string" && v !== "" ? v : undefined);
+
+const projects = createRoute({
+  getParentRoute: () => root,
+  path: "/",
+  validateSearch: (s: Record<string, unknown>): { create?: true } => (s.create === true ? { create: true } : {}),
+  component: ProjectsPage,
+});
 const bench = createRoute({
   getParentRoute: () => root,
   path: "/projects/$id",
-  component: function Bench() {
-    const { id } = bench.useParams();
-    return <BenchPage key={id} id={id} />;
-  },
+  loader: ({ params: { id } }) => void client.prefetchQuery({ queryKey: ["project", id], queryFn: () => api.project(id) }),
+  component: lazyRouteComponent(() => import("./Bench"), "BenchRoute"),
 });
 const setup = createRoute({
   getParentRoute: () => root,
   path: "/projects/$id/setup",
   validateSearch: (s: Record<string, unknown>): { tab: Tab } => ({ tab: s.tab === "tools" || s.tab === "settings" ? s.tab : "cases" }),
-  component: function Setup() {
-    const { id } = setup.useParams();
-    return <SetupPage key={id} id={id} tab={setup.useSearch().tab} />;
-  },
+  component: lazyRouteComponent(() => import("./Setup"), "SetupRoute"),
 });
 const traces = createRoute({
   getParentRoute: () => root,
   path: "/traces",
-  validateSearch: (s: Record<string, unknown>): { view?: "runs" } => (s.view === "runs" ? { view: "runs" } : {}),
-  component: function Traces() {
-    return <TracesPage view={traces.useSearch().view ?? "received"} />;
-  },
+  validateSearch: (s: Record<string, unknown>): { view?: "runs"; q?: string; status?: "failed" | "ok"; project?: string } => ({
+    ...(s.view === "runs" ? { view: "runs" } : {}),
+    ...(text(s.q) ? { q: text(s.q) } : {}),
+    ...(s.status === "failed" || s.status === "ok" ? { status: s.status } : {}),
+    ...(text(s.project) ? { project: text(s.project) } : {}),
+  }),
+  component: lazyRouteComponent(() => import("./Traces"), "TracesPage"),
 });
-const account = createRoute({ getParentRoute: () => root, path: "/account", component: AccountPage });
+const account = createRoute({ getParentRoute: () => root, path: "/account", component: lazyRouteComponent(() => import("./Account"), "AccountPage") });
+const team = createRoute({ getParentRoute: () => root, path: "/team", component: lazyRouteComponent(() => import("./Team"), "TeamPage") });
+const joinTeam = createRoute({ getParentRoute: () => root, path: "/join/$token", component: lazyRouteComponent(() => import("./Team"), "JoinTeamPage") });
+const share = createRoute({
+  getParentRoute: () => root,
+  path: "/share/$token",
+  validateSearch: (s: Record<string, unknown>): { run?: string } => (text(s.run) ? { run: text(s.run) } : {}),
+  component: lazyRouteComponent(() => import("./Share"), "SharePage"),
+});
 const replay = createRoute({
   getParentRoute: () => root,
   path: "/traces/$id",
   validateSearch: (s: Record<string, unknown>): { step?: string } => (typeof s.step === "string" ? { step: s.step } : {}),
-  component: function Replay() {
-    const { id } = replay.useParams();
-    return <ReplayPage key={id} id={id} />;
-  },
+  loader: ({ params: { id } }) => void client.prefetchQuery({ queryKey: ["trace", id], queryFn: () => api.trace(id) }),
+  component: lazyRouteComponent(() => import("./Replay"), "ReplayRoute"),
 });
 
 /** The menu stays, so there is always a way out. */
 const Broken = ({ error }: ErrorComponentProps) => <Failed title={tr("Something broke on this page")} error={error instanceof Error ? error : new Error(String(error))} retry={() => void router.invalidate()} />;
 
 const router = createRouter({
-  routeTree: root.addChildren([projects, bench, setup, traces, replay, account]),
+  routeTree: root.addChildren([projects, bench, setup, traces, replay, account, team, joinTeam, share]),
   scrollRestoration: true,
+  defaultPreload: "intent",
+  defaultPreloadDelay: 60,
+  defaultPendingComponent: () => <Loading />,
   defaultErrorComponent: Broken,
 });
 declare module "@tanstack/react-router" {
@@ -201,7 +313,8 @@ const client = new QueryClient({
   defaultOptions: {
     queries: {
       staleTime: 5_000,
-      retry: 1,
+      // What the server refuses once, it refuses twice.
+      retry: (failures, e) => failures < 1 && !(e instanceof ApiError && e.status < 500),
       networkMode: "always", // the server is usually this computer, which needs no connection
       refetchInterval: (q) => (outOfDate(q as Query) ? 5_000 : false),
     },
@@ -220,13 +333,20 @@ const client = new QueryClient({
   }),
 });
 
+function Toasts() {
+  const theme = useTheme();
+  return (
+    <Toaster theme={theme} position={matchMedia("(max-width: 600px)").matches ? "top-center" : "bottom-right"} duration={6_000} closeButton containerAriaLabel={tr("Notifications")} toastOptions={{ closeButtonAriaLabel: tr("Close") }} />
+  );
+}
+
 // On a phone the buttons of a dialog are at the bottom, so toasts go on top.
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <QueryClientProvider client={client}>
       <RouterProvider router={router} />
       <Confirm />
-      <Toaster theme="system" position={matchMedia("(max-width: 600px)").matches ? "top-center" : "bottom-right"} duration={6_000} closeButton containerAriaLabel={tr("Notifications")} toastOptions={{ closeButtonAriaLabel: tr("Close") }} />
+      <Toasts />
     </QueryClientProvider>
   </StrictMode>,
 );

@@ -1,5 +1,5 @@
 import { useIsMutating, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link, useRouter, useSearch } from "@tanstack/react-router";
+import { Link, useParams, useRouter, useSearch } from "@tanstack/react-router";
 import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -9,8 +9,9 @@ import { PromptEditor } from "./PromptEditor";
 import { changes, current, isUnstable } from "./results";
 import { useBench, useRun } from "./run";
 import { Failed } from "./Failed";
+import { Loading } from "./Loading";
 import { HowToRun } from "./setup/HowToRun";
-import { Icon, type IconName, Status } from "./ui";
+import { confirm, Icon, type IconName, Status } from "./ui";
 import { PromptDiff } from "./Versions";
 import { tr, fromServer } from "./i18n";
 
@@ -122,13 +123,18 @@ const useOneColumn = () => useSyncExternalStore((changed) => {
 /** The run just made here, whose verdict takes the focus when its page opens. */
 let arrived = "";
 
-export function ReplayPage({ id }: { id: string }) {
+export function ReplayRoute() {
+  const { id } = useParams({ from: "/traces/$id" });
+  return <ReplayPage key={id} id={id} />;
+}
+
+function ReplayPage({ id }: { id: string }) {
   const trace = useQuery({ queryKey: ["trace", id], queryFn: () => api.trace(id) });
   // A refetch that fails keeps what is on the page.
   if (!trace.data) {
     return trace.error
       ? <Failed title={tr("Couldn't open this trace")} error={trace.error} retry={() => void trace.refetch()} />
-      : <p className="notice">{tr("Loading the trace…")}</p>;
+      : <Loading label={tr("Loading the trace…")} />;
   }
   return <Replay trace={trace.data} />;
 }
@@ -151,6 +157,16 @@ function Replay({ trace }: { trace: Trace }) {
   const span = spans[step];
   const [playing, setPlaying] = useState(false);
   const [testing, setTesting] = useState(false);
+  const share = useMutation({
+    mutationFn: () => api.createShare({ kind: "trace", targetId: trace.id }),
+    onSuccess: (res) => {
+      const full = `${location.origin}${res.url}`;
+      navigator.clipboard?.writeText(full).then(
+        () => toast.success(tr("Share link copied"), { description: full }),
+        () => toast(tr("Share link created"), { description: full }),
+      );
+    },
+  });
   const bench = useQuery({ queryKey: ["project", trace.projectId], queryFn: () => api.project(trace.projectId!), enabled: !!trace.projectId }).data;
   const ver = bench?.versions.find((v) => v.id === trace.promptId);
   const version = ver?.n;
@@ -160,6 +176,16 @@ function Replay({ trace }: { trace: Trace }) {
   const inline = useOneColumn();
   const router = useRouter();
   const fork = useFork(trace, span?.id);
+  const client = useQueryClient();
+  const remove = useMutation({
+    mutationFn: () => api.deleteTraces([trace.id]),
+    onSuccess: async () => {
+      toast.success(tr("Trace deleted"), { description: trace.name || undefined });
+      await (trace.forkedFrom ? router.navigate({ to: "/traces/$id", params: { id: trace.forkedFrom } }) : router.navigate({ to: "/traces" }));
+      client.removeQueries({ queryKey: ["trace", trace.id] });
+      await client.invalidateQueries({ queryKey: ["traces"] });
+    },
+  });
 
   const list = useRef<HTMLOListElement>(null);
   // Where the tapped step was on the screen, so it stays under the finger.
@@ -259,7 +285,18 @@ function Replay({ trace }: { trace: Trace }) {
             {cost([trace]) && <span>{cost([trace])}</span>}
           </p>
         </div>
-        {!demo && <div className="actions"><Button type="button" onClick={() => setTesting(true)}>{tr("Create a test from this run")}</Button></div>}
+        <div className="actions">
+          {/* The run of a version is one of its results, so it only goes with the project. */}
+          {!trace.promptId && (
+            <Button type="button" variant="ghost" size="icon" aria-label={tr("Delete this trace")} title={tr("Delete this trace")} disabled={remove.isPending} onClick={async () => {
+              if (await confirm({ title: tr("Delete this trace"), text: tr("Its shared link stops working. Tests made from it stay. This can't be undone."), action: tr("Delete"), danger: true })) remove.mutate();
+            }}><Icon name="trash" /></Button>
+          )}
+          <Button type="button" variant="outline" disabled={share.isPending} onClick={() => share.mutate()}>
+            <Icon name="share" /> {share.isPending ? tr("Sharing…") : tr("Share")}
+          </Button>
+          {!demo && <Button type="button" onClick={() => setTesting(true)}>{tr("Create a test from this run")}</Button>}
+        </div>
       </header>
       {testing && <NewCase traceId={trace.id} onClose={() => setTesting(false)} />}
 

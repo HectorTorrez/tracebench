@@ -53,7 +53,7 @@ function Form({ traceId, draft, onClose }: { traceId: string; draft: CaseDraft; 
     setChecks((list) => list.filter((k) => !k.tool || draft.tools.some((t) => t.name === k.tool)));
   };
   const create = useMutation({
-    mutationFn: () => api.addCase(traceId, { projectId, name, case: { id: "", title, message, expect, checks } }),
+    mutationFn: () => api.addCase(traceId, { projectId, name, case: { id: "", title, history: draft.history, message, expect, checks } }),
     onSuccess: async (p) => {
       const see = () => router.navigate({ to: "/projects/$id", params: { id: p.id } });
       // Someone who closed this meanwhile stays where they are.
@@ -84,6 +84,9 @@ function Form({ traceId, draft, onClose }: { traceId: string; draft: CaseDraft; 
         <HowToRun><p><strong>{tr("Nothing can run this test yet.")}</strong> {tr("You can create it now.")}</p></HowToRun>
       )}
       <Field label={tr("Test name")} required><Input required maxLength={100} value={title} onChange={(e) => setTitle(e.target.value)} /></Field>
+      {!!draft.history?.length && (
+        <p className="fine">{tr("Includes {0} prior conversation turns from the trace.", draft.history.length)}</p>
+      )}
       <Field label={tr("Message to the agent")} required><Textarea required value={message} onChange={(e) => setMessage(e.target.value)} /></Field>
       <Field label={tr("What a good answer looks like (optional)")}><Input value={expect} onChange={(e) => setExpect(e.target.value)} /></Field>
       <fieldset>

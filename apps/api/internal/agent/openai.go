@@ -265,24 +265,26 @@ func openAIMessages(msgs []Message) []any {
 				out = append(out, native)
 				continue
 			}
-			// Inherited by a fork, so it called a tool: a reply would have ended the run.
+			// Either an inherited fork tool call, or a plain assistant turn from multi-turn history.
 			var d Decision
-			if decode(m.Content, &d) != nil || d.Call == nil {
-				continue
+			if decode(m.Content, &d) == nil && d.Call != nil {
+				callID = fmt.Sprintf("replay%03d", i) // nine letters and digits, which Mistral demands
+				call := openAICall{ID: callID, Type: "function"}
+				call.Function.Name = d.Call.Name
+				args := "{}"
+				if d.Call.Args != nil {
+					args = toJSON(d.Call.Args)
+				}
+				call.Function.Arguments = json.RawMessage(toJSON(args))
+				msg := openAIMessage{Role: "assistant", ToolCalls: []openAICall{call}}
+				if d.Text != "" {
+					msg.Content = &d.Text
+				}
+				out = append(out, msg)
+			} else if strings.TrimSpace(m.Content) != "" {
+				text := m.Content
+				out = append(out, openAIMessage{Role: "assistant", Content: &text})
 			}
-			callID = fmt.Sprintf("replay%03d", i) // nine letters and digits, which Mistral demands
-			call := openAICall{ID: callID, Type: "function"}
-			call.Function.Name = d.Call.Name
-			args := "{}"
-			if d.Call.Args != nil {
-				args = toJSON(d.Call.Args)
-			}
-			call.Function.Arguments = json.RawMessage(toJSON(args))
-			msg := openAIMessage{Role: "assistant", ToolCalls: []openAICall{call}}
-			if d.Text != "" {
-				msg.Content = &d.Text
-			}
-			out = append(out, msg)
 		default:
 			out = append(out, openAIMessage{Role: m.Role, Content: &m.Content})
 		}

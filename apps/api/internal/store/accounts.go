@@ -62,7 +62,7 @@ func (s *Store) UserByTraceKey(ctx context.Context, key string) (User, error) {
 }
 
 func (s *Store) findUser(ctx context.Context, where string, args ...any) (u User, err error) {
-	err = s.db.QueryRowContext(ctx, `SELECT id, login, model FROM users WHERE `+where, args...).Scan(&u.ID, &u.Login, &u.Model)
+	err = s.reads.QueryRowContext(ctx, `SELECT id, login, model FROM users WHERE `+where, args...).Scan(&u.ID, &u.Login, &u.Model)
 	if errors.Is(err, sql.ErrNoRows) {
 		err = ErrNotFound
 	}
@@ -106,13 +106,21 @@ func (s *Store) ModelKey(ctx context.Context) (string, error) { return s.Secret(
 
 // DeleteUser removes the account with everything in it.
 func (s *Store) DeleteUser(ctx context.Context) error {
+	if strings.HasPrefix(s.user, TeamPrefix) || s.user == "" {
+		return ErrForbidden // a team is not an account
+	}
 	return s.tx(ctx, func(tx *sql.Tx) error {
+		if err := leaveTeams(ctx, tx, s.user); err != nil {
+			return err
+		}
 		for _, q := range []string{
 			`DELETE FROM toolsets WHERE project_id IN (SELECT id FROM projects WHERE user_id = ?)`,
 			`DELETE FROM prompts WHERE project_id IN (SELECT id FROM projects WHERE user_id = ?)`,
 			`DELETE FROM traces WHERE user_id = ?`,
 			`DELETE FROM projects WHERE user_id = ?`,
 			`DELETE FROM secrets WHERE user_id = ?`,
+			`DELETE FROM shares WHERE owner_id = ?`,
+			`DELETE FROM api_tokens WHERE owner_id = ?`,
 			`DELETE FROM users WHERE id = ?`,
 		} {
 			if _, err := tx.ExecContext(ctx, q, s.user); err != nil {
@@ -166,7 +174,7 @@ func (s *Store) setSecret(ctx context.Context, tx *sql.Tx, name, value string) e
 // Secret returns a saved value, or an empty one when there is none.
 func (s *Store) Secret(ctx context.Context, name string) (string, error) {
 	var sealed []byte
-	err := s.db.QueryRowContext(ctx, `SELECT value FROM secrets WHERE user_id = ? AND name = ?`, s.user, name).Scan(&sealed)
+	err := s.reads.QueryRowContext(ctx, `SELECT value FROM secrets WHERE user_id = ? AND name = ?`, s.user, name).Scan(&sealed)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", nil
 	}
@@ -181,6 +189,6 @@ func (s *Store) Secret(ctx context.Context, name string) (string, error) {
 }
 
 func (s *Store) HasSecret(ctx context.Context, name string) (has bool, err error) {
-	err = s.db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM secrets WHERE user_id = ? AND name = ?)`, s.user, name).Scan(&has)
+	err = s.reads.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM secrets WHERE user_id = ? AND name = ?)`, s.user, name).Scan(&has)
 	return has, err
 }

@@ -1,7 +1,7 @@
 import { useIsMutating, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "@tanstack/react-router";
 import { toast } from "sonner";
-import { api, drafts, passed } from "./api";
+import { api, type Bench, drafts, passed, useConfig } from "./api";
 import { fromServer, tr } from "./i18n";
 
 const runKey = (id: string) => ["run", id];
@@ -10,12 +10,32 @@ const stopped = () => toast(tr("Run stopped. Nothing was saved."), { id: "stoppe
 /** A project with its results. While its tests run, it keeps asking how they are going. */
 export function useBench(id: string) {
   const sent = useIsMutating({ mutationKey: runKey(id) }) > 0;
-  return useQuery({
+  const workspace = !!useConfig()?.workspace;
+  const client = useQueryClient();
+  const bench = useQuery({
     queryKey: ["project", id],
     queryFn: () => api.project(id),
     enabled: id !== "",
-    refetchInterval: (q) => (sent || q.state.data?.running ? 1_000 : q.state.status === "error" && q.state.data ? 5_000 : false),
+    refetchInterval: (q) => (workspace ? 2_500 : q.state.status === "error" && q.state.data ? 5_000 : false),
   });
+  // Asking for every result once a second would be a lot of them. This is only how many are done.
+  useQuery({
+    queryKey: ["running", id],
+    queryFn: async () => {
+      const { running } = await api.running(id);
+      const key = ["project", id];
+      const had = client.getQueryData<Bench>(key)?.running;
+      if (running) {
+        // It keeps its age: the rest of the project is as old as it was.
+        client.setQueryData<Bench>(key, (old) => old && { ...old, running }, { updatedAt: client.getQueryState(key)?.dataUpdatedAt });
+      } else if (had) await client.invalidateQueries({ queryKey: key });
+      return running;
+    },
+    enabled: id !== "" && (sent || !!bench.data?.running),
+    refetchInterval: 700,
+    gcTime: 0,
+  });
+  return bench;
 }
 
 /**
@@ -31,7 +51,7 @@ export function useRun(id: string, shownAt?: string) {
 
   const run = useMutation({
     mutationKey: runKey(id),
-    mutationFn: ({ text, repeats }: { text: string; repeats?: number }) => api.addVersion(id, text, repeats).catch((e: Error) => {
+    mutationFn: ({ text, repeats, model }: { text: string; repeats?: number; model?: string }) => api.addVersion(id, text, repeats, model).catch((e: Error) => {
       if (e.message === fromServer("the run was stopped")) return null;
       throw e;
     }),
@@ -60,7 +80,7 @@ export function useRun(id: string, shownAt?: string) {
       await client.invalidateQueries({ queryKey: ["project", id] });
     },
   });
-  return { start: (text: string, repeats?: number) => run.mutate({ text, repeats }), error: run.error, busy: sent || !!running, sent, running, stop };
+  return { start: (text: string, repeats?: number, model?: string) => run.mutate({ text, repeats, model }), error: run.error, busy: sent || !!running, sent, running, stop };
 }
 
 export type Run = ReturnType<typeof useRun>;

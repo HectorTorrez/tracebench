@@ -286,7 +286,7 @@ func TestCompare(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			r := projectResult{Project: "P", Model: tt.model, Cases: tt.now}
-			notes := strings.Join(r.compare(tt.base), "\n")
+			notes := strings.Join(r.compare(tt.base, false), "\n")
 			fails := ""
 			for _, c := range r.Cases {
 				if c.fails() {
@@ -344,7 +344,7 @@ func TestMisuse(t *testing.T) {
 		want string
 	}{
 		{[]string{"tset"}, `unknown command "tset"`},
-		{[]string{"test"}, "which file?"},
+		{[]string{"test"}, "no *.tracebench.json files found"},
 		{[]string{"test", good, "--basline", "x"}, "-basline"},
 		{[]string{"test", "none.json"}, "none.json: no such file"},
 		{[]string{"test", good, good}, `are both called "P"`},
@@ -512,5 +512,144 @@ func TestOutputStaysOnItsLine(t *testing.T) {
 	r.print(&b, nil)
 	if want := "FAIL  A\n        Replies: x ::error::hi [31m\n\n0 of 1 passed  model agent at x\n"; b.String() != want {
 		t.Fatalf("got %q", b.String())
+	}
+}
+
+func TestInitDiscoverFilterAndList(t *testing.T) {
+	dir := t.TempDir()
+	// Run inside temp dir to test init + auto-discovery with 0 args.
+	t.Chdir(dir)
+	if err := os.WriteFile(".gitignore", []byte("node_modules/\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	// Scaffold example project so simulated model can run it directly.
+	code, out, errs := tb(t, nil, "init", "--example", "refunds")
+	if code != OK || !strings.Contains(out, "evals/refund-store.tracebench.json") || !strings.Contains(out, "Updated .gitignore") {
+		t.Fatalf("init failed: %d\n%s%s", code, out, errs)
+	}
+	gi, _ := os.ReadFile(".gitignore")
+	if !strings.Contains(string(gi), ".tracebench/") {
+		t.Fatalf("expected .tracebench/ in .gitignore, got %q", string(gi))
+	}
+	// Running again without --force fails.
+	if code, _, errs := tb(t, nil, "init", "--example", "refunds"); code != Misused || !strings.Contains(errs, "already exists") {
+		t.Fatalf("expected misuse on overwrite, got %d %q", code, errs)
+	}
+
+	// --list auto-discovers evals/refund-store.tracebench.json without running a model.
+	code, out, errs = tb(t, nil, "test", "--list")
+	if code != OK || !strings.Contains(out, "Refund store") || !strings.Contains(out, "Simple refund") {
+		t.Fatalf("test --list failed: %d\n%s%s", code, out, errs)
+	}
+
+	// --filter runs only matching cases and works with baseline without false "removed" warnings.
+	basePath := filepath.Join(t.TempDir(), "base.json")
+	if code, _, errs := tb(t, nil, "test", "--json", basePath); code != OK && code != Failed {
+		t.Fatalf("baseline run failed: %d %q", code, errs)
+	}
+	code, out, errs = tb(t, nil, "test", "--filter", "outside the refund window", "--baseline", basePath)
+	if code != OK || !strings.Contains(out, "1 of 1 passed") || strings.Contains(out, "no longer in the file") {
+		t.Fatalf("filtered baseline failed: %d\n%s%s", code, out, errs)
+	}
+
+	// Unmatched filter returns Misused.
+	if code, _, errs := tb(t, nil, "test", "--filter", "does-not-exist"); code != Misused || !strings.Contains(errs, "no tests matched") {
+		t.Fatalf("expected misuse on empty filter, got %d %q", code, errs)
+	}
+}
+
+type namedFakeModel struct {
+	name  string
+	reply string
+	cost  float64
+}
+
+func (m namedFakeModel) Name() string    { return m.name }
+func (m namedFakeModel) Simulated() bool { return false }
+func (m namedFakeModel) Next(_ context.Context, _ project.Setup, _ []agent.Message) (agent.Turn, error) {
+	return agent.Turn{Model: m.name, LatencyMs: 120, CostUSD: m.cost, Decision: agent.Decision{Reply: m.reply}}, nil
+}
+
+func TestMultiModelComparison(t *testing.T) {
+	file := write(t, "agent.tracebench.json", `{
+  "version": 1,
+  "name": "Greeter",
+  "prompt": "Say hello cleanly.",
+  "tools": [],
+  "cases": [
+    {"id": "hi", "title": "Says hello", "message": "Hi", "expect": "", "checks": [{"kind": "reply_contains", "text": "hello"}]}
+  ]
+}`)
+	var out, errs bytes.Buffer
+	app := App{
+		Version: "v1.2.3",
+		Stdout:  &out,
+		Stderr:  &errs,
+		Getenv:  func(string) string { return "" },
+		Model:   func(context.Context) (agent.Model, error) { return agent.SimModel{}, nil },
+		ModelByName: func(_ context.Context, name string) (agent.Model, error) {
+			switch name {
+			case "model-a":
+				return namedFakeModel{name: "model-a", reply: "Hello there!", cost: 0.01}, nil
+			case "model-b":
+				return namedFakeModel{name: "model-b", reply: "Goodbye!", cost: 0.001}, nil
+			default:
+				return nil, errors.New("unknown model " + name)
+			}
+		},
+	}
+	code := app.Run(context.Background(), []string{"test", "--models", "model-a,model-b", file})
+	if code != Failed {
+		t.Fatalf("want Failed (model-b fails), got %d\n%s%s", code, out.String(), errs.String())
+	}
+	text := out.String()
+	for _, want := range []string{"[model-a]", "[model-b]", "Model comparison (Greeter):", "model-a", "1/1", "model-b", "0/1"} {
+		if !strings.Contains(text, want) {
+			t.Fatalf("missing %q in output:\n%s", want, text)
+		}
+	}
+}
+
+func TestPublishShareAndPRComment(t *testing.T) {
+	ctx := context.Background()
+	st, err := store.Open(filepath.Join(t.TempDir(), "srv.db"), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	srv, err := api.New(ctx, st, agent.SimModel{}, static.Dist(), project.English)
+	if err != nil {
+		t.Fatal(err)
+	}
+	hs := httptest.NewServer(srv.Handler())
+	defer hs.Close()
+
+	prFile := filepath.Join(t.TempDir(), "pr-comment.md")
+	env := map[string]string{
+		"GITHUB_HEAD_REF":   "feat/refund-limit",
+		"GITHUB_SHA":        "1234567890abcdef",
+		"GITHUB_REF":        "refs/pull/42/merge",
+		"GITHUB_ACTOR":      "hector",
+		"GITHUB_SERVER_URL": "https://github.com",
+		"GITHUB_REPOSITORY": "acme/agent",
+		"GITHUB_RUN_ID":     "999",
+	}
+	code, out, errs := tb(t, env, "test", example, "--publish", hs.URL, "--share", "--pr-comment", prFile)
+	if code != OK {
+		t.Fatalf("publish run failed: %d\n%s%s", code, out, errs)
+	}
+	if !strings.Contains(out, "shared report: "+hs.URL+"/share/") {
+		t.Fatalf("expected share url in stdout:\n%s", out)
+	}
+	mdBytes, err := os.ReadFile(prFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	md := string(mdBytes)
+	for _, want := range []string{"TraceBench Eval Report — Passed", "PR `#42`", "Branch `feat/refund-limit`", "Commit `12345678`", "[View report](" + hs.URL + "/share/"} {
+		if !strings.Contains(md, want) {
+			t.Fatalf("missing %q in PR comment:\n%s", want, md)
+		}
 	}
 }

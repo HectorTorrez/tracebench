@@ -6,6 +6,22 @@ Notable changes to TraceBench. Versions follow [Semantic Versioning](https://sem
 
 ### Added
 
+- A command palette (⌘K or Ctrl K) that finds projects, pages and traces. `/` goes to the search of the page.
+- Light, dark and system themes.
+- The share of passing tests by version, as a chart in the results and a line in the list of projects.
+- The results filter to the tests that fail or changed, and download as CSV.
+- Tests can be imported from a CSV file or pasted from a spreadsheet, duplicated and searched.
+- Projects can be exported to a `.tracebench.json` file, imported from one and duplicated in the web app.
+- "Try the connection" in a project's settings sends one message to your agent before you run every test.
+- Traces are searched and filtered on the server, and the filter is in the address. Received traces and forks can be deleted.
+- A list of every shared link, where they can be copied and revoked.
+- Shared team workspaces (`teams`, 7-day `/join/<token>` invite links, owner/member roles, sidebar workspace switcher, shared team model & OTLP trace keys).
+- Read-only public share links (`/share/<token>`) for individual trace replays and full version/CI reports.
+- CI/PR publishing: scoped API tokens (`tb_ci_...`), `POST /api/ci/publish`, and `tracebench test --publish URL --share --pr-comment FILE` with automatic Git/GitHub Actions metadata (`PR`, branch, commit, CI run link) displayed in the version matrix.
+- Git-first local workflow: `tracebench init` scaffolds `*.tracebench.json` + `prompt.md`, and `tracebench dev` syncs the web UI bidirectionally with project files on disk (keeping runs in `.tracebench/runs.db`).
+- `tracebench test` auto-discovers `*.tracebench.json` files, supports `--filter`, `--list`, and `--models` for side-by-side Prompt × Model comparison tables.
+- Multi-turn conversation `history` on test cases (preserved from OTLP traces), `object`/`array` tool parameter types, and raised limits (128 KB prompts, 100 tools, 500 cases).
+- Advanced checks: `called_before`, `reply_matches` (regex), `max_steps`, `max_latency_ms`, `max_cost_usd`, and `judge` (LLM-as-a-judge via `JUDGE_MODEL` or active model).
 - `tracebench test` runs the tests of project files kept in git, without a server. It has exit codes for CI, a baseline, and results as text, JSON or JUnit.
 - `tracebench export` and `tracebench import` move projects between a running server and files.
 - `tracebench help` and `tracebench version`.
@@ -14,4 +30,15 @@ Notable changes to TraceBench. Versions follow [Semantic Versioning](https://sem
 
 ### Changed
 
+- The database moves to version 5 the first time this version opens it. Older versions can't open it after that, so keep a copy if you may go back.
+- Pages load when they are needed, unchanged answers aren't sent again, and a run in progress asks only for its progress.
+- Reads no longer wait for writes. SQLite runs with `synchronous=NORMAL`: a power cut can lose the last moments, but doesn't damage the database.
+- The runs of a shared report open under its link, and close with it.
+
 - `make dev` stops with an explanation when its port is taken or the API stops, instead of talking to another server. It follows `ADDR`.
+
+### Fixed
+
+- Deleting your account while a team was open deleted the team's data instead of yours. The personal model and trace key failed there too.
+- Leaving a shared page for the projects no longer breaks the app.
+- A team whose only owner deletes their account passes to its earliest member.

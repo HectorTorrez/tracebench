@@ -107,6 +107,7 @@ function TraceKey() {
 }
 
 function Leave() {
+  const config = useConfig();
   const done = { onSuccess: () => location.assign("/") };
   const logout = useMutation({ mutationFn: api.logout, ...done });
   const remove = useMutation({ mutationFn: api.deleteAccount, ...done });
@@ -115,7 +116,7 @@ function Leave() {
       <h2>{tr("Session")}</h2>
       <Button type="button" variant="outline" disabled={logout.isPending} onClick={() => logout.mutate()}>{tr("Sign out")}</Button>
       <Button type="button" variant="ghost" size="sm" className="text-bad" disabled={remove.isPending} onClick={async () => {
-        if (await confirm({ title: tr("Delete my account"), text: tr("Delete your account with all its projects, traces and keys? This can't be undone."), action: tr("Delete"), danger: true })) remove.mutate();
+        if (await confirm({ title: tr("Delete my account"), text: `${tr("Delete your account with all its projects, traces and keys? This can't be undone.")}${config?.teams?.length ? ` ${tr("You also leave your teams. The ones where you are alone are deleted.")}` : ""}`, action: tr("Delete"), danger: true })) remove.mutate();
       }}>{tr("Delete my account")}</Button>
     </section>
   );

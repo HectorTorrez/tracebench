@@ -26,22 +26,32 @@ const usage = `TraceBench runs the tests of an AI agent and shows what a prompt 
 
 Usage:
   tracebench                      start the server and its web page
-  tracebench test FILE...         run the tests of one or more project files
+  tracebench init [DIR]           create a Git-ready project file and prompt.md
+  tracebench dev [FILE|DIR...]    start the local UI synced with project files in git
+  tracebench test [FILE|DIR...]   run the tests of project files (auto-discovers *.tracebench.json)
   tracebench export PROJECT       print a project of a running server as a file
   tracebench import FILE...       create projects in a running server from files
   tracebench help | version
 
-Run "tracebench test --help" for the options of a command.
+Run "tracebench <command> --help" for the options of a command.
 
 Exit codes: 0 passed, 1 a test failed, 2 wrong options or files, 3 couldn't run.
 `
 
-const testUsage = `Usage: tracebench test FILE... [options]
+const testUsage = `Usage: tracebench test [FILE|DIR...] [options]
 
-Runs every test of the project files and exits with 1 if one fails. It needs no
-server: runs are kept in a temporary database, unless you choose one with --db.
+Runs every test of the project files and exits with 1 if one fails. With no files
+given, discovers *.tracebench.json in the current directory. It needs no server:
+runs are kept in a temporary database, unless you choose one with --db.
 
 Options:
+  --filter PATTERN  only run cases whose id or title matches PATTERN (comma-separated)
+  --list            list discovered project files and matching cases without running
+  --models LIST     run against multiple models side by side (comma-separated, e.g.
+                    claude-sonnet-5-6,openai/gpt-4.1-mini)
+  --publish URL     publish runs and traces to a TraceBench server (uses TRACEBENCH_TOKEN)
+  --share           with --publish, create a public read-only share link for each run
+  --pr-comment FILE write a Markdown summary suitable for GitHub PR comments
   --baseline FILE   results of an earlier run, saved with --json. Only tests that
                     passed every run there, or are new, can fail
   --json FILE       save the results as JSON; - prints them, and the text goes to stderr
@@ -53,6 +63,8 @@ Options:
 
 Environment:
   MODEL and its credentials  the real model to use, as in the server
+  JUDGE_MODEL                optional model for LLM-as-a-judge checks
+  TRACEBENCH_TOKEN           Bearer CI token used by --publish
   AGENT_KEY                  sent to your own agent as a Bearer token
 
 Exit codes: 0 passed, 1 a test failed or regressed, 2 wrong options or files,
@@ -82,7 +94,8 @@ const defaultServer = "http://127.0.0.1:4680"
 // App is what the commands need from outside.
 type App struct {
 	Version        string
-	Model          func(context.Context) (agent.Model, error) // the one set in the environment
+	Model          func(context.Context) (agent.Model, error)         // the one set in the environment
+	ModelByName    func(context.Context, string) (agent.Model, error) // optional override for --models
 	Getenv         func(string) string
 	Stdout, Stderr io.Writer
 }
@@ -120,6 +133,10 @@ func (a App) Run(ctx context.Context, args []string) int {
 
 func (a App) run(ctx context.Context, args []string) error {
 	switch args[0] {
+	case "init":
+		return a.initCmd(ctx, args[1:])
+	case "dev":
+		return a.dev(ctx, args[1:])
 	case "test":
 		return a.test(ctx, args[1:])
 	case "export":

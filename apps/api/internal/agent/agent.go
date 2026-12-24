@@ -99,7 +99,12 @@ func Fork(ctx context.Context, m Model, parent *trace.Trace, spanID, prompt stri
 
 func run(ctx context.Context, m Model, prompt string, setup project.Setup, prefix []recorded) (*trace.Trace, error) {
 	c := setup.Case
-	msgs := []Message{{Role: "system", Content: prompt}, {Role: "user", Content: c.Message}}
+	msgs := make([]Message, 0, len(c.History)+2)
+	msgs = append(msgs, Message{Role: "system", Content: prompt})
+	for _, h := range c.History {
+		msgs = append(msgs, Message{Role: h.Role, Content: h.Content})
+	}
+	msgs = append(msgs, Message{Role: "user", Content: c.Message})
 	root := trace.Span{ID: NewID(8), Name: "agent", Kind: trace.KindAgent, Status: "ok", Input: c.Message}
 	t := newTrace(prompt, setup, m.Name())
 	var spans []trace.Span
@@ -175,16 +180,18 @@ func run(ctx context.Context, m Model, prompt string, setup project.Setup, prefi
 		msgs = append(msgs, Message{Role: "tool", Name: d.Call.Name, Content: ts.Output, Error: ts.Status == "error"})
 	}
 
+	root.EndMs = clock
+	t.Spans = append([]trace.Span{root}, spans...)
 	t.Checks = evaluate(setup, spans)
 	if stopped != "" {
 		unfinished(t.Checks, stopped, lastTurn)
 		if root.Output == "" { // the step limit: no turn says why
-			spans = append(spans, closing(root.ID, stopped, clock, clock))
-			root.Output = stopped
+			t.Spans = append(t.Spans, closing(root.ID, stopped, clock, clock))
+			t.Spans[0].Output = stopped
 		}
+	} else {
+		evaluateJudges(ctx, m, setup, t)
 	}
-	root.EndMs = clock
-	t.Spans = append([]trace.Span{root}, spans...)
 	t.Summarize()
 	return t, nil
 }

@@ -232,22 +232,25 @@ func claudeMessages(msgs []Message) []anthropic.BetaMessageParam {
 				out = append(out, native)
 				continue
 			}
-			// Inherited turns always called a tool: a reply would have ended the run.
+			// Either an inherited fork tool call, or a plain assistant turn from multi-turn history.
 			var d Decision
-			if decode(m.Content, &d) != nil || d.Call == nil {
-				continue
+			if decode(m.Content, &d) == nil && d.Call != nil {
+				callID = fmt.Sprintf("toolu_replay_%d", i)
+				var content []anthropic.BetaContentBlockParamUnion
+				if d.Text != "" {
+					content = append(content, anthropic.NewBetaTextBlock(d.Text))
+				}
+				args := d.Call.Args
+				if args == nil {
+					args = map[string]any{}
+				}
+				content = append(content, anthropic.NewBetaToolUseBlock(callID, json.RawMessage(toJSON(args)), d.Call.Name))
+				out = append(out, anthropic.BetaMessageParam{OfAssistant: &anthropic.BetaAssistantMessageParam{Content: content}})
+			} else if strings.TrimSpace(m.Content) != "" {
+				out = append(out, anthropic.BetaMessageParam{OfAssistant: &anthropic.BetaAssistantMessageParam{
+					Content: []anthropic.BetaContentBlockParamUnion{anthropic.NewBetaTextBlock(m.Content)},
+				}})
 			}
-			callID = fmt.Sprintf("toolu_replay_%d", i)
-			var content []anthropic.BetaContentBlockParamUnion
-			if d.Text != "" {
-				content = append(content, anthropic.NewBetaTextBlock(d.Text))
-			}
-			args := d.Call.Args
-			if args == nil {
-				args = map[string]any{}
-			}
-			content = append(content, anthropic.NewBetaToolUseBlock(callID, json.RawMessage(toJSON(args)), d.Call.Name))
-			out = append(out, anthropic.BetaMessageParam{OfAssistant: &anthropic.BetaAssistantMessageParam{Content: content}})
 		}
 	}
 	return out
@@ -258,6 +261,9 @@ func schema(t project.Tool) (props map[string]any, required []string) {
 	props, required = map[string]any{}, []string{}
 	for _, p := range t.Params {
 		s := map[string]any{"type": p.Type}
+		if p.Type == "array" {
+			s["items"] = map[string]any{}
+		}
 		if p.Description != "" {
 			s["description"] = p.Description
 		}
@@ -284,13 +290,16 @@ func strictTools(tools []project.Tool) map[string]bool {
 	optional := 0
 	for _, effect := range []bool{true, false} {
 		for _, t := range tools {
-			n := 0
+			n, complex := 0, false
 			for _, p := range t.Params {
 				if !p.Required {
 					n++
 				}
+				if p.Type == "object" || p.Type == "array" {
+					complex = true
+				}
 			}
-			if t.Effect == effect && len(strict) < maxStrict && optional+n <= maxStrictOptional {
+			if !complex && t.Effect == effect && len(strict) < maxStrict && optional+n <= maxStrictOptional {
 				strict[t.Name] = true
 				optional += n
 			}
