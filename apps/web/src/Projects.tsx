@@ -8,7 +8,7 @@ import { ago, passed, type ProjectFile, type ProjectSummary } from "./api";
 import { useConfig, useProjectFiles } from "./data/account";
 import { useAddProject, useOpenExample, useProjects } from "./data/projects";
 import { Failed } from "./Failed";
-import { canRun, Choice, Empty, Field, Icon, Modal, ModalClose, Page, Score } from "./ui";
+import { canRun, Choice, Empty, Field, Icon, Modal, ModalClose, Page, ProjectMark, Score } from "./ui";
 import { HowToRun } from "./setup/HowToRun";
 import { Loading } from "./Loading";
 import { matches } from "./text";
@@ -131,6 +131,7 @@ function Row({ p }: { p: ProjectSummary }) {
     : tr("{0} failing", p.cases - p.passing);
   return (
     <Link to="/projects/$id" params={{ id: p.id }}>
+      <ProjectMark name={p.name} />
       <span className="who">
         <strong>{p.name}</strong>
         <span>

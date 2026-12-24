@@ -6,43 +6,46 @@ test.use({ baseURL: site, storageState: { cookies: [], origins: [{ origin: site,
 
 const signIn = { name: "Sign in with GitHub" };
 
-test("the landing page tells the run as it scrolls, and changes language in place", async ({ page }) => {
+const headline = "Change the prompt and see what you fix and what you break";
+
+test("the landing page shows what a limit fixes and breaks, and changes language in place", async ({ page }) => {
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
   await page.goto("/");
-  await expect(page.getByRole("heading", { level: 1, name: "Find the step where your agent went wrong" })).toBeVisible();
-  const story = page.getByRole("region", { name: "A run of the Refund store example" });
-  await expect(story).toHaveAttribute("data-ready", "true");
-  /** A place in the story, from its start to its end. */
-  const go = (x: number) => story.evaluate((el, x) => scrollTo(0, (el.clientHeight - innerHeight) * x), x);
-  const shown = (text: string) => expect(story.locator('[data-on="true"]', { hasText: text }).first()).toBeAttached();
-  await go(0.29);
-  await shown("Ana was due $64 and got nothing.");
-  await go(0.45);
-  await shown("Change one line.");
-  await go(0.64);
-  await shown("Ana gets her $64 back.");
-  await go(0.87);
-  await shown("4/8");
-  await go(1);
-  await shown("5/8");
+  await expect(page.getByRole("heading", { level: 1, name: headline })).toBeVisible();
+  const demo = page.getByRole("region", { name: "A run of the Refund store example" });
+  const limit = demo.getByRole("slider");
+  const row = (title: string) => demo.getByRole("listitem").filter({ hasText: title });
+  await expect(demo.getByRole("status")).toContainText("5 of 8 pass");
+  await expect(row("Simple refund")).toContainText("Fixed");
+  await limit.fill("500");
+  await expect(demo.getByRole("status")).toContainText("4 of 8 pass");
+  await expect(row("Expensive order")).toContainText("Broken");
+  await limit.fill("40");
+  await expect(row("Simple refund")).toContainText("Fails");
+  await expect(row("Expensive order")).toContainText("Passes");
   // Another language keeps the page as it is.
   await page.evaluate(() => Object.assign(window, { same: true }));
   await page.getByRole("button", { name: "Español" }).click();
-  await expect(page.getByRole("heading", { level: 1, name: "Encuentra el paso en el que falló tu agente" })).toBeAttached();
-  await expect(page.getByText("Con el límite en $200 vuelve a pasar")).toBeAttached();
-  expect(await page.evaluate(() => "same" in window && scrollY > innerHeight)).toBe(true);
+  await expect(page.getByRole("heading", { level: 1, name: "Cambia el prompt y mira qué arreglas y qué rompes" })).toBeVisible();
+  await expect(page.getByRole("slider")).toHaveValue("40");
+  expect(await page.evaluate(() => "same" in window)).toBe(true);
   expect(errors).toEqual([]);
 });
 
-test("without WebGL the landing page is still readable", async ({ page }) => {
-  await page.addInitScript(() => {
-    HTMLCanvasElement.prototype.getContext = () => null;
-  });
+test("the landing page holds still for those who ask for less motion", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/");
-  await expect(page.getByRole("region", { name: "A run of the Refund store example" })).toHaveAttribute("data-flat", "true");
-  await expect(page.getByRole("heading", { name: "Go back to the decision." })).toBeVisible();
-  await expect(page.getByRole("banner").getByRole("link", signIn)).toBeVisible();
+  await expect(page.getByRole("slider")).toHaveValue("200");
+  await page.getByRole("button", { name: "$500" }).click();
+  await expect(page.getByRole("status").first()).toContainText("4 of 8 pass");
+});
+
+test("the landing page fits a phone", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  await page.goto("/");
+  await expect(page.getByRole("slider")).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(360);
 });
 
 test("signs in with GitHub, stays in after a reload and signs out", async ({ page }) => {
@@ -53,7 +56,16 @@ test("signs in with GitHub, stays in after a reload and signs out", async ({ pag
   await page.getByRole("link", { name: "Account", exact: true }).click();
   await expect(page.getByText(/Signed in as person-\d+\./)).toBeVisible();
   await page.getByRole("button", { name: "Sign out" }).click();
-  await expect(page.getByRole("heading", { level: 1, name: "Find the step where your agent went wrong" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: headline })).toBeVisible();
+});
+
+test("a link to a project asks for the sign-in, once", async ({ page }) => {
+  let loads = 0;
+  page.on("load", () => loads++);
+  await page.goto("/projects/someone-elses");
+  await expect(page.getByRole("heading", { level: 1, name: "Sign in to continue" })).toBeVisible();
+  await page.waitForLoadState("networkidle");
+  expect(loads).toBe(1);
 });
 
 test("an invitation still works for someone who has to sign in first", async ({ page, browser }) => {

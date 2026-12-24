@@ -1,4 +1,4 @@
-import "@fontsource-variable/dm-sans";
+import "@fontsource-variable/inter-tight";
 import "@fontsource/ibm-plex-mono/latin-400.css";
 import "@fontsource/ibm-plex-mono/latin-500.css";
 import "./styles.css";
@@ -18,7 +18,7 @@ import { Loading } from "./Loading";
 import { ProjectsPage } from "./Projects";
 import { OutOfDate, Refreshing } from "./QueryState";
 import { setTheme, useTheme } from "./theme";
-import { Confirm, Icon, KEYS, Picker, Segments, type Tab } from "./ui";
+import { Confirm, Icon, KEYS, Picker, ProjectMark, Segments, type Tab } from "./ui";
 import { tr, lang, onLang, setLang, useLang, type Lang } from "./i18n";
 
 // Only the first page comes with the app. The others arrive when a link to them is pointed at.
@@ -202,6 +202,7 @@ function SideProjects() {
       <h2>{tr("Your projects")}</h2>
       {projects.data.map((p) => (
         <Link key={p.id} to="/projects/$id" params={{ id: p.id }}>
+          <ProjectMark name={p.name} />
           <span>{p.name}</span>
           {p.current > 0 && <small data-ok={p.passing === p.cases}>{p.passing}/{p.cases}</small>}
         </Link>

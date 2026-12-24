@@ -1,11 +1,11 @@
-import "@fontsource-variable/archivo/wdth.css";
 import "./landing.css";
-import { useEffect, useRef } from "react";
+import { useEffect } from "react";
 import { toast } from "sonner";
 import { traceEnv } from "../api";
 import { useConfig } from "../data/account";
 import { lang, setLang, tr } from "../i18n";
-import { Machine, Story } from "./Story";
+import { Icon } from "../ui";
+import { Demo } from "./Demo";
 
 function useTitle(title: string) {
   useEffect(() => {
@@ -46,60 +46,168 @@ const Languages = () => (
 );
 
 const Logo = () => (
-  <a className="l-logo" href={location.pathname === "/welcome" ? "/welcome" : "/"}><img src="/favicon.svg" alt="" width="28" height="28" /> TraceBench</a>
+  <a className="l-logo" href={location.pathname === "/welcome" ? "/welcome" : "/"}><img src="/favicon.svg" alt="" width="26" height="26" /> TraceBench</a>
 );
 
-/** A title whose words come up one after another. */
-function Title({ children }: { children: string }) {
-  const first = useRef(children);
-  const read = useRef(false);
-  // In another language they are just there.
-  if (children !== first.current) read.current = true;
-  const words = children.split(" ");
-  return <h1 data-read={read.current}>{words.map((w, i) => <span key={i}><span style={{ "--i": i } as React.CSSProperties}>{w}</span>{i < words.length - 1 && " "}</span>)}</h1>;
+/** The versions of the example, as its results page shows them. */
+const VERSIONS = [
+  ["Simple refund", true, false, true],
+  ["Outside the refund window", false, true, true],
+  ["Expensive order", false, true, true],
+  ["Someone else's order", false, true, true],
+  ["Just asking for status", true, true, true],
+] as const;
+
+function Versions() {
+  return (
+    <div className="l-shot">
+      <table className="matrix">
+        <thead>
+          <tr><th scope="col">{tr("Test")}</th><th scope="col">v1</th><th scope="col">v2</th><th scope="col">v3<small>{tr("latest")}</small></th></tr>
+        </thead>
+        <tbody>
+          {VERSIONS.map(([title, ...results]) => (
+            <tr key={title}>
+              <th scope="row">{tr(title)}</th>
+              {results.map((ok, i) => {
+                const changed = i > 0 && results[i - 1] !== ok;
+                return (
+                  <td key={i}><span className="cell" data-ok={ok} data-diff={changed ? (ok ? "fixed" : "broke") : undefined}>
+                    <Icon name={ok ? "pass" : "fail"} />{changed ? (ok ? tr("Fixed") : tr("Broke")) : ok ? tr("Pass") : tr("Fail")}
+                  </span></td>
+                );
+              })}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <div className="diff">
+        <div data-kind="del"><span>−</span><p>{tr("Escalate to a human refunds over")} <mark>$40</mark></p></div>
+        <div data-kind="add"><span>+</span><p>{tr("Escalate to a human refunds over")} <mark>$200</mark></p></div>
+      </div>
+    </div>
+  );
+}
+
+function FromFailure() {
+  return (
+    <div className="l-shot l-case">
+      <blockquote>{tr("Hi! The apron from order #1042 doesn't fit. Can I get a refund?")}</blockquote>
+      <h3>{tr("What should have happened")}</h3>
+      <ul className="checks">
+        {[tr("Calls {0} once, with $64", "issue_refund"), tr("Never calls {0}", "escalate_to_human"), tr("Replies to the customer")].map((check) => (
+          <li key={check}><Icon name="pass" /><div>{check}</div></li>
+        ))}
+      </ul>
+      <p className="l-saved"><Icon name="plus" /> {tr("Added to Refund store")}</p>
+    </div>
+  );
+}
+
+/** What the command line prints and what it leaves on the pull request when the limit goes back
+ * to $40 in examples/refund-store. */
+function Ci() {
+  return (
+    <div className="l-ci-shots">
+      <pre tabIndex={0}>
+        <b>$ tracebench test --pr-comment report.md</b>{"\n"}
+        <span data-tone="bad">FAIL</span>{"  Simple refund\n"}
+        <span data-tone="dim">{"      Never calls escalate_to_human:\n      called with order_id 1042,\n      reason over approval limit\n"}</span>
+        {["Outside the refund window", "Expensive order", "Someone else's order", "Already refunded"].map((t) => <span key={t}><span data-tone="ok">PASS</span>{`  ${t}\n`}</span>)}
+        <span data-tone="dim">{"…\n"}</span>
+        {"\n7 of 8 passed, 1 regressed"}
+      </pre>
+      <div className="l-pr">
+        <p className="l-pr-head"><Icon name="fail" /> <b>TraceBench Eval Report — Failed</b></p>
+        <dl>
+          <div><dt>Project</dt><dd>Refund store</dd></div>
+          <div><dt>Passed</dt><dd>7/8</dd></div>
+          <div><dt>Regressed</dt><dd>1</dd></div>
+          <div><dt>Avg Time</dt><dd>3.40 s</dd></div>
+          <div><dt>Cost</dt><dd>$0.0411</dd></div>
+        </dl>
+        <p><b>Failing tests</b><br />Refund store / Simple refund</p>
+      </div>
+    </div>
+  );
 }
 
 export function Landing() {
-  useTitle(`TraceBench · ${tr("Find the step where your agent went wrong")}`);
+  const title = tr("Change the prompt and see what you fix and what you break");
+  useTitle(`TraceBench · ${title}`);
   useFailedSignIn();
   return (
     <div className="landing">
       <a className="l-skip" href="#content">{tr("Skip to content")}</a>
       <header className="l-top">
-        <Logo />
-        <nav aria-label={tr("Main")}>
-          <a href="#versions">{tr("Versions")}</a>
-          <a href="#agent">{tr("Your agent")}</a>
-        </nav>
-        <Languages />
-        <Enter className="l-enter" />
+        <div className="l-wide">
+          <Logo />
+          <nav aria-label={tr("Main")}>
+            <a href="#versions">{tr("Versions")}</a>
+            <a href="#failure">{tr("From failure to test")}</a>
+            <a href="#ci">CI</a>
+            <a href="#agent">{tr("Your agent")}</a>
+          </nav>
+          <Languages />
+          <Enter className="l-button l-small" />
+        </div>
       </header>
 
       <main id="content">
-        <Story>
-          <Title>{tr("Find the step where your agent went wrong")}</Title>
-          <div className="l-lead">
-            <p>{tr("Replay a run, change the prompt at that point and see which tests the change fixes or breaks.")}</p>
-            <Enter />
+        <div className="l-hero">
+          <div className="l-wide">
+            <h1>{title}</h1>
+            <p>{tr("The test bench for AI agents. Open the run that failed, fix the prompt at that step and run all your tests again.")}</p>
+            <div className="l-actions">
+              <Enter />
+              <a className="l-button l-plain" href="#agent">{tr("Connect your agent")}</a>
+            </div>
           </div>
-        </Story>
+          <div className="l-stage"><div className="l-wide"><Demo /></div></div>
+        </div>
 
-        <section id="agent" className="l-agent">
-          <h2>{tr("Connect the agent you already have.")}</h2>
-          <div>
-            <p>{tr("If it exports OpenTelemetry, set these variables and its runs arrive here. Any of them can become a test.")}</p>
-            <pre tabIndex={0}>{traceEnv()}</pre>
+        <section id="versions" className="l-wide l-section l-versions">
+          <div className="l-text">
+            <h2>{tr("Every prompt is a version you can compare")}</h2>
+            <p>{tr("Version 2 fixed three tests and broke one that worked. You see it before your customers do, next to the line that caused it.")}</p>
           </div>
-          <div>
-            <p>{tr("The same tests run in CI, on every pull request. If one fails, so does the check.")}</p>
-            <pre tabIndex={0}>{"tracebench test --baseline base.json \\\n  --pr-comment report.md"}</pre>
+          <Versions />
+        </section>
+
+        <section id="failure" className="l-wide l-section l-split">
+          <FromFailure />
+          <div className="l-text">
+            <h2>{tr("A real failure becomes a test")}</h2>
+            <p>{tr("Open the run that went wrong and choose “Create test”. The message, the prompt and the calls are already filled in. You say what should have happened.")}</p>
           </div>
         </section>
 
-        <section className="l-start">
-          <Machine />
-          <h2>{tr("Release the ball.")}</h2>
-          <div>
+        <section id="ci" className="l-dark">
+          <div className="l-wide l-section">
+            <div className="l-text">
+              <h2>{tr("If a change breaks something, the pull request says so")}</h2>
+              <p>{tr("The tests live in your repository and run with a single binary. If one fails, so does the check.")}</p>
+            </div>
+            <Ci />
+          </div>
+        </section>
+
+        <section id="agent" className="l-wide l-section l-split">
+          <div className="l-text">
+            <h2>{tr("Connect the agent you already have")}</h2>
+            <p>{tr("If it exports OpenTelemetry, set these variables and its runs arrive here.")}</p>
+          </div>
+          <div className="l-connect">
+            <pre tabIndex={0}>{traceEnv()}</pre>
+            <ul aria-label={tr("Formats it reads")}>
+              {["OpenTelemetry", "OpenInference", "OpenLLMetry", "Vercel AI SDK"].map((f) => <li key={f}><Icon name="pass" />{f}</li>)}
+            </ul>
+          </div>
+        </section>
+
+        <section className="l-end">
+          <div className="l-wide">
+            <h2>{tr("Start with the refund store")}</h2>
             <p>{tr("The example is ready and its simulated model is free. To run your own projects with Claude, add your API key: it is stored encrypted.")}</p>
             <Enter />
             <p className="l-note">{tr("TraceBench only reads your public profile.")}</p>
@@ -118,11 +226,10 @@ export function SignIn() {
   useFailedSignIn();
   return (
     <div className="landing l-signin">
-      <header className="l-top"><Logo /><Languages /></header>
+      <header className="l-top"><div className="l-wide"><Logo /><Languages /></div></header>
       <main>
-        <Machine />
-        <div className="l-signin-box">
-          <Title>{title}</Title>
+        <div className="l-card">
+          <h1>{title}</h1>
           <p>{tr("You come back to this page afterwards.")}</p>
           <Enter next={location.pathname + location.search} />
           <p className="l-note">{tr("TraceBench only reads your public profile.")} <a href="/">{tr("Back to the start")}</a></p>

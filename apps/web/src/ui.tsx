@@ -33,6 +33,10 @@ export function Icon({ name }: { name: IconName }) {
   return <Shape className="icon" aria-hidden="true" />;
 }
 
+/** The first letter of a project, to tell one from another in a list. The style draws it, so
+ * it isn't part of the heading's text, which names the browser tab. */
+export const ProjectMark = ({ name }: { name: string }) => <i className="project-mark" aria-hidden="true" data-letter={[...name.trim()][0]?.toUpperCase()} />;
+
 /** How this keyboard names its keys. */
 export const KEYS = /Mac|iPhone|iPad/.test(navigator.platform) ? { command: "⌘", run: "⌘↵" } : { command: "Ctrl ", run: "Ctrl ↵" };
 
@@ -135,7 +139,7 @@ export function ProjectHead({ id, name, example, agentUrl, cases, tools, filePat
   return (
     <header className="project-head">
       <p className="crumb"><Link to="/">{tr("Projects")}</Link>{filePath && <> / <code className="file-tag">{filePath}</code>{promptFile && <> · <code className="file-tag">{promptFile}</code></>}</>}</p>
-      <h1>{name}</h1>
+      <h1><ProjectMark name={name} />{name}</h1>
       <p>{example ? `${tr("Example project.")} ` : ""}{config && !canRun({ example, agentUrl }, config) ? tr("Nothing can run these tests yet.") : runner && tr("Tests run on {0}.", runner)}</p>
       <nav className="tabs" aria-label={tr("Project")}>
         <Link to="/projects/$id" params={{ id }} activeOptions={{ exact: true }}>{tr("Results")}</Link>

@@ -6,7 +6,8 @@ Notable changes to TraceBench. Versions follow [Semantic Versioning](https://sem
 
 ### Added
 
-- A landing page for servers with accounts, also at `/welcome`. It tells a run of the Refund store example as a marble run in 3D: the scroll is the time, forwards and backwards.
+- A landing page for servers with accounts, also at `/welcome`. It shows the product on a run of the Refund store example: change the limit in its prompt and see how the run and its tests change.
+- One look for the app and the landing page: the same type and colours, with blue for what you change or pick.
 - Signing in goes back to the page you opened, so an invitation to a team works for someone without a session.
 - Changing the language no longer reloads the page, and keeps what you were writing.
 - `pnpm dev` reads `.env`, to try GitHub accounts on your machine. See `.env.example`.

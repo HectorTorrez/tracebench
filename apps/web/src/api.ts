@@ -166,6 +166,9 @@ export class ApiError extends Error {
   }
 }
 
+/** Whether this page was opened with a session. */
+let signedIn = false;
+
 async function request<T>(path: string, body?: unknown, method = "POST", signal?: AbortSignal): Promise<T> {
   const res = await fetch(path, body === undefined ? { signal } : {
     signal,
@@ -177,8 +180,9 @@ async function request<T>(path: string, body?: unknown, method = "POST", signal?
     throw new Error(tr("Couldn't reach the server. Check that TraceBench is running."));
   });
   const data = await res.json().catch(() => null);
-  // The session ended, and the page after reloading is the sign-in one.
-  if (res.status === 401) location.reload();
+  // The session ended, and the page after reloading is the sign-in one. Without a session that
+  // page is already coming, and reloading would never end: routes ask for their data first.
+  if (res.status === 401 && signedIn) location.reload();
   if (!res.ok) throw new ApiError(data?.error ? fromServer(data.error) : tr("The server answered {0}", res.status), res.status);
   return data as T;
 }
@@ -187,7 +191,11 @@ const at = (id: string) => `/api/projects/${encodeURIComponent(id)}`;
 
 /** The requests themselves. Only `data/` uses them, so that every write refreshes what it changes. */
 export const api = {
-  config: () => request<Config>("/api/config"),
+  config: async () => {
+    const config = await request<Config>("/api/config");
+    signedIn = !!config.user;
+    return config;
+  },
   workspace: () => request<WorkspaceInfo>("/api/workspace"),
   projects: () => request<ProjectSummary[]>("/api/projects"),
   project: (id: string) => request<Bench>(at(id)),
