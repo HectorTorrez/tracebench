@@ -1,4 +1,3 @@
-import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -6,15 +5,15 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { ago, api, count, ms, passed, traceEnv, type TraceSummary, useConfig } from "./api";
+import { ago, count, ms, passed, traceEnv, type TraceSummary } from "./api";
+import { useConfig } from "./data/account";
+import { useProjects } from "./data/projects";
+import { useArrivingTraces, useDeleteTraces, useTraces } from "./data/traces";
 import { NewCase } from "./NewCase";
 import { Failed } from "./Failed";
 import { Loading } from "./Loading";
 import { confirm, Copy, Empty, Modal, ModalClose, Page, Picker, Segments, Status } from "./ui";
 import { tr, lang } from "./i18n";
-
-/** What the server sends at a time. */
-const PAGE = 200;
 
 export function TracesPage() {
   const { view } = useSearch({ from: "/traces" });
@@ -24,23 +23,10 @@ export function TracesPage() {
 function Traces({ received }: { received: boolean }) {
   const { q = "", status, project } = useSearch({ from: "/traces" });
   const navigate = useNavigate();
-  const client = useQueryClient();
   const source = received ? "otlp" : "demo";
   const filtered = q !== "" || !!status || !!project;
-  const traces = useInfiniteQuery({
-    queryKey: ["traces", source, q, status, project],
-    queryFn: ({ pageParam }) => api.traces({ source, search: q, status, project, before: pageParam }),
-    initialPageParam: undefined as number | undefined,
-    // Several can share a millisecond, so the next page starts on the last one and repeats are dropped.
-    getNextPageParam: (page, pages) => {
-      const before = new Set(pages.slice(0, -1).flat().map((t) => t.id));
-      return page.length >= PAGE && page.some((t) => !before.has(t.id)) ? page.at(-1)!.createdAt + 1 : undefined;
-    },
-    placeholderData: keepPreviousData,
-    // Each refresh asks for every page that is open.
-    refetchInterval: ({ state }) => ((state.data?.pages.length ?? 1) > 1 ? 15_000 : 3_000),
-  });
-  const projects = useQuery({ queryKey: ["projects"], queryFn: api.projects });
+  const traces = useTraces({ source, search: q, status, project });
+  const projects = useProjects();
   const names = new Map(projects.data?.map((p) => [p.id, p.name]));
   const [connecting, setConnecting] = useState(false);
   const [testing, setTesting] = useState<string>();
@@ -72,12 +58,9 @@ function Traces({ received }: { received: boolean }) {
     return () => clearTimeout(t);
   }, [search]);
 
-  const remove = useMutation({
-    mutationFn: api.deleteTraces,
-    onSuccess: async ({ deleted }, ids) => {
+  const remove = useDeleteTraces({
+    onSuccess: ({ deleted }) => {
       setPicked(new Set());
-      ids.forEach((id) => client.removeQueries({ queryKey: ["trace", id] }));
-      await client.invalidateQueries();
       toast.success(tr("Traces deleted: {0}", count(deleted)));
     },
   });
@@ -148,7 +131,7 @@ function Traces({ received }: { received: boolean }) {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {list.map((t) => (
+                {list.filter((t) => !remove.deleting.has(t.id)).map((t) => (
                   <TableRow key={t.id}>
                     {received && <TableCell className="pick-cell"><Checkbox aria-label={tr("Select {0}", t.name || tr("Unnamed run"))} checked={picked.has(t.id)} onCheckedChange={(on) => toggle(t.id, on === true)} /></TableCell>}
                     <TableCell className="min-w-32 whitespace-normal [overflow-wrap:anywhere]"><Link to="/traces/$id" params={{ id: t.id }} className="line-clamp-3" title={t.name}>{t.name || tr("Unnamed run")}</Link><small><Result t={t} /> {ago(t.createdAt)}</small></TableCell>
@@ -195,7 +178,7 @@ function Result({ t }: { t: TraceSummary }) {
 function Connect({ onClose }: { onClose: () => void }) {
   const accounts = useConfig()?.accounts;
   // Not the list of the page, which may be filtered.
-  const { data: list } = useQuery({ queryKey: ["traces", "arriving"], queryFn: () => api.traces({ source: "otlp", limit: 20 }), refetchInterval: 2_000, gcTime: 0 });
+  const { data: list } = useArrivingTraces();
   const [before, setBefore] = useState<ReadonlySet<string>>();
   if (list && !before) setBefore(new Set(list.map((t) => t.id)));
   const arrived = before && list?.find((t) => !before.has(t.id));

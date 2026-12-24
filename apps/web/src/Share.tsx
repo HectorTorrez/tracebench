@@ -1,8 +1,8 @@
-import { useQuery } from "@tanstack/react-query";
 import { Link, useParams, useSearch } from "@tanstack/react-router";
 import { useEffect } from "react";
 import { Badge } from "@/components/ui/badge";
-import { ago, api, cost, count, modelOf, ms, passed, type PublicShare, type RunMeta, type Span, type Trace } from "./api";
+import { usePublicShare } from "./data/shares";
+import { ago, cost, count, modelOf, ms, passed, type PublicShare, type RunMeta, type Span, type Trace } from "./api";
 import { Failed } from "./Failed";
 import { fromServer, tr } from "./i18n";
 import { Loading } from "./Loading";
@@ -38,7 +38,7 @@ export function MetaBadges({ meta }: { meta?: RunMeta }) {
 export function SharePage() {
   const { token } = useParams({ from: "/share/$token" });
   const { run } = useSearch({ from: "/share/$token" });
-  const share = useQuery({ queryKey: ["share", token, run], queryFn: () => api.publicShare(token, run), staleTime: 60_000 });
+  const share = usePublicShare(token, run);
   const heading = share.data?.kind === "trace" ? share.data.trace.name : share.data && `${share.data.projectName} · v${share.data.version.n}`;
   useEffect(() => {
     if (heading) document.title = `${heading} · TraceBench`;

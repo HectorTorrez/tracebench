@@ -1,9 +1,10 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useBlocker, useNavigate, useParams, useSearch } from "@tanstack/react-router";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { api, ApiError, drafts, type Project, useConfig } from "./api";
+import { ApiError, drafts, type Project } from "./api";
+import { useConfig } from "./data/account";
+import { useDeleteProject, useLatestProject, useProject, useResetProject, useSaveProject } from "./data/projects";
 import { Failed } from "./Failed";
 import { Loading } from "./Loading";
 import { plural, tr } from "./i18n";
@@ -26,8 +27,7 @@ export function SetupRoute() {
 }
 
 function SetupPage({ id, tab }: { id: string; tab: Tab }) {
-  const workspace = !!useConfig()?.workspace;
-  const bench = useQuery({ queryKey: ["project", id], queryFn: () => api.project(id), refetchOnMount: "always", refetchInterval: workspace ? 2_500 : false });
+  const bench = useProject(id, { fresh: true });
   // The form copies the project once, so it must not start from an old cached one. Once it
   // is open, a refetch that fails must not close it.
   const [opened] = useState(Date.now);
@@ -62,7 +62,6 @@ function Editor({ project, hasAgentKey, filePath, tab }: { project: Project; has
   useEffect(() => {
     now.current = draft;
   }, [draft]);
-  const client = useQueryClient();
   const navigate = useNavigate();
   const config = useConfig();
   const { tools, cases } = draft;
@@ -73,11 +72,10 @@ function Editor({ project, hasAgentKey, filePath, tab }: { project: Project; has
     setDirty(true);
   }, []);
 
-  const save = useMutation({
+  const save = useSaveProject(project.id, {
     // The prompt is left out: it belongs to the results, and a run may have changed it.
-    mutationFn: (d: Draft) => api.saveProject({ ...d, prompt: undefined, revision: revision.current }),
-    meta: { quiet: true }, // the bar below says it, and stays
-    scope: { id: `save-${project.id}` }, // one at a time, so an older save never lands last
+    body: (d: Draft) => ({ ...d, prompt: undefined, revision: revision.current }),
+    quiet: true, // the bar below says it, and stays
     onMutate: (d) => {
       tried.current = d;
       typed.current = false;
@@ -85,12 +83,8 @@ function Editor({ project, hasAgentKey, filePath, tab }: { project: Project; has
       setDirty(false);
     },
     onError: () => setDirty(true),
-    onSuccess: async (saved) => {
+    onSuccess: (saved) => {
       revision.current = saved.revision ?? 0;
-      await Promise.all([
-        client.invalidateQueries({ queryKey: ["project", project.id] }),
-        client.invalidateQueries({ queryKey: ["projects"] }),
-      ]);
     },
   });
   const { mutate, isPending: saving } = save;
@@ -100,24 +94,19 @@ function Editor({ project, hasAgentKey, filePath, tab }: { project: Project; has
   // The server may be back in a moment. Anything else fails again until the draft changes.
   const temporary = failure !== null && (status === 0 || status >= 500);
 
-  const remove = useMutation({
-    mutationFn: () => api.deleteProject(project.id),
+  const remove = useDeleteProject(project.id, {
     onSuccess: async () => {
       leaving.current = true;
       drafts.delete(project.id);
       toast.success(tr("Project deleted"), { description: project.name });
       await navigate({ to: "/" });
-      client.removeQueries({ queryKey: ["project", project.id] });
-      await client.invalidateQueries();
     },
   });
-  const reset = useMutation({
-    mutationFn: () => api.reset(project.id),
+  const reset = useResetProject(project.id, {
     onSuccess: async () => {
       leaving.current = true;
       drafts.delete(project.id);
       toast.success(tr("Example reset"));
-      await client.invalidateQueries();
       await navigate({ to: "/projects/$id", params: { id: project.id } });
     },
   });
@@ -131,8 +120,7 @@ function Editor({ project, hasAgentKey, filePath, tab }: { project: Project; has
     save.reset();
   };
   /** After someone else saved: take theirs, or save this draft over it. */
-  const resolve = useMutation({
-    mutationFn: async (_: "theirs" | "mine") => client.fetchQuery({ queryKey: ["project", project.id], queryFn: () => api.project(project.id), staleTime: 0 }),
+  const resolve = useLatestProject<"theirs" | "mine">(project.id, {
     onSuccess: ({ project: latest }, choice) => {
       if (choice === "theirs") return open(latest);
       revision.current = latest.revision ?? 0;

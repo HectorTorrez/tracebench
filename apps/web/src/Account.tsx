@@ -1,9 +1,9 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { api, traceEnv, useConfig } from "./api";
+import { traceEnv } from "./api";
+import { useConfig, useDeleteAccount, useLogout, useNewTraceKey, useSaveModel } from "./data/account";
 import { confirm, Field, Page, Picker } from "./ui";
 import { tr } from "./i18n";
 
@@ -37,16 +37,12 @@ export function AccountPage() {
 }
 
 function ModelForm({ saved, models }: { saved: string; models: string[] }) {
-  const client = useQueryClient();
   const [model, setModel] = useState(saved);
   const [key, setKey] = useState("");
-  const save = useMutation({
-    mutationFn: () => api.setModel(model, key),
-    meta: { failed: tr("The model wasn't saved") },
-    onSuccess: async () => {
+  const save = useSaveModel({
+    onSuccess: () => {
       setKey("");
       toast.success(tr("Model saved"));
-      await client.invalidateQueries();
     },
   });
   return (
@@ -55,7 +51,7 @@ function ModelForm({ saved, models }: { saved: string; models: string[] }) {
       <p className="fine">{tr("The simulated model is free and knows the two examples. A Claude model runs any project and is billed to your own API key.")}</p>
       <form className="fields plain" onSubmit={(e) => {
         e.preventDefault();
-        save.mutate();
+        save.mutate({ model, key });
       }}>
         <Field label={tr("Model")}>
           <Picker
@@ -76,7 +72,7 @@ function ModelForm({ saved, models }: { saved: string; models: string[] }) {
 }
 
 function TraceKey() {
-  const create = useMutation({ mutationFn: api.newTraceKey });
+  const create = useNewTraceKey();
   const env = create.data && traceEnv(create.data.key);
   const copy = async () => {
     try {
@@ -108,9 +104,8 @@ function TraceKey() {
 
 function Leave() {
   const config = useConfig();
-  const done = { onSuccess: () => location.assign("/") };
-  const logout = useMutation({ mutationFn: api.logout, ...done });
-  const remove = useMutation({ mutationFn: api.deleteAccount, ...done });
+  const logout = useLogout();
+  const remove = useDeleteAccount();
   return (
     <section>
       <h2>{tr("Session")}</h2>

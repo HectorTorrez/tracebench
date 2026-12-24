@@ -1,8 +1,10 @@
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useRouter } from "@tanstack/react-router";
 import { Dialog as DialogPrimitive } from "radix-ui";
 import { type KeyboardEvent, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
-import { ago, api, useConfig } from "./api";
+import { ago } from "./api";
+import { useConfig } from "./data/account";
+import { useProjects } from "./data/projects";
+import { useFoundTraces } from "./data/traces";
 import { lang, setLang, tr } from "./i18n";
 import { matches } from "./text";
 import { setTheme, useTheme } from "./theme";
@@ -25,13 +27,8 @@ export default function Palette({ onClose }: { onClose: () => void }) {
     const t = setTimeout(() => setSettled(search.trim()), 150);
     return () => clearTimeout(t);
   }, [search]);
-  const projects = useQuery({ queryKey: ["projects"], queryFn: api.projects });
-  const found = useQuery({
-    queryKey: ["find-traces", settled],
-    queryFn: () => api.traces({ search: settled, limit: 6 }),
-    enabled: settled.length > 1,
-    placeholderData: keepPreviousData,
-  });
+  const projects = useProjects();
+  const found = useFoundTraces(settled);
 
   const go = (to: () => Promise<void>) => () => void to();
   const pages = tr("Go to");

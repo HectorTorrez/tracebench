@@ -14,7 +14,8 @@ import { Dialog, DialogClose, DialogContent, DialogHeader, DialogTitle } from "@
 import { Label } from "@/components/ui/label";
 import { RadioGroupItem } from "@/components/ui/radio-group";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { type Config, hostOf, useConfig } from "./api";
+import { type Config, hostOf } from "./api";
+import { useConfig } from "./data/account";
 import { tr, plural } from "./i18n";
 
 const ICONS = {

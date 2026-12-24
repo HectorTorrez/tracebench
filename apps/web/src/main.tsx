@@ -2,16 +2,20 @@ import "@fontsource-variable/dm-sans";
 import "@fontsource/ibm-plex-mono/latin-400.css";
 import "@fontsource/ibm-plex-mono/latin-500.css";
 import "./styles.css";
-import { MutationCache, type Query, QueryClient, QueryClientProvider, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { QueryClientProvider } from "@tanstack/react-query";
 import { createRootRoute, createRoute, createRouter, type ErrorComponentProps, lazyRouteComponent, Link, Outlet, RouterProvider, useRouterState } from "@tanstack/react-router";
-import { lazy, StrictMode, Suspense, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { lazy, StrictMode, Suspense, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { toast } from "sonner";
 import { Toaster } from "@/components/ui/sonner";
-import { api, ApiError, useConfig, useConfigQuery } from "./api";
+import { useConfig, useConfigQuery, useSwitchTeam } from "./data/account";
+import { createClient } from "./data/client";
+import { projectQuery, useProjects } from "./data/projects";
+import { traceQuery } from "./data/traces";
 import { Failed } from "./Failed";
 import { Loading } from "./Loading";
 import { ProjectsPage } from "./Projects";
+import { OutOfDate, Refreshing } from "./QueryState";
 import { setTheme, useTheme } from "./theme";
 import { Confirm, Icon, KEYS, Picker, Segments, type Tab } from "./ui";
 import { tr, lang, setLang, type Lang } from "./i18n";
@@ -61,6 +65,7 @@ function App() {
       <Content />
       {/* A phone has no room for them on top. */}
       <footer className="foot-prefs"><Language /><ThemePicker /></footer>
+      <Refreshing />
       <OutOfDate />
     </div>
   );
@@ -102,54 +107,22 @@ function Content() {
   return <main ref={main}><Outlet /></main>;
 }
 
-/** Loaded once, but the last attempt to refresh it failed. */
-const outOfDate = (q: Query) => q.state.status === "error" && q.state.data !== undefined;
-
-/** The page keeps what it has when a refresh fails, and this says so. */
-function OutOfDate() {
-  const cache = client.getQueryCache();
-  const old = useSyncExternalStore((changed) => cache.subscribe(changed), () => cache.getAll().some((q) => q.isActive() && outOfDate(q)));
-  useEffect(() => {
-    if (!old) return;
-    const id = toast(tr("The latest data couldn't be loaded, so this page may be out of date."), {
-      id: "out-of-date",
-      duration: Infinity,
-      position: "top-center", // away from the buttons at the bottom of the page
-      action: {
-        label: tr("Try again"),
-        onClick: (e) => {
-          e.preventDefault(); // it closes once the data arrives
-          void client.refetchQueries({ type: "active", predicate: outOfDate });
-        },
-      },
-    });
-    return () => void toast.dismiss(id);
-  }, [old]);
-  return null;
-}
-
 const Brand = () => (
   <Link to="/" className="brand"><img src="/favicon.svg" alt="" width="24" height="24" /> TraceBench</Link>
 );
 
 function TeamSwitcher() {
   const config = useConfig();
-  const qc = useQueryClient();
   const teams = config?.teams ?? [];
   const activeId = config?.activeTeam?.id ?? "";
-  const sw = useMutation({
-    mutationFn: (teamId: string) => api.switchTeam(teamId),
-    onSuccess: async () => {
-      await qc.invalidateQueries();
-    },
-  });
+  const sw = useSwitchTeam();
   if (teams.length === 0) return null;
   return (
     <div className="team-switcher">
       <Picker
         size="sm"
         aria-label={tr("Workspace")}
-        value={activeId || "personal"}
+        value={(sw.isPending ? sw.variables : activeId) || "personal"}
         disabled={sw.isPending}
         onChange={(v) => sw.mutate(v === "personal" ? "" : v)}
         options={[
@@ -218,8 +191,7 @@ function Language() {
 }
 
 function SideProjects() {
-  const workspace = !!useConfig()?.workspace;
-  const projects = useQuery({ queryKey: ["projects"], queryFn: api.projects, refetchInterval: workspace ? 2_500 : false });
+  const projects = useProjects();
   if (!projects.data?.length) return null;
   return (
     <nav className="side-projects" aria-label={tr("Your projects")}>
@@ -255,7 +227,7 @@ const projects = createRoute({
 const bench = createRoute({
   getParentRoute: () => root,
   path: "/projects/$id",
-  loader: ({ params: { id } }) => void client.prefetchQuery({ queryKey: ["project", id], queryFn: () => api.project(id) }),
+  loader: ({ params: { id } }) => void client.prefetchQuery(projectQuery(id)),
   component: lazyRouteComponent(() => import("./Bench"), "BenchRoute"),
 });
 const setup = createRoute({
@@ -288,7 +260,7 @@ const replay = createRoute({
   getParentRoute: () => root,
   path: "/traces/$id",
   validateSearch: (s: Record<string, unknown>): { step?: string } => (typeof s.step === "string" ? { step: s.step } : {}),
-  loader: ({ params: { id } }) => void client.prefetchQuery({ queryKey: ["trace", id], queryFn: () => api.trace(id) }),
+  loader: ({ params: { id } }) => void client.prefetchQuery(traceQuery(id)),
   component: lazyRouteComponent(() => import("./Replay"), "ReplayRoute"),
 });
 
@@ -309,28 +281,13 @@ declare module "@tanstack/react-router" {
   }
 }
 
-const client = new QueryClient({
-  defaultOptions: {
-    queries: {
-      staleTime: 5_000,
-      // What the server refuses once, it refuses twice.
-      retry: (failures, e) => failures < 1 && !(e instanceof ApiError && e.status < 500),
-      networkMode: "always", // the server is usually this computer, which needs no connection
-      refetchInterval: (q) => (outOfDate(q as Query) ? 5_000 : false),
-    },
-    mutations: { networkMode: "always" },
-  },
-  // Every action that fails says so in a toast, unless the page itself does. The same error
-  // twice shows once.
-  mutationCache: new MutationCache({
-    onError: ({ message }, _vars, _ctx, mutation) => {
-      if (mutation.meta?.quiet) return;
-      const text = message.charAt(0).toUpperCase() + message.slice(1);
-      const title = mutation.meta?.failed;
-      if (typeof title === "string") toast.error(title, { id: message, description: text });
-      else toast.error(text, { id: message });
-    },
-  }),
+// Every action that fails says so in a toast, unless the page itself does. The same error
+// twice shows once.
+const client = createClient(({ message }, { meta }) => {
+  const text = message.charAt(0).toUpperCase() + message.slice(1);
+  const title = meta?.failed;
+  if (typeof title === "string") toast.error(title, { id: message, description: text });
+  else toast.error(text, { id: message });
 });
 
 function Toasts() {

@@ -1,9 +1,9 @@
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { type ReactNode, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { api, useConfig } from "./api";
+import { useConfig } from "./data/account";
+import { useRules } from "./data/projects";
 import { KEYS, Picker } from "./ui";
 import { tr } from "./i18n";
 
@@ -38,12 +38,7 @@ export function PromptEditor({ label = tr("System prompt"), example, value, onCh
     return () => clearTimeout(t);
   }, [value]);
   const simulated = useConfig()?.simulated ?? true;
-  const rules = useQuery({
-    queryKey: ["rules", example, settled],
-    queryFn: () => api.rules(example ?? "", settled),
-    placeholderData: keepPreviousData,
-    enabled: !!example,
-  });
+  const rules = useRules(example, settled);
 
   return (
     <div className="editor">

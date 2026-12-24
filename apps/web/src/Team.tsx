@@ -1,12 +1,16 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useParams, useRouter } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { api, ago, type SharedItem, type Team, traceEnv, useConfig } from "./api";
+import { ago, type SharedItem, type Team, traceEnv } from "./api";
+import {
+  useConfig, useCreateTeam, useDeleteTeam, useInviteToTeam, useJoinTeam, useNewTeamTraceKey, useRemoveMember, useSaveTeamModel, useSwitchTeam, useTeams,
+} from "./data/account";
+import { useCreateToken, useRevokeShare, useRevokeToken, useShares, useTokens } from "./data/shares";
 import { tr } from "./i18n";
+import { QueryState } from "./QueryState";
 import { confirm, Copy, Field, Icon, Page, Picker } from "./ui";
 
 const ROLES = { owner: tr("Owner"), member: tr("Member") };
@@ -31,59 +35,27 @@ export function TeamPage() {
 
 function TeamsSection() {
   const config = useConfig();
-  const client = useQueryClient();
-  const teamsQuery = useQuery({ queryKey: ["teams"], queryFn: api.teams });
+  const teamsQuery = useTeams();
   const [name, setName] = useState("");
   const [inviteUrl, setInviteUrl] = useState<{ teamId: string; url: string }>();
 
-  const refreshAll = async () => {
-    await client.invalidateQueries();
-  };
-
-  const create = useMutation({
-    mutationFn: () => api.createTeam(name),
-    onSuccess: async (t) => {
+  const create = useCreateTeam({
+    onSuccess: (t) => {
       setName("");
       toast.success(tr("Team created"), { description: t.name });
-      await refreshAll();
     },
   });
-
-  const switchTo = useMutation({
-    mutationFn: (teamId: string) => api.switchTeam(teamId),
-    onSuccess: async () => {
-      await refreshAll();
-      toast.success(tr("Switched workspace"));
-    },
-  });
-
-  const invite = useMutation({
-    mutationFn: (teamId: string) => api.createTeamInvite(teamId),
+  const switchTo = useSwitchTeam({ onSuccess: () => toast.success(tr("Switched workspace")) });
+  const invite = useInviteToTeam({
     onSuccess: (res, teamId) => {
       const full = `${location.origin}${res.url}`;
       setInviteUrl({ teamId, url: full });
       navigator.clipboard?.writeText(full).then(() => toast.success(tr("Invite link copied")), () => {});
     },
   });
-
-  const removeMember = useMutation({
-    mutationFn: ({ teamId, userId }: { teamId: string; userId: string }) => api.removeTeamMember(teamId, userId),
-    onSuccess: async () => {
-      toast.success(tr("Member removed"));
-      await refreshAll();
-    },
-  });
-
-  const deleteTeam = useMutation({
-    mutationFn: (teamId: string) => api.deleteTeam(teamId),
-    onSuccess: async () => {
-      toast.success(tr("Team deleted"));
-      await refreshAll();
-    },
-  });
-
-  const teams = teamsQuery.data?.teams ?? config?.teams ?? [];
-  const activeId = teamsQuery.data?.activeTeamId ?? config?.activeTeam?.id ?? "";
+  const removeMember = useRemoveMember({ onSuccess: () => toast.success(tr("Member removed")) });
+  const deleteTeam = useDeleteTeam({ onSuccess: () => toast.success(tr("Team deleted")) });
+  const activeId = teamsQuery.data ? teamsQuery.data.activeTeamId ?? "" : config?.activeTeam?.id ?? "";
 
   return (
     <section>
@@ -92,7 +64,7 @@ function TeamsSection() {
 
       <form className="row" onSubmit={(e) => {
         e.preventDefault();
-        if (name.trim()) create.mutate();
+        if (name.trim()) create.mutate(name);
       }}>
         <Input
           placeholder={tr("New team name")}
@@ -110,7 +82,12 @@ function TeamsSection() {
         )}
       </form>
 
-      {teams.length > 0 && (
+      <QueryState
+        query={{ ...teamsQuery, data: teamsQuery.data?.teams }}
+        loading={tr("Loading teams…")}
+        failed={tr("Couldn't open your teams")}
+        empty={<p className="fine">{tr("You aren't in any team yet. Create one to share your work.")}</p>}
+      >{(teams) => (
         <div className="team-list">
           {teams.map((t: Team) => (
             <div key={t.id} className="panel team-card">
@@ -158,7 +135,7 @@ function TeamsSection() {
                               text: tr("Remove @{0} from {1}?", m.login, t.name),
                               action: tr("Remove"),
                               danger: true,
-                            })) removeMember.mutate({ teamId: t.id, userId: m.userId });
+                            })) removeMember.mutate({ teamId: t.id, userId: m.userId, self: m.login === config?.user?.login });
                           }}
                         >
                           {m.login === config?.user?.login ? tr("Leave") : tr("Remove")}
@@ -175,24 +152,21 @@ function TeamsSection() {
             </div>
           ))}
         </div>
-      )}
+      )}</QueryState>
     </section>
   );
 }
 
 function TeamOwnerControls({ team, models, onDelete, deleting }: { team: Team; models: string[]; onDelete: () => void; deleting: boolean }) {
-  const client = useQueryClient();
   const [model, setModel] = useState(team.model ?? "");
   const [key, setKey] = useState("");
-  const saveModel = useMutation({
-    mutationFn: () => api.setTeamModel(team.id, model, key),
-    onSuccess: async () => {
+  const saveModel = useSaveTeamModel(team.id, {
+    onSuccess: () => {
       setKey("");
       toast.success(tr("Model saved"));
-      await client.invalidateQueries();
     },
   });
-  const traceKey = useMutation({ mutationFn: () => api.newTeamTraceKey(team.id) });
+  const traceKey = useNewTeamTraceKey(team.id);
 
   return (
     <details className="pt-2 border-t">
@@ -200,7 +174,7 @@ function TeamOwnerControls({ team, models, onDelete, deleting }: { team: Team; m
       <div className="fields mt-3">
         <form className="fields plain" onSubmit={(e) => {
           e.preventDefault();
-          saveModel.mutate();
+          saveModel.mutate({ model, key });
         }}>
           <Field label={tr("Team model")}>
             <Picker
@@ -238,29 +212,19 @@ function TeamOwnerControls({ team, models, onDelete, deleting }: { team: Team; m
 }
 
 function TokensSection() {
-  const client = useQueryClient();
   const config = useConfig();
-  const tokens = useQuery({ queryKey: ["tokens"], queryFn: api.tokens });
+  const tokens = useTokens();
   const [name, setName] = useState("");
   const [createdSecret, setCreatedSecret] = useState("");
 
-  const create = useMutation({
-    mutationFn: () => api.createToken(name),
-    onSuccess: async (res) => {
+  const create = useCreateToken({
+    onSuccess: (res) => {
       setName("");
       setCreatedSecret(res.secret);
       toast.success(tr("CI token created"));
-      await client.invalidateQueries({ queryKey: ["tokens"] });
     },
   });
-
-  const revoke = useMutation({
-    mutationFn: (id: string) => api.deleteToken(id),
-    onSuccess: async () => {
-      toast.success(tr("Token revoked"));
-      await client.invalidateQueries({ queryKey: ["tokens"] });
-    },
-  });
+  const revoke = useRevokeToken({ onSuccess: () => toast.success(tr("Token revoked")) });
 
   const ciSnippet = `TRACEBENCH_TOKEN=${createdSecret || "<your-token>"} \\
 tracebench test --publish ${location.origin} --share --pr-comment report.md`;
@@ -276,7 +240,7 @@ tracebench test --publish ${location.origin} --share --pr-comment report.md`;
 
       <form className="row" onSubmit={(e) => {
         e.preventDefault();
-        if (name.trim()) create.mutate();
+        if (name.trim()) create.mutate(name);
       }}>
         <Input
           placeholder={tr("Token name (e.g. GitHub Actions)")}
@@ -296,9 +260,9 @@ tracebench test --publish ${location.origin} --share --pr-comment report.md`;
         </div>
       )}
 
-      {!!tokens.data?.length && (
+      <QueryState query={tokens} loading={tr("Loading tokens…")} failed={tr("Couldn't open the tokens")} empty={<p className="fine">{tr("There are no tokens yet.")}</p>}>{(list) => (
         <ul className="team-members">
-          {tokens.data.map((t) => (
+          {list.map((t) => (
             <li key={t.id} className="row">
               <strong>{t.name}</strong>
               <span className="fine">{ago(t.createdAt)}</span>
@@ -315,7 +279,7 @@ tracebench test --publish ${location.origin} --share --pr-comment report.md`;
             </li>
           ))}
         </ul>
-      )}
+      )}</QueryState>
 
       <details>
         <summary>{tr("Publish from CI / GitHub Actions")}</summary>
@@ -329,15 +293,8 @@ tracebench test --publish ${location.origin} --share --pr-comment report.md`;
 
 /** Every link that opens without signing in, so none is left behind by accident. */
 function SharesSection() {
-  const client = useQueryClient();
-  const shares = useQuery({ queryKey: ["shares"], queryFn: api.shares });
-  const revoke = useMutation({
-    mutationFn: (token: string) => api.deleteShare(token),
-    onSuccess: async () => {
-      toast.success(tr("Link revoked"));
-      await client.invalidateQueries({ queryKey: ["shares"] });
-    },
-  });
+  const shares = useShares();
+  const revoke = useRevokeShare({ onSuccess: () => toast.success(tr("Link revoked")) });
   const copy = (token: string) => {
     const url = `${location.origin}/share/${token}`;
     navigator.clipboard?.writeText(url).then(() => toast.success(tr("Share link copied"), { description: url }), () => toast(url));
@@ -347,11 +304,14 @@ function SharesSection() {
     <section>
       <h2>{tr("Shared links")}</h2>
       <p className="fine">{tr("Anyone with one of these links can see that run or report, without an account.")}</p>
-      {shares.error && !shares.data && <p className="error">{shares.error.message}</p>}
-      {shares.data?.length === 0 && <p className="fine">{tr("Nothing is shared. The Share button of a run or a version creates a link.")}</p>}
-      {!!shares.data?.length && (
+      <QueryState
+        query={shares}
+        loading={tr("Loading links…")}
+        failed={tr("Couldn't open the shared links")}
+        empty={<p className="fine">{tr("Nothing is shared. The Share button of a run or a version creates a link.")}</p>}
+      >{(list) => (
         <ul className="team-members w-full">
-          {shares.data.map((s) => (
+          {list.map((s) => (
             <li key={s.token} className="row">
               <Link to="/share/$token" params={{ token: s.token }} className="flex-1 [overflow-wrap:anywhere]">{nameOf(s)}</Link>
               <span className="fine">{s.kind === "trace" ? tr("Run") : tr("Report")} · {ago(s.createdAt)}</span>
@@ -362,20 +322,17 @@ function SharesSection() {
             </li>
           ))}
         </ul>
-      )}
+      )}</QueryState>
     </section>
   );
 }
 
 export function JoinTeamPage() {
   const { token } = useParams({ from: "/join/$token" });
-  const client = useQueryClient();
   const router = useRouter();
-  const join = useMutation({
-    mutationFn: () => api.joinTeam(token),
+  const join = useJoinTeam({
     onSuccess: async (team) => {
       toast.success(tr("Joined {0}", team.name));
-      await client.invalidateQueries();
       await router.navigate({ to: "/" });
     },
   });
@@ -385,7 +342,7 @@ export function JoinTeamPage() {
   useEffect(() => {
     if (joined.current === token) return;
     joined.current = token;
-    join.mutate();
+    join.mutate(token);
   }, [token]);
 
   return (

@@ -16,6 +16,7 @@ make smoke   # runs the example project file with that binary
 
 - `apps/api`: the Go server. `internal/agent` runs the tests, `internal/store` is the database, `internal/otlp` reads traces, `internal/api` is the HTTP API and `internal/cli` the terminal commands.
 - `apps/web`: the React app. Its texts are written in English and translated in `src/es.ts`; the compiler rejects one without a translation.
+  - `src/data` is all the state that comes from the server, with TanStack Query. Pages use its hooks and never call `api` or write a query key. A new write goes there too, and `sync.ts` says what it refreshes. State of the page, such as a draft or a filter, stays in the page or the address.
 - `examples`: a small external agent, and a project file for `tracebench test`.
 
 ## Before opening a pull request

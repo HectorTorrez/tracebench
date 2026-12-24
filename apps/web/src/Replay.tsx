@@ -1,13 +1,15 @@
-import { useIsMutating, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useParams, useRouter, useSearch } from "@tanstack/react-router";
 import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { api, cost, count, drafts, modelOf, ms, passed, type Span, type Tool, type Trace } from "./api";
+import { cost, count, drafts, modelOf, ms, passed, type Span, type Tool, type Trace } from "./api";
 import { NewCase } from "./NewCase";
 import { PromptEditor } from "./PromptEditor";
 import { changes, current, isUnstable } from "./results";
-import { useBench, useRun } from "./run";
+import { useBench, useProject } from "./data/projects";
+import { useCreateShare } from "./data/shares";
+import { useDeleteTraces, useForkTrace, useTrace } from "./data/traces";
+import { useRun } from "./run";
 import { Failed } from "./Failed";
 import { Loading } from "./Loading";
 import { HowToRun } from "./setup/HowToRun";
@@ -129,7 +131,7 @@ export function ReplayRoute() {
 }
 
 function ReplayPage({ id }: { id: string }) {
-  const trace = useQuery({ queryKey: ["trace", id], queryFn: () => api.trace(id) });
+  const trace = useTrace(id);
   // A refetch that fails keeps what is on the page.
   if (!trace.data) {
     return trace.error
@@ -157,8 +159,7 @@ function Replay({ trace }: { trace: Trace }) {
   const span = spans[step];
   const [playing, setPlaying] = useState(false);
   const [testing, setTesting] = useState(false);
-  const share = useMutation({
-    mutationFn: () => api.createShare({ kind: "trace", targetId: trace.id }),
+  const share = useCreateShare({
     onSuccess: (res) => {
       const full = `${location.origin}${res.url}`;
       navigator.clipboard?.writeText(full).then(
@@ -167,7 +168,7 @@ function Replay({ trace }: { trace: Trace }) {
       );
     },
   });
-  const bench = useQuery({ queryKey: ["project", trace.projectId], queryFn: () => api.project(trace.projectId!), enabled: !!trace.projectId }).data;
+  const bench = useProject(trace.projectId).data;
   const ver = bench?.versions.find((v) => v.id === trace.promptId);
   const version = ver?.n;
   const stats = trace.caseId ? ver?.stats?.[trace.caseId] : undefined;
@@ -176,14 +177,10 @@ function Replay({ trace }: { trace: Trace }) {
   const inline = useOneColumn();
   const router = useRouter();
   const fork = useFork(trace, span?.id);
-  const client = useQueryClient();
-  const remove = useMutation({
-    mutationFn: () => api.deleteTraces([trace.id]),
+  const remove = useDeleteTraces({
     onSuccess: async () => {
       toast.success(tr("Trace deleted"), { description: trace.name || undefined });
       await (trace.forkedFrom ? router.navigate({ to: "/traces/$id", params: { id: trace.forkedFrom } }) : router.navigate({ to: "/traces" }));
-      client.removeQueries({ queryKey: ["trace", trace.id] });
-      await client.invalidateQueries({ queryKey: ["traces"] });
     },
   });
 
@@ -289,10 +286,10 @@ function Replay({ trace }: { trace: Trace }) {
           {/* The run of a version is one of its results, so it only goes with the project. */}
           {!trace.promptId && (
             <Button type="button" variant="ghost" size="icon" aria-label={tr("Delete this trace")} title={tr("Delete this trace")} disabled={remove.isPending} onClick={async () => {
-              if (await confirm({ title: tr("Delete this trace"), text: tr("Its shared link stops working. Tests made from it stay. This can't be undone."), action: tr("Delete"), danger: true })) remove.mutate();
+              if (await confirm({ title: tr("Delete this trace"), text: tr("Its shared link stops working. Tests made from it stay. This can't be undone."), action: tr("Delete"), danger: true })) remove.mutate([trace.id]);
             }}><Icon name="trash" /></Button>
           )}
-          <Button type="button" variant="outline" disabled={share.isPending} onClick={() => share.mutate()}>
+          <Button type="button" variant="outline" disabled={share.isPending} onClick={() => share.mutate({ kind: "trace", targetId: trace.id })}>
             <Icon name="share" /> {share.isPending ? tr("Sharing…") : tr("Share")}
           </Button>
           {!demo && <Button type="button" onClick={() => setTesting(true)}>{tr("Create a test from this run")}</Button>}
@@ -438,7 +435,7 @@ function Effects({ spans, tools }: { spans: Span[]; tools: Tool[] }) {
 
 /** Whether a new prompt fixed the run it was tried on, and how it does in the other tests. */
 function Comparison({ fork }: { fork: Trace }) {
-  const original = useQuery({ queryKey: ["trace", fork.forkedFrom], queryFn: () => api.trace(fork.forkedFrom!) });
+  const original = useTrace(fork.forkedFrom!);
   const id = fork.projectId ?? "";
   const bench = useBench(id).data;
   const run = useRun(id, `/traces/${fork.id}`);
@@ -551,7 +548,6 @@ function Inspector({ trace, span, fork }: { trace: Trace; span: Span; fork: Fork
  */
 function useFork(trace: Trace, spanId?: string) {
   const id = `fork:${trace.id}`;
-  const client = useQueryClient();
   const router = useRouter();
   const [text, keep] = useState(() => drafts.get(id));
   const setText = (to: string | null) => {
@@ -566,13 +562,9 @@ function useFork(trace: Trace, spanId?: string) {
       looking.current = undefined;
     };
   }, [spanId]);
-  const mutation = useMutation({
-    mutationKey: ["fork", trace.id],
-    mutationFn: (from: { spanId: string; prompt: string }) => api.fork(trace.id, from.spanId, from.prompt),
+  const mutation = useForkTrace(trace.id, {
     onSuccess: (t, from) => {
       if (drafts.get(id) === from.prompt) drafts.delete(id);
-      client.setQueryData(["trace", t.id], t);
-      void client.invalidateQueries({ queryKey: ["traces"] });
       const open = () => {
         arrived = t.id;
         return router.navigate({ to: "/traces/$id", params: { id: t.id } });
@@ -589,8 +581,7 @@ function useFork(trace: Trace, spanId?: string) {
       });
     },
   });
-  const busy = useIsMutating({ mutationKey: ["fork", trace.id] }) > 0;
-  return { text, setText, busy, error: mutation.error, start: (prompt: string) => spanId && mutation.mutate({ spanId, prompt }) };
+  return { text, setText, busy: mutation.busy, error: mutation.error, start: (prompt: string) => spanId && mutation.mutate({ spanId, prompt }) };
 }
 type Fork = ReturnType<typeof useFork>;
 

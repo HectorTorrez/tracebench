@@ -1,4 +1,3 @@
-import { useQuery } from "@tanstack/react-query";
 import { fromServer, lang, tr } from "./i18n";
 
 export type Check = { label: string; pass: boolean; got: string; spanId?: string };
@@ -165,8 +164,9 @@ export class ApiError extends Error {
   }
 }
 
-async function request<T>(path: string, body?: unknown, method = "POST"): Promise<T> {
-  const res = await fetch(path, body === undefined ? undefined : {
+async function request<T>(path: string, body?: unknown, method = "POST", signal?: AbortSignal): Promise<T> {
+  const res = await fetch(path, body === undefined ? { signal } : {
+    signal,
     method,
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
@@ -182,6 +182,7 @@ async function request<T>(path: string, body?: unknown, method = "POST"): Promis
 
 const at = (id: string) => `/api/projects/${encodeURIComponent(id)}`;
 
+/** The requests themselves. Only `data/` uses them, so that every write refreshes what it changes. */
 export const api = {
   config: () => request<Config>("/api/config"),
   workspace: () => request<WorkspaceInfo>("/api/workspace"),
@@ -192,14 +193,14 @@ export const api = {
   addProject: (body: { name: string; example?: string; agentUrl?: string; project?: ProjectFile }) => request<Project>("/api/projects", body),
   saveProject: (p: Omit<Project, "prompt"> & { prompt?: string }) => request<Project>(at(p.id), p, "PUT"),
   deleteProject: (id: string) => request<{ ok: true }>(at(id), {}, "DELETE"),
-  traces: ({ source, search, status, project, before, limit }: TraceFilter) => {
+  traces: ({ source, search, status, project, before, limit }: TraceFilter, signal?: AbortSignal) => {
     const q = new URLSearchParams();
     for (const [name, value] of Object.entries({ source, q: search, status, project, before, limit })) if (value) q.set(name, String(value));
-    return request<TraceSummary[]>(`/api/traces?${q}`);
+    return request<TraceSummary[]>(`/api/traces?${q}`, undefined, "GET", signal);
   },
   deleteTraces: (ids: string[]) => request<{ deleted: number }>("/api/traces/delete", { ids }),
   trace: (id: string) => request<Trace>(`/api/traces/${encodeURIComponent(id)}`),
-  rules: (example: string, text: string) => request<Rule[]>("/api/rules", { example, text }),
+  rules: (example: string, text: string, signal?: AbortSignal) => request<Rule[]>("/api/rules", { example, text }, "POST", signal),
   addVersion: (id: string, text: string, repeats = 1, model?: string) =>
     request<{ id: number; n: number }>(`${at(id)}/versions`, {
       text,
@@ -237,13 +238,6 @@ export const api = {
   deleteShare: (token: string) => request<{ ok: true }>(`/api/shares/${encodeURIComponent(token)}`, {}, "DELETE"),
   publicShare: (token: string, run?: string) => request<PublicShare>(`/api/share/${encodeURIComponent(token)}${run ? `/traces/${encodeURIComponent(run)}` : ""}`),
 };
-
-/** It only changes from the account page, which refreshes it. */
-export const useConfigQuery = () => useQuery({ queryKey: ["config"], queryFn: api.config, staleTime: Infinity });
-export const useConfig = () => useConfigQuery().data;
-/** Live file status when running `tracebench dev` in a Git workspace. */
-export const useWorkspaceQuery = (enabled: boolean) =>
-  useQuery({ queryKey: ["workspace"], queryFn: api.workspace, enabled, refetchInterval: enabled ? 2_500 : false });
 
 /** The settings an OpenTelemetry SDK needs to send traces here. */
 export const traceEnv = (key?: string) => [

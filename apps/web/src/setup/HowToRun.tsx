@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { useConfig } from "../api";
+import { useConfig } from "../data/account";
 import { tr } from "../i18n";
 
 const MODELS = `# Claude, ${tr("with")} ANTHROPIC_API_KEY

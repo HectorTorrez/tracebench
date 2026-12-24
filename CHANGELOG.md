@@ -10,6 +10,7 @@ Notable changes to TraceBench. Versions follow [Semantic Versioning](https://sem
 - Light, dark and system themes.
 - The share of passing tests by version, as a chart in the results and a line in the list of projects.
 - The results filter to the tests that fail or changed, and download as CSV.
+- A line on top of the page while a slow refresh is on its way. When a refresh fails, the notice says what time the data is from.
 - Tests can be imported from a CSV file or pasted from a spreadsheet, duplicated and searched.
 - Projects can be exported to a `.tracebench.json` file, imported from one and duplicated in the web app.
 - "Try the connection" in a project's settings sends one message to your agent before you run every test.

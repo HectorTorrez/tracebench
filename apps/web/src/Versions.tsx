@@ -1,9 +1,9 @@
-import { useMutation } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { ago, api, type Bench, modelOf, passed, type Version } from "./api";
+import { ago, type Bench, modelOf, passed, type Version } from "./api";
+import { useCreateShare } from "./data/shares";
 import { diffLines } from "./diff";
 import { compareOutcome, type Outcome, versionTotals } from "./results";
 import { MetaBadges } from "./Share";
@@ -45,8 +45,7 @@ export function Versions({ bench, n, editing, onUse, onClose }: {
   const [from, setFrom] = useState(() => versions[versions.findIndex((v) => v.n === n) - 1]?.n ?? versions.find((v) => v.n !== n)?.n);
   const a = versions.find((v) => v.n === from);
   const b = versions.find((v) => v.n === to) ?? versions.at(-1);
-  const shareVersion = useMutation({
-    mutationFn: (v: Version) => api.createShare({ kind: "version", targetId: String(v.id), projectId: bench.project.id }),
+  const shareVersion = useCreateShare({
     onSuccess: (res) => {
       const full = `${location.origin}${res.url}`;
       navigator.clipboard?.writeText(full).then(
@@ -123,7 +122,7 @@ export function Versions({ bench, n, editing, onUse, onClose }: {
         ))}
         {a && having("unknown").length > 0 && <p className="fine">{tr("Can't be compared: {0}. They didn't run in both versions, or the test, the tools or the model changed in between.", having("unknown").length)}</p>}
         <footer>
-          <Button type="button" variant="outline" disabled={shareVersion.isPending} onClick={() => shareVersion.mutate(b)}>
+          <Button type="button" variant="outline" disabled={shareVersion.isPending} onClick={() => shareVersion.mutate({ kind: "version", targetId: String(b.id), projectId: bench.project.id })}>
             <Icon name="share" /> {tr("Share v{0}", b.n)}
           </Button>
           <ModalClose variant="outline">{tr("Close")}</ModalClose>

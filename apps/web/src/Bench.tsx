@@ -1,13 +1,14 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, useParams } from "@tanstack/react-router";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { api, type Bench, drafts, modelOf, passed, type TraceSummary, useConfig, type Version } from "./api";
+import { type Bench, drafts, modelOf, passed, type TraceSummary, type Version } from "./api";
+import { useConfig } from "./data/account";
+import { useBench, useSaveProject } from "./data/projects";
 import { PromptEditor } from "./PromptEditor";
 import { casesIn, changes, current, isUnstable, outcome, resultRows, type Show, repeatsOf, score, unstable, versionTotals } from "./results";
-import { type Run, useBench, useRun } from "./run";
+import { type Run, useRun } from "./run";
 import { Failed } from "./Failed";
 import { canRun, Empty, Icon, ProjectHead, Score, Segments } from "./ui";
 import { download, fileName, toCsv } from "./csv";
@@ -163,14 +164,12 @@ function Loaded({ bench }: { bench: Bench }) {
   const worthRunning = text.trim() !== latest?.text || outdated || !simulated || external || repeats > 1 || modelChanged;
   const ready = !!config && cases.length > 0 && !unsupported && (external || text.trim() !== "") && worthRunning;
   const run = useRun(project.id);
-  const client = useQueryClient();
   const promptTarget = bench.promptFile ?? bench.filePath;
   const promptDirty = draft !== null && draft.trim() !== project.prompt.trim();
-  const savePrompt = useMutation({
-    mutationFn: (nextText: string) => api.saveProject({ ...project, prompt: nextText }),
-    onSuccess: async (saved) => {
+  const savePrompt = useSaveProject(project.id, {
+    body: (prompt: string) => ({ ...project, prompt }),
+    onSuccess: (saved) => {
       if (drafts.get(project.id)?.trim() === saved.prompt.trim()) setDraft(null);
-      await client.invalidateQueries({ queryKey: ["project", project.id] });
       toast.success(tr("Saved to {0}", promptTarget ?? tr("file")));
     },
   });

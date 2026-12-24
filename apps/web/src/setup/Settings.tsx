@@ -1,12 +1,13 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { RadioGroup } from "@/components/ui/radio-group";
-import { api, ms, type Project, type ProjectFile, useConfig } from "../api";
+import { ms, type Project, type ProjectFile } from "../api";
 import { download, fileName } from "../csv";
+import { useConfig } from "../data/account";
+import { useAddProject, useSaveAgentKey, useTryAgent } from "../data/projects";
 import { tr } from "../i18n";
 import { Choice, confirm, Field, Icon, Status } from "../ui";
 import type { Draft, Edit } from "./draft";
@@ -68,16 +69,12 @@ Authorization: Bearer <${tr("the key, if you saved one")}>
   "model": "…", "tokensIn": 120, "tokensOut": 18, "costUsd": 0.0004
 }`;
 
-/** Saved apart from the project, because the server never sends it back. */
 function AgentKey({ id, saved }: { id: string; saved: boolean }) {
   const [key, setKey] = useState("");
-  const client = useQueryClient();
-  const save = useMutation({
-    mutationFn: (value: string) => api.setAgentKey(id, value),
-    onSuccess: async (_, value) => {
+  const save = useSaveAgentKey(id, {
+    onSuccess: (_, value) => {
       setKey("");
       toast.success(value ? tr("Key saved") : tr("Key removed"));
-      await client.invalidateQueries({ queryKey: ["project", id] });
     },
   });
   return (
@@ -107,18 +104,19 @@ function AgentKey({ id, saved }: { id: string; saved: boolean }) {
 /** One message to the agent, to find a wrong URL or key before running every test. */
 function TryAgent({ id, ready, message }: { id: string; ready: boolean; message?: string }) {
   const [text, setText] = useState("");
-  const send = useMutation({ mutationFn: () => api.tryAgent(id, text.trim() || message || tr("Hello")), meta: { quiet: true } });
+  const send = useTryAgent(id);
   const { data } = send;
+  const go = () => send.mutate(text.trim() || message || tr("Hello"));
   return (
     <div className="field">
       <Field label={tr("Try the connection")} hint={ready ? tr("Sends one message and saves nothing. Its tools run for real.") : tr("Available once the URL is saved.")}>
         <Input value={text} maxLength={4_000} placeholder={message || tr("Hello")} onChange={(e) => setText(e.target.value)} onInput={(e) => e.stopPropagation()} onKeyDown={(e) => {
           if (e.key !== "Enter") return;
           e.preventDefault();
-          if (ready && !send.isPending) send.mutate();
+          if (ready && !send.isPending) go();
         }} />
       </Field>
-      <Button type="button" variant="outline" size="sm" className="justify-self-start" disabled={!ready || send.isPending} onClick={() => send.mutate()}>{send.isPending ? tr("Waiting for the answer…") : tr("Send message")}</Button>
+      <Button type="button" variant="outline" size="sm" className="justify-self-start" disabled={!ready || send.isPending} onClick={go}>{send.isPending ? tr("Waiting for the answer…") : tr("Send message")}</Button>
       <div role="status">
         {!send.isPending && send.error && <p className="error">{send.error.message}</p>}
         {!send.isPending && data && (
@@ -135,18 +133,12 @@ function TryAgent({ id, ready, message }: { id: string; ready: boolean; message?
 
 /** Takes the project somewhere else, or makes another one like it. */
 export function Carry({ project, dirty }: { project: Project; dirty: boolean }) {
-  const client = useQueryClient();
   const navigate = useNavigate();
   const file = ({ name, example, prompt, agentUrl, tools, cases }: Project): ProjectFile => ({
     version: 1, name, example, prompt, agentUrl, tools, cases: cases.map((c) => ({ ...c, traceId: undefined })),
   });
-  const duplicate = useMutation({
-    mutationFn: () => {
-      const name = tr("{0} (copy)", project.name);
-      return api.addProject({ name: [...name].length > 100 ? project.name : name, project: file(project) });
-    },
+  const duplicate = useAddProject({
     onSuccess: async (p) => {
-      await client.invalidateQueries({ queryKey: ["projects"] });
       toast.success(tr("Project created"), { description: p.name });
       await navigate({ to: "/projects/$id", params: { id: p.id } });
     },
@@ -159,7 +151,10 @@ export function Carry({ project, dirty }: { project: Project; dirty: boolean }) 
       </div>
       <div>
         <p><strong>{tr("Duplicate the project")}</strong><span>{tr("Another one with the same prompt, tools and tests, without its results or its agent's key.")}</span></p>
-        <Button type="button" variant="outline" disabled={dirty || duplicate.isPending} onClick={() => duplicate.mutate()}><Icon name="copy" /> {tr("Duplicate")}</Button>
+        <Button type="button" variant="outline" disabled={dirty || duplicate.isPending} onClick={() => {
+          const name = tr("{0} (copy)", project.name);
+          duplicate.mutate({ name: [...name].length > 100 ? project.name : name, project: file(project) });
+        }}><Icon name="copy" /> {tr("Duplicate")}</Button>
       </div>
     </div>
   );

@@ -1,11 +1,12 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useRouter, useSearch } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { RadioGroup } from "@/components/ui/radio-group";
-import { ago, api, passed, type ProjectFile, type ProjectSummary, useConfig, useWorkspaceQuery } from "./api";
+import { ago, passed, type ProjectFile, type ProjectSummary } from "./api";
+import { useConfig, useProjectFiles } from "./data/account";
+import { useAddProject, useOpenExample, useProjects } from "./data/projects";
 import { Failed } from "./Failed";
 import { canRun, Choice, Empty, Field, Icon, Modal, ModalClose, Page, Score } from "./ui";
 import { HowToRun } from "./setup/HowToRun";
@@ -19,17 +20,10 @@ const MANY = 8;
 const GUIDE = "tracebench-guide-hidden";
 
 /** Opens a failed test of an example, which is where a prompt can be tried. */
-function useExample(projects: ProjectSummary[] | undefined) {
-  const client = useQueryClient();
+function useExample() {
   const router = useRouter();
-  const config = useConfig();
-  return useMutation({
-    mutationFn: async () => {
-      const id = projects?.find((p) => p.example)?.id ?? (await api.addProject({ name: "", example: config?.examples[0]?.id })).id;
-      return client.fetchQuery({ queryKey: ["project", id], queryFn: () => api.project(id) });
-    },
+  return useOpenExample({
     onSuccess: async ({ project, versions }) => {
-      void client.invalidateQueries({ queryKey: ["projects"] });
       if (router.state.location.pathname !== "/") return;
       const failed = Object.values(versions.at(-1)?.results ?? {}).find((t) => !passed(t));
       if (failed) await router.navigate({ to: "/traces/$id", params: { id: failed.id } });
@@ -41,8 +35,8 @@ function useExample(projects: ProjectSummary[] | undefined) {
 export function ProjectsPage() {
   const config = useConfig();
   const isWorkspace = !!config?.workspace;
-  const projects = useQuery({ queryKey: ["projects"], queryFn: api.projects, refetchInterval: isWorkspace ? 2_500 : false });
-  const ws = useWorkspaceQuery(isWorkspace);
+  const projects = useProjects();
+  const ws = useProjectFiles(isWorkspace);
   // In the address, so the palette can open it from any page.
   const adding = useSearch({ from: "/" }).create === true;
   const router = useRouter();
@@ -53,9 +47,9 @@ export function ProjectsPage() {
   const [search, setSearch] = useState("");
   const found = projects.data?.filter((p) => matches(`${p.name} ${p.filePath ?? ""}`, search.trim()));
   const [guide, setGuide] = useState(() => localStorage.getItem(GUIDE) === null);
-  const example = useExample(projects.data);
+  const example = useExample();
   const tryIt = (
-    <Button type="button" disabled={!projects.data} aria-disabled={example.isPending || undefined} onClick={() => !example.isPending && example.mutate()}>
+    <Button type="button" disabled={!projects.data} aria-disabled={example.isPending || undefined} onClick={() => !example.isPending && example.mutate({ id: projects.data?.find((p) => p.example)?.id, example: config?.examples[0]?.id })}>
       {example.isPending ? tr("Opening…") : tr("Try it with an example")}
     </Button>
   );
@@ -159,7 +153,6 @@ function Row({ p }: { p: ProjectSummary }) {
 
 function NewProject({ onClose }: { onClose: () => void }) {
   const config = useConfig();
-  const client = useQueryClient();
   const router = useRouter();
   const open = useRef(true);
   useEffect(() => {
@@ -188,10 +181,8 @@ function NewProject({ onClose }: { onClose: () => void }) {
   };
   const importing = from === "file";
   const example = config?.examples.find((x) => x.id === from);
-  const create = useMutation({
-    mutationFn: () => api.addProject({ name, example: example?.id, agentUrl: from === "agent" ? agentUrl : undefined, project: importing ? file : undefined }),
+  const create = useAddProject({
     onSuccess: async (p) => {
-      await client.invalidateQueries({ queryKey: ["projects"] });
       const go = () => p.example
         ? router.navigate({ to: "/projects/$id", params: { id: p.id } })
         : router.navigate({ to: "/projects/$id/setup", params: { id: p.id }, search: { tab: "cases" } });
@@ -205,7 +196,7 @@ function NewProject({ onClose }: { onClose: () => void }) {
     <Modal title={tr("New project")} onClose={onClose}>
       <form className="form" onSubmit={(e) => {
         e.preventDefault();
-        create.mutate();
+        create.mutate({ name, example: example?.id, agentUrl: from === "agent" ? agentUrl : undefined, project: importing ? file : undefined });
       }}>
         <fieldset>
           <legend>{tr("What do you want to test?")}</legend>
