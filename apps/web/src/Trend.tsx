@@ -7,23 +7,12 @@ const rate = (p: Point) => (p.total > 0 ? p.passing / p.total : 0);
 const x = (i: number, count: number) => (count > 1 ? (i / (count - 1)) * 100 : 50);
 const line = (points: Point[]) => points.map((p, i) => `${i ? "L" : "M"}${x(i, points.length).toFixed(2)} ${((1 - rate(p)) * 100).toFixed(2)}`).join("");
 
-/** How the latest versions did, at a glance, next to a number that says it in full. */
-export function Spark({ points }: { points: Point[] }) {
-  const ran = points.filter((p) => p.total > 0);
-  if (ran.length < 2) return null;
-  return (
-    <svg className="spark" viewBox="0 -8 100 116" preserveAspectRatio="none" aria-hidden="true">
-      <path d={line(ran)} vectorEffect="non-scaling-stroke" />
-    </svg>
-  );
-}
-
 const SHOWN = 30;
 
-/** The share of tests that pass in each version. The results table below has the same numbers. */
-export function Trend({ points, onPick }: { points: Point[]; onPick: (n: number) => void }) {
+/** The share of tests that pass in each version, once there are more than the table below shows. */
+export function Trend({ points, columns, onPick }: { points: Point[]; columns: number; onPick: (n: number) => void }) {
   const ran = points.filter((p) => p.total > 0).slice(-SHOWN);
-  if (ran.length < 3) return null; // with two, the summary already says it
+  if (ran.length <= columns) return null;
   return (
     <figure className="trend">
       <figcaption>{tr("Tests that pass, by version")}</figcaption>
@@ -36,7 +25,7 @@ export function Trend({ points, onPick }: { points: Point[]; onPick: (n: number)
             <button
               key={p.n}
               type="button"
-              data-last={i === ran.length - 1 || undefined}
+              data-edge={i === 0 ? "start" : i === ran.length - 1 ? "end" : undefined}
               data-side={i < ran.length / 3 ? "start" : i >= (ran.length * 2) / 3 ? "end" : undefined}
               style={{ "--x": `${x(i, ran.length)}%`, "--y": rate(p), "--w": `${100 / ran.length}%` } as CSSProperties}
               onClick={() => onPick(p.n)}
@@ -46,7 +35,6 @@ export function Trend({ points, onPick }: { points: Point[]; onPick: (n: number)
               <span aria-hidden="true"><b>{p.passing}/{p.total}</b> v{p.n}</span>
             </button>
           ))}
-          <b className="trend-now" aria-hidden="true" style={{ "--y": rate(ran.at(-1)!) } as CSSProperties}>{Math.round(rate(ran.at(-1)!) * 100)}%</b>
         </div>
       </div>
       <p className="trend-ends" aria-hidden="true"><span>v{ran[0]!.n}</span><span>v{ran.at(-1)!.n}</span></p>

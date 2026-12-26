@@ -16,7 +16,7 @@ test("the tokens say when they are loading, failed or empty", async ({ page }) =
   await expect(failed).toBeVisible();
   status = 200;
   await failed.getByRole("button", { name: "Try again" }).click();
-  await expect(page.getByText("There are no tokens yet.")).toBeVisible();
+  await expect(page.getByText("With a token, GitHub Actions can publish")).toBeVisible();
   await expect(failed).toBeHidden();
 });
 
@@ -91,7 +91,7 @@ test("a deleted project leaves the menu and the list", async ({ page, request })
   const { id } = await copyExample(request, name);
   const asked: string[] = [];
   await page.goto(`/projects/${id}/setup?tab=settings`);
-  await page.getByRole("button", { name: "Delete", exact: true }).click();
+  await page.getByRole("button", { name: "Delete the project" }).click();
   page.on("request", (r) => r.method() === "GET" && asked.push(new URL(r.url()).pathname));
   await page.getByRole("alertdialog").getByRole("button", { name: "Delete" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Projects" })).toBeVisible();

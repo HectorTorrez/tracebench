@@ -18,7 +18,7 @@ import { Loading } from "./Loading";
 import { ProjectsPage } from "./Projects";
 import { OutOfDate, Refreshing } from "./QueryState";
 import { setTheme, useTheme } from "./theme";
-import { Confirm, Icon, KEYS, Picker, ProjectMark, Segments, type Tab } from "./ui";
+import { Confirm, Hint, Icon, KEYS, Picker, Segments, type Tab } from "./ui";
 import { tr, lang, onLang, setLang, useLang, type Lang } from "./i18n";
 
 // Only the first page comes with the app. The others arrive when a link to them is pointed at.
@@ -54,15 +54,15 @@ function App() {
         <SideProjects />
         <div className="side-foot">
           {config.workspace && (
-            <p className="workspace" title={config.workspace.root}>
+            <p title={config.workspace.root}>
               <span>{tr("Local workspace")}</span>
               <code>{config.workspace.name}</code>
             </p>
           )}
-          <p className="model">
-            <span>{tr("Model")}</span>
-            {config.simulated ? tr("Simulated, free") : config.model}
-          </p>
+          <div>
+            <span>{tr("Model")}{config.simulated && <Hint>{tr("The simulated model is free and always answers the same. Its times and costs are estimates.")}</Hint>}</span>
+            {config.simulated ? tr("Simulated") : config.model}
+          </div>
         </div>
         <Prefs />
       </aside>
@@ -202,9 +202,7 @@ function SideProjects() {
       <h2>{tr("Your projects")}</h2>
       {projects.data.map((p) => (
         <Link key={p.id} to="/projects/$id" params={{ id: p.id }}>
-          <ProjectMark name={p.name} />
           <span>{p.name}</span>
-          {p.current > 0 && <small data-ok={p.passing === p.cases}>{p.passing}/{p.cases}</small>}
         </Link>
       ))}
     </nav>
@@ -242,6 +240,7 @@ const projects = createRoute({
 const bench = createRoute({
   getParentRoute: () => root,
   path: "/projects/$id",
+  validateSearch: (s: Record<string, unknown>): { show?: "failing" | "changed" } => (s.show === "failing" || s.show === "changed" ? { show: s.show } : {}),
   loader: ({ params: { id } }) => void client.prefetchQuery(projectQuery(id)),
   component: page(() => import("./Bench"), "BenchRoute"),
 });

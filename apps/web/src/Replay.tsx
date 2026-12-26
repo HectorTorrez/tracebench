@@ -1,5 +1,5 @@
 import { Link, useParams, useRouter, useSearch } from "@tanstack/react-router";
-import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { cost, count, drafts, modelOf, ms, passed, type Span, type Tool, type Trace } from "./api";
@@ -13,25 +13,12 @@ import { useRun } from "./run";
 import { Failed } from "./Failed";
 import { Loading } from "./Loading";
 import { HowToRun } from "./setup/HowToRun";
-import { confirm, Icon, type IconName, Status } from "./ui";
+import { type Decision, describe, firstStep, parse, pretty, StepIcon } from "./step";
+import { confirm, Icon, Status } from "./ui";
 import { PromptDiff } from "./Versions";
 import { tr, fromServer } from "./i18n";
 
-type Decision = { thought?: string; call?: { name: string; args: Record<string, unknown> }; reply?: string };
 type Message = { role: string; name?: string; content: string };
-
-function parse<T>(text: string): T | null {
-  try {
-    return JSON.parse(text) as T;
-  } catch {
-    return null;
-  }
-}
-
-const pretty = (text: string) => {
-  const v = parse<unknown>(text);
-  return v !== null && typeof v === "object" ? JSON.stringify(v, null, 2) : text;
-};
 
 /** Extracts plain text from an OTLP message's content or parts field. */
 function partText(v: unknown): string {
@@ -82,21 +69,6 @@ function receivedPrompt(trace: Trace, span?: Span): string {
 
 const canForkReceived = (span: Span) => span.kind === "llm" && span.input.trim() !== "";
 
-const ICONS: Partial<Record<Span["kind"], IconName>> = { llm: "model", tool: "tool", agent: "account" };
-
-/** One line that says what a step did. */
-function describe(s: Span, demo: boolean): ReactNode {
-  if (s.kind === "tool") return <>{tr("Ran")} <code>{s.name.replace("execute_tool ", "")}</code></>;
-  if (demo && s.kind === "llm") {
-    const d = parse<Decision>(s.output);
-    if (d?.call) return <>{tr("Decided to use")} <code>{d.call.name}</code></>;
-    return d?.reply ? tr("Replied to the user") : tr("Stopped without a reply");
-  }
-  if (demo && s.name === "reply") return s.status === "error" ? tr("The agent failed") : tr("Replied to the user");
-  if (s.kind === "llm") return <>{tr("Asked the model")} <code>{s.name.replace("chat ", "")}</code></>;
-  return s.name;
-}
-
 function depths(spans: Span[]) {
   const byId = new Map(spans.map((s) => [s.id, s]));
   return new Map(spans.map((s) => {
@@ -144,8 +116,7 @@ function ReplayPage({ id }: { id: string }) {
 function Replay({ trace }: { trace: Trace }) {
   const { spans } = trace;
   const demo = trace.source === "demo";
-  // The demo root only wraps the run, so the replay starts at the first real step.
-  const first = demo ? 1 : 0;
+  const first = firstStep(trace);
   const last = spans.length - 1;
   const culprit = culpritOf(trace);
   const asked = useSearch({ from: "/traces/$id" }).step;
@@ -259,7 +230,6 @@ function Replay({ trace }: { trace: Trace }) {
   });
 
   if (!span) return <p className="notice">{tr("This trace has no steps yet.")}</p>;
-  const failure = demo ? undefined : spans.find((s) => s.id === culprit);
   const inspector = <Inspector key={span.id} trace={trace} span={span} fork={fork} />;
   const total = Math.max(trace.durationMs, 1);
 
@@ -269,14 +239,14 @@ function Replay({ trace }: { trace: Trace }) {
         <div>
           <p className="crumb">
             {trace.projectId ? <Link to="/projects/$id" params={{ id: trace.projectId }}>{bench?.project.name ?? tr("Project")}</Link> : <Link to="/traces">{tr("Traces")}</Link>}
-            {trace.forkedFrom && <> / <Link to="/traces/$id" params={{ id: trace.forkedFrom }}>{tr("Original run")}</Link></>}
+            {trace.forkedFrom && <Link to="/traces/$id" params={{ id: trace.forkedFrom }}>{tr("Original run")}</Link>}
           </p>
           <h1 className="line-clamp-4" title={trace.name}>{trace.name || tr("Unnamed run")}</h1>
           <p className="facts">
             {trace.checks.length > 0 ? <Status ok={passed(trace)} /> : trace.status === "error" && <Status ok={false}>{tr("Had an error")}</Status>}
             {version !== undefined && <span>{tr("Test run in v{0}", version)}</span>}
             {trace.attempt && attempts && <span>{tr("Attempt {0} of {1}", trace.attempt, attempts.length)}</span>}
-            {demo && <span>{fromServer(modelOf(trace))}</span>}
+            {demo && !modelOf(trace).endsWith(" (simulated)") && <span>{fromServer(modelOf(trace))}</span>}
             <span>{ms(trace.durationMs)}</span>
             {trace.tokensIn + trace.tokensOut > 0 && <span>{count(trace.tokensIn + trace.tokensOut)} {tr("tokens")}</span>}
             {cost([trace]) && <span>{cost([trace])}</span>}
@@ -292,7 +262,7 @@ function Replay({ trace }: { trace: Trace }) {
           <Button type="button" variant="outline" disabled={share.isPending} onClick={() => share.mutate({ kind: "trace", targetId: trace.id })}>
             <Icon name="share" /> {share.isPending ? tr("Sharing…") : tr("Share")}
           </Button>
-          {!demo && <Button type="button" onClick={() => setTesting(true)}>{tr("Create a test from this run")}</Button>}
+          {!demo && <Button type="button" variant={fork.text === null ? "default" : "outline"} onClick={() => setTesting(true)}>{tr("Create a test from this run")}</Button>}
         </div>
       </header>
       {testing && <NewCase traceId={trace.id} onClose={() => setTesting(false)} />}
@@ -301,7 +271,7 @@ function Replay({ trace }: { trace: Trace }) {
         <nav className="attempts" aria-label={tr("Attempts ({0} of {1} passed)", stats.passed, stats.total)}>
           <span className="fine">
             {tr("Attempts ({0} of {1} passed)", stats.passed, stats.total)}
-            {isUnstable(stats) && <> · <b className="warn">{tr("unstable")}</b></>}
+            {isUnstable(stats) && <b className="warn">{tr("unstable")}</b>}
           </span>
           <div className="attempts-list">
             {attempts.map((a, i) => (
@@ -323,15 +293,6 @@ function Replay({ trace }: { trace: Trace }) {
       )}
 
       {trace.forkedFrom && <Comparison key={trace.id} fork={trace} />}
-      {failure && (
-        <div className="compare" data-ok="false">
-          <div>
-            <strong>{tr("A step returned an error")}</strong>
-            <p>{failure.name}</p>
-          </div>
-          <Button type="button" variant="outline" onClick={() => jump(spans.indexOf(failure))}>{tr("Go to step")}</Button>
-        </div>
-      )}
       {(trace.checks.length > 0 || (demo && spans[0])) && (
         <div className="brief">
           {demo && spans[0] && (
@@ -349,7 +310,7 @@ function Replay({ trace }: { trace: Trace }) {
                     <Icon name={c.pass ? "pass" : "fail"} />
                     <div>
                       {fromServer(c.label)}<span className="sr-only">{c.pass ? tr(": passed") : tr(": failed")}</span>
-                      {!c.pass && <p>{tr("What happened:")} {fromServer(c.got)}</p>}
+                      {!c.pass && <p>{fromServer(c.got)}</p>}
                     </div>
                     {!c.pass && c.spanId && (
                       <Button type="button" variant="outline" size="xs" onClick={() => jump(spans.findIndex((s) => s.id === c.spanId))}>{tr("Go to step")}</Button>
@@ -388,7 +349,7 @@ function Replay({ trace }: { trace: Trace }) {
                     go(i);
                   }}
                 >
-                  <span className="mark"><Icon name={s.id === culprit || s.status === "error" ? "fail" : ICONS[s.kind] ?? "other"} /></span>
+                  <span className="mark"><StepIcon span={s} wrong={s.id === culprit || s.status === "error"} /></span>
                   <span className="what">
                     <span title={s.name}>{describe(s, demo)}</span>
                     {s.id === culprit && s.status !== "error" && <small className="bad">{tr("Went wrong here")}</small>}
@@ -404,7 +365,7 @@ function Replay({ trace }: { trace: Trace }) {
               </li>
             ))}
           </ol>
-          {demo && trace.setup?.tools.some((t) => t.effect) && <Effects spans={spans.slice(0, step + 1)} tools={trace.setup?.tools ?? []} />}
+          {demo && <Effects spans={spans.slice(0, step + 1)} tools={trace.setup?.tools ?? []} />}
         </section>
         {!inline && inspector}
       </div>
@@ -416,19 +377,18 @@ function Replay({ trace }: { trace: Trace }) {
 function Effects({ spans, tools }: { spans: Span[]; tools: Tool[] }) {
   const changing = new Set(tools.filter((t) => t.effect).map((t) => t.name));
   const calls = spans.filter((s) => s.kind === "tool" && s.status === "ok" && changing.has(s.name));
+  if (calls.length === 0) return null;
   return (
     <div className="effects">
       <h2>{tr("Changes made up to this step")}</h2>
-      {calls.length === 0 ? <p className="fine">{tr("Nothing yet")}</p> : (
-        <ul>
-          {calls.map((s) => (
-            <li key={s.id}>
-              <code>{s.name}</code>
-              <span>{Object.entries(parse<Record<string, unknown>>(s.input) ?? {}).map(([k, v]) => `${k}: ${v !== null && typeof v === "object" ? JSON.stringify(v) : v}`).join(", ")}</span>
-            </li>
-          ))}
-        </ul>
-      )}
+      <ul>
+        {calls.map((s) => (
+          <li key={s.id}>
+            <code>{s.name}</code>
+            <span>{Object.entries(parse<Record<string, unknown>>(s.input) ?? {}).map(([k, v]) => `${k}: ${v !== null && typeof v === "object" ? JSON.stringify(v) : v}`).join(", ")}</span>
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }
@@ -528,7 +488,7 @@ function Inspector({ trace, span, fork }: { trace: Trace; span: Span; fork: Fork
         <>
           {span.input && <><h3>{tr("Input")}</h3><pre>{pretty(span.input)}</pre></>}
           {span.output && <><h3>{span.status === "error" ? tr("Error") : tr("Output")}</h3><pre>{pretty(span.output)}</pre></>}
-          {!span.input && !span.output && <p className="fine">{tr("This span carries no input or output.")}</p>}
+          {!span.input && !span.output && <p className="fine">{tr("This step has no input or output.")}</p>}
           {span.kind === "llm" && <p className="fine">{tr("{0} tokens in, {1} out", count(span.tokensIn), count(span.tokensOut))}</p>}
           {!demo && span.attrs && Object.keys(span.attrs).length > 0 && (
             <details><summary>{tr("Attributes")}</summary><pre>{JSON.stringify(span.attrs, null, 2)}</pre></details>
@@ -595,7 +555,8 @@ function ForkEditor({ trace, fork, prompt }: { trace: Trace; fork: Fork; prompt:
   }, [text !== null]);
   if (text === null) {
     return (
-      <Button type="button" className="justify-self-start" onClick={() => {
+      // A received trace and a run made here have their main action elsewhere on the page.
+      <Button type="button" variant={trace.source === "demo" && !trace.forkedFrom ? "default" : "outline"} className="justify-self-start" onClick={() => {
         opened.current = true;
         setText(prompt);
       }}>{tr("Try another prompt from here")}</Button>
@@ -604,7 +565,6 @@ function ForkEditor({ trace, fork, prompt }: { trace: Trace; fork: Fork; prompt:
   const changed = text.trim() !== prompt.trim();
   return (
     <div className="fork" ref={box}>
-      <p className="fine">{tr("The steps before this one stay as they happened. The model continues from here with your prompt.")}</p>
       {trace.source !== "demo" && <HowToRun />}
       <PromptEditor
         example={trace.setup?.example}

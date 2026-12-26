@@ -1,4 +1,4 @@
-.PHONY: start build web test test-api test-web test-e2e smoke dev dev-api dev-web
+.PHONY: start downloads build web test test-api test-web test-e2e smoke dev dev-api dev-web
 
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 
@@ -11,6 +11,10 @@ build: web
 	cp -R apps/web/dist/. apps/api/static/dist/
 	mkdir -p bin
 	go build -C apps/api -ldflags "-X main.version=$(VERSION)" -o ../../bin/tracebench .
+
+# The commands that a server offers to its people: DOWNLOADS=bin/downloads ./bin/tracebench
+downloads: build
+	./scripts/downloads.sh "$(VERSION)"
 
 web:
 	pnpm install --frozen-lockfile --prefer-offline

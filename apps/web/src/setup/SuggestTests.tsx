@@ -6,7 +6,7 @@ import type { Suggestion } from "../api";
 import { useConfig } from "../data/account";
 import { useSuggestTests } from "../data/projects";
 import { plural, tr } from "../i18n";
-import { Icon, Modal, ModalClose } from "../ui";
+import { Modal, ModalClose } from "../ui";
 import { checkText } from "./CheckEditor";
 import type { ToolDraft } from "./draft";
 
@@ -44,11 +44,11 @@ export function SuggestTests({ projectId, tools, external, saved, onAdd, onClose
     <Modal title={tr("Suggest tests")} wide={!!list?.length} onClose={onClose}>
       {/* Not a form: this opens from inside the project's one. */}
       <div className="form" onInput={(e) => e.stopPropagation()}>
-        {!list && <p>{tr("A model reads the prompt, the tools and the tests you have, and proposes the ones that are missing. You choose which to add.")}</p>}
+        {!list && <p>{tr("A model proposes the tests that are missing. You choose which to add.")}</p>}
         {config?.simulated ? (
           <p className="callout">
             {tr("The simulated model can't suggest tests: this needs a real one.")}{" "}
-            {config.accounts ? <Link to="/account" className="underline">{tr("Account")}</Link> : tr("Restart TraceBench with MODEL set, such as MODEL=claude-opus-5-6.")}
+            {config.accounts ? <Link to="/account" className="underline">{tr("Account")}</Link> : tr("Restart TraceBench with MODEL set, such as MODEL=claude-opus-5-6, or MODEL=claude-code/claude-opus-5-6 to use your Claude Code session without a key.")}
           </p>
         ) : !list && <p className="fine">{tr("It makes one request to {0}, which may cost money. No test runs.", config?.model ?? "")}</p>}
         {!saved && !list && !suggest.isPending && <p className="callout">{tr("Your last changes aren't saved yet. Fill in the required fields first.")}</p>}
@@ -89,7 +89,7 @@ export function SuggestTests({ projectId, tools, external, saved, onAdd, onClose
           <ModalClose variant="outline">{tr("Cancel")}</ModalClose>
           {list?.length
             ? <ModalClose disabled={chosen.length === 0} onClick={() => onAdd(chosen)}>{tr("Add {0}", plural(chosen.length, "test"))}</ModalClose>
-            : <Button type="button" disabled={!config || config.simulated || !saved || suggest.isPending} onClick={ask}><Icon name="model" /> {suggest.isPending ? tr("Thinking…") : suggest.error || list ? tr("Try again") : tr("Suggest")}</Button>}
+            : <Button type="button" disabled={!config || config.simulated || !saved || suggest.isPending} onClick={ask}>{suggest.isPending ? tr("Thinking…") : suggest.error || list ? tr("Try again") : tr("Suggest")}</Button>}
         </footer>
       </div>
     </Modal>

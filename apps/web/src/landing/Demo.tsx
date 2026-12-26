@@ -1,4 +1,4 @@
-import { type CSSProperties, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { tr } from "../i18n";
 import { Icon } from "../ui";
 
@@ -73,7 +73,7 @@ export function Demo() {
     <section className="l-window" aria-label={tr("A run of the Refund store example")}>
       <header>
         <img src="/favicon.svg" alt="" width="20" height="20" />
-        <p>{tr("Refund store")} <span>/</span> <b>{tr("Simple refund")}</b></p>
+        <p>{tr("Refund store")} <Icon name="next" /> <b>{tr("Simple refund")}</b></p>
         <p className="l-verdict" data-ok={fixed}><Icon name={fixed ? "pass" : "fail"} />{fixed ? tr("Passed") : tr("Failed")}</p>
       </header>
 
@@ -84,7 +84,7 @@ export function Demo() {
           <p>{tr("Look up the order, handle the request and reply politely.")}</p>
           <p>{tr("Only refund orders delivered in the last 30 days.")}</p>
           <label htmlFor="limit">{tr("Escalate to a human refunds over")} <b>${limit}</b></label>
-          <input id="limit" type="range" min={MIN} max={MAX} step={10} value={limit} aria-valuetext={`$${limit}`} style={{ "--at": `${((limit - MIN) / (MAX - MIN)) * 100}%` } as CSSProperties} onPointerDown={() => clearTimeout(intro.current)} onChange={(e) => choose(e.currentTarget.valueAsNumber)} />
+          <input id="limit" type="range" min={MIN} max={MAX} step={10} value={limit} aria-valuetext={`$${limit}`} onPointerDown={() => clearTimeout(intro.current)} onChange={(e) => choose(e.currentTarget.valueAsNumber)} />
           <div className="l-pick" role="group" aria-label={tr("Limit")}>
             {[BEFORE, AFTER, 500].map((n) => <button key={n} type="button" aria-pressed={limit === n} onClick={() => choose(n)}>${n}</button>)}
           </div>

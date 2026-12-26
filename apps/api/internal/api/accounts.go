@@ -119,6 +119,9 @@ func (s *Server) modelFor(r *http.Request) (agent.Model, error) {
 	if u.Model == "" {
 		return s.model, nil
 	}
+	if agent.UsesSession(u.Model) {
+		return s.computers.model(u.ID, u.Model), nil
+	}
 	key, err := s.store.As(u.ID).ModelKey(r.Context())
 	if err != nil {
 		return nil, err
@@ -326,6 +329,16 @@ func (s *Server) setModel(r *http.Request) (any, error) {
 	if in.Model == "" {
 		return map[string]bool{"ok": true}, s.personal(r).SetModel(r.Context(), "", "")
 	}
+	if agent.UsesSession(in.Model) {
+		c := s.computers.of(userOf(r).ID)
+		if c == nil {
+			return nil, httpError{http.StatusUnprocessableEntity, errNoComputer}
+		}
+		if !slices.Contains(c.models, in.Model) {
+			return nil, httpError{http.StatusUnprocessableEntity, "the connected computer can't use this model"}
+		}
+		return map[string]bool{"ok": true}, s.personal(r).SetModel(r.Context(), in.Model, "")
+	}
 	if !slices.Contains(agent.ClaudeModels(), in.Model) {
 		return nil, httpError{http.StatusBadRequest, "there is no such model"}
 	}
@@ -365,5 +378,9 @@ func (s *Server) deleteAccount(r *http.Request) (any, error) {
 	if err := s.stopJobs(r.Context(), errStopped, func(j *job) bool { return j.user == user }); err != nil {
 		return nil, err
 	}
-	return map[string]bool{"ok": true}, s.personal(r).DeleteUser(r.Context())
+	if err := s.personal(r).DeleteUser(r.Context()); err != nil {
+		return nil, err
+	}
+	s.computers.drop(user, "")
+	return map[string]bool{"ok": true}, nil
 }

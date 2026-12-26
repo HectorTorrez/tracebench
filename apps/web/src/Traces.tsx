@@ -13,7 +13,7 @@ import { useArrivingTraces, useDeleteTraces, useTraces } from "./data/traces";
 import { NewCase } from "./NewCase";
 import { Failed } from "./Failed";
 import { Loading } from "./Loading";
-import { confirm, Copy, Empty, Modal, ModalClose, Page, Picker, Segments, Status } from "./ui";
+import { confirm, Copy, Empty, Modal, ModalClose, Icon, Page, Picker, Segments, Status } from "./ui";
 import { tr, lang } from "./i18n";
 
 export function TracesPage() {
@@ -75,7 +75,6 @@ function Traces({ received }: { received: boolean }) {
   return (
     <Page
       title={tr("Traces")}
-      about={tr("Everything an agent did in one run, step by step.")}
       actions={received ? <Button type="button" variant={list?.length || filtered ? "outline" : "default"} onClick={() => setConnecting(true)}>{tr("Send traces from your agent")}</Button> : undefined}
     >
       <nav className="tabs" aria-label={tr("Traces")}>
@@ -124,25 +123,21 @@ function Traces({ received }: { received: boolean }) {
                   <TableHead>{received ? tr("Agent run") : tr("Test")}</TableHead>
                   <TableHead className="extra">{tr("Result")}</TableHead>
                   {!received && <TableHead>{tr("Project")}</TableHead>}
-                  <TableHead className="extra text-right">{tr("Steps")}</TableHead>
                   <TableHead className="extra text-right">{tr("Time")}</TableHead>
-                  <TableHead className="extra text-right">{tr("Tokens")}</TableHead>
                   <TableHead className="extra">{tr("When")}</TableHead>
-                  {received && <TableHead><span className="sr-only">{tr("Actions")}</span></TableHead>}
+                  <TableHead><span className="sr-only">{tr("Actions")}</span></TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {list.filter((t) => !remove.deleting.has(t.id)).map((t) => (
                   <TableRow key={t.id}>
                     {received && <TableCell className="pick-cell"><Checkbox aria-label={tr("Select {0}", t.name || tr("Unnamed run"))} checked={picked.has(t.id)} onCheckedChange={(on) => toggle(t.id, on === true)} /></TableCell>}
-                    <TableCell className="min-w-32 whitespace-normal [overflow-wrap:anywhere]"><Link to="/traces/$id" params={{ id: t.id }} className="line-clamp-3" title={t.name}>{t.name || tr("Unnamed run")}</Link><small><Result t={t} /> {ago(t.createdAt)}</small></TableCell>
+                    <TableCell className="min-w-32 whitespace-normal [overflow-wrap:anywhere]"><Link to="/traces/$id" params={{ id: t.id }} className="row-link" title={t.name}><span className="line-clamp-3">{t.name || tr("Unnamed run")}</span></Link><small><Result t={t} /> {ago(t.createdAt)}</small></TableCell>
                     <TableCell className="extra"><Result t={t} /></TableCell>
                     {!received && <TableCell className="min-w-28 whitespace-normal [overflow-wrap:anywhere]">{t.projectId ? <>{names.get(t.projectId)}{t.forkedFrom && ` (${tr("another prompt tried")})`}</> : t.forkedFrom ? tr("Received trace (another prompt tried)") : ""}</TableCell>}
-                    <TableCell className="extra text-right">{count(t.spanCount)}</TableCell>
                     <TableCell className="extra text-right">{ms(t.durationMs)}</TableCell>
-                    <TableCell className="extra text-right">{t.tokensIn + t.tokensOut > 0 ? count(t.tokensIn + t.tokensOut) : "–"}</TableCell>
                     <TableCell className="extra" title={new Date(t.createdAt).toLocaleString(lang)}>{ago(t.createdAt)}</TableCell>
-                    {received && <TableCell className="text-right"><Button type="button" variant="outline" size="sm" aria-label={tr("Create test: {0}", t.name || tr("Unnamed run"))} onClick={() => setTesting(t.id)}>{tr("Create test")}</Button></TableCell>}
+                    <TableCell><div className="row-end">{received && <Button type="button" variant="outline" size="sm" aria-label={tr("Create test: {0}", t.name || tr("Unnamed run"))} onClick={() => setTesting(t.id)}>{tr("Create test")}</Button>}<Icon name="next" /></div></TableCell>
                   </TableRow>
                 ))}
               </TableBody>
@@ -202,15 +197,14 @@ function Connect({ onClose }: { onClose: () => void }) {
           </>
         ) : (
           <>
-            <p>{tr("Set these variables where your agent runs. They work with any OpenTelemetry SDK that exports over HTTP.")}</p>
+            <p>{tr("Set these variables where your agent runs:")}</p>
             <Copy text={env} />
           </>
         )}
         {accounts && <p>{tr("Create your trace key in")} <Link to="/account">{tr("Account")}</Link>.</p>}
         {!example && <p className="fine">
-          {tr("Protobuf and JSON both work; gRPC doesn't. If TraceBench is the only place your agent reports to, you can set {0} instead.", `OTEL_EXPORTER_OTLP_ENDPOINT=${location.origin}`)}
+          {tr("Protobuf and JSON both work; gRPC doesn't. Turn on content capture in your SDK so the messages come too.")}
         </p>}
-        {!example && <p className="fine">{tr("Steps with")} <code>gen_ai.*</code> {tr("attributes are recognised as model and tool steps. Turn on content capture in your SDK so the messages come too.")}</p>}
         {!accounts && !example && (
           <>
             <p>{tr("No agent at hand? Send a sample trace from the TraceBench folder:")}</p>

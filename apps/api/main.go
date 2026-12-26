@@ -33,7 +33,7 @@ var version = "dev"
 func main() {
 	if len(os.Args) > 1 {
 		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-		app := cli.App{Version: version, Model: chooseModel, Getenv: os.Getenv, Stdout: os.Stdout, Stderr: os.Stderr}
+		app := cli.App{Version: version, Model: chooseModel, Getenv: os.Getenv, Stdin: os.Stdin, Stdout: os.Stdout, Stderr: os.Stderr}
 		code := app.Run(ctx, os.Args[1:])
 		stop()
 		os.Exit(code)
@@ -102,9 +102,15 @@ func run() error {
 		mode = model.Name()
 	}
 
+	if dir := os.Getenv("DOWNLOADS"); dir != "" {
+		if err := srv.SetDownloads(dir); err != nil {
+			return err
+		}
+	}
 	srv.AllowedHosts = strings.FieldsFunc(os.Getenv("ALLOWED_HOSTS"), func(c rune) bool { return c == ',' || c == ' ' })
 
 	hs := &http.Server{Handler: srv.Handler(), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 30 * time.Second, IdleTimeout: 2 * time.Minute}
+	hs.RegisterOnShutdown(srv.Disconnect) // they wait for work, which would delay the stop
 	served := make(chan error, 1)
 	go func() { served <- hs.Serve(ln) }()
 	if abs, err := filepath.Abs(dbPath); err == nil {

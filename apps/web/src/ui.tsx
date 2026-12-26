@@ -1,9 +1,9 @@
 import { Link } from "@tanstack/react-router";
 import { cn } from "cn";
 import {
-  CheckIcon, ChevronLeftIcon, ChevronRightIcon, CircleIcon, CopyIcon, DownloadIcon, FolderIcon, LanguagesIcon, ListTreeIcon, MonitorIcon, MoonIcon, PauseIcon, PlayIcon, PlusIcon, SearchIcon, Share2Icon, SparkleIcon, SunIcon, Trash2Icon, UploadIcon, UserIcon, UsersIcon, WrenchIcon, XIcon,
+  BotIcon, BrainIcon, CheckIcon, ChevronLeftIcon, ChevronRightIcon, CircleIcon, CircleQuestionMarkIcon, CopyIcon, DownloadIcon, FolderIcon, LanguagesIcon, LightbulbIcon, ListTreeIcon, MonitorIcon, MoonIcon, PauseIcon, PlayIcon, PlusIcon, SearchIcon, Share2Icon, SunIcon, Trash2Icon, UploadIcon, UserIcon, UsersIcon, WrenchIcon, XIcon,
 } from "lucide-react";
-import { Slot } from "radix-ui";
+import { Slot, Tooltip } from "radix-ui";
 import { type ComponentProps, type ReactNode, useEffect, useId, useRef, useState } from "react";
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
@@ -14,8 +14,7 @@ import { Dialog, DialogClose, DialogContent, DialogHeader, DialogTitle } from "@
 import { Label } from "@/components/ui/label";
 import { RadioGroupItem } from "@/components/ui/radio-group";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { type Config, hostOf } from "./api";
-import { useConfig } from "./data/account";
+import type { Config } from "./api";
 import { tr, plural } from "./i18n";
 
 const ICONS = {
@@ -24,7 +23,7 @@ const ICONS = {
   prev: ChevronLeftIcon, next: ChevronRightIcon, play: PlayIcon, pause: PauseIcon,
   search: SearchIcon, light: SunIcon, dark: MoonIcon, system: MonitorIcon, language: LanguagesIcon,
   copy: CopyIcon, download: DownloadIcon, upload: UploadIcon, trash: Trash2Icon,
-  model: SparkleIcon, tool: WrenchIcon, other: CircleIcon,
+  model: BrainIcon, agent: BotIcon, tool: WrenchIcon, other: CircleIcon, suggest: LightbulbIcon,
 } as const;
 export type IconName = keyof typeof ICONS;
 
@@ -33,9 +32,26 @@ export function Icon({ name }: { name: IconName }) {
   return <Shape className="icon" aria-hidden="true" />;
 }
 
-/** The first letter of a project, to tell one from another in a list. The style draws it, so
- * it isn't part of the heading's text, which names the browser tab. */
-export const ProjectMark = ({ name }: { name: string }) => <i className="project-mark" aria-hidden="true" data-letter={[...name.trim()][0]?.toUpperCase()} />;
+/** An explanation that few people need, one hover, focus or tap away. */
+export function Hint({ children }: { children: string }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <Tooltip.Provider delayDuration={150}>
+      <Tooltip.Root open={open} onOpenChange={setOpen}>
+        <Tooltip.Trigger asChild>
+          {/* A tap has no hover, so it opens it too instead of closing it. */}
+          <button type="button" className="hint" aria-label={children} onPointerDown={(e) => e.preventDefault()} onClick={(e) => {
+            e.preventDefault();
+            setOpen(true);
+          }}><CircleQuestionMarkIcon aria-hidden="true" /></button>
+        </Tooltip.Trigger>
+        <Tooltip.Portal>
+          <Tooltip.Content className="hint-text" sideOffset={6} collisionPadding={12}>{children}</Tooltip.Content>
+        </Tooltip.Portal>
+      </Tooltip.Root>
+    </Tooltip.Provider>
+  );
+}
 
 /** How this keyboard names its keys. */
 export const KEYS = /Mac|iPhone|iPad/.test(navigator.platform) ? { command: "⌘", run: "⌘↵" } : { command: "Ctrl ", run: "Ctrl ↵" };
@@ -58,8 +74,10 @@ export function Segments<T extends string>({ label, value, onChange, options }: 
   );
 }
 
+/** Only what went wrong stands out as a badge. */
 export function Status({ ok, children }: { ok: boolean; children?: ReactNode }) {
-  return <Badge variant={ok ? "success" : "failure"} className="text-[13px]"><Icon name={ok ? "pass" : "fail"} />{children ?? (ok ? tr("Passed") : tr("Failed"))}</Badge>;
+  if (ok) return <span className="status-ok"><Icon name="pass" />{children ?? tr("Passed")}</span>;
+  return <Badge variant="failure" className="text-[13px]"><Icon name="fail" />{children ?? tr("Failed")}</Badge>;
 }
 
 /** One block per test: passing, failing, and not run as it is now. */
@@ -74,6 +92,17 @@ export function Score({ passing, current, cases }: { passing: number; current: n
     <span className="score" role="img" aria-label={label}>
       {Array.from({ length: cases }, (_, i) => <i key={i} data-state={i < passing ? "pass" : i < current ? "fail" : "none"} />)}
     </span>
+  );
+}
+
+/** The first items of a list that can be long, and the rest when asked. */
+export function Capped<T>({ items, limit, children }: { items: T[]; limit: number; children: (item: T) => ReactNode }) {
+  const [all, setAll] = useState(false);
+  return (
+    <>
+      {(all ? items : items.slice(0, limit)).map(children)}
+      {!all && items.length > limit && <li><Button type="button" variant="ghost" size="sm" onClick={() => setAll(true)}>{tr("Show {0} more", items.length - limit)}</Button></li>}
+    </>
   );
 }
 
@@ -126,25 +155,18 @@ export const canRun = (p: { example?: string; agentUrl?: string }, config: Confi
 export type Tab = "cases" | "tools" | "settings";
 
 /** What every screen of a project has on top. */
-export function ProjectHead({ id, name, example, agentUrl, cases, tools, filePath, promptFile }: {
-  id: string; name: string; example?: string; agentUrl?: string; cases: number; tools: number; filePath?: string; promptFile?: string;
-}) {
-  const config = useConfig();
-  const runner = agentUrl ? tr("your agent at {0}", hostOf(agentUrl)) : config?.simulated ? tr("the simulated model") : config?.model;
-  const tab = (to: Tab, label: string, n?: number) => (
-    <Link to="/projects/$id/setup" params={{ id }} search={{ tab: to }} activeOptions={{ includeSearch: true }}>
-      {label}{n !== undefined && <span className="count">{n}</span>}
-    </Link>
+export function ProjectHead({ id, name, filePath, promptFile }: { id: string; name: string; filePath?: string; promptFile?: string }) {
+  const tab = (to: Tab, label: string) => (
+    <Link to="/projects/$id/setup" params={{ id }} search={{ tab: to }} activeOptions={{ includeSearch: true }}>{label}</Link>
   );
   return (
     <header className="project-head">
-      <p className="crumb"><Link to="/">{tr("Projects")}</Link>{filePath && <> / <code className="file-tag">{filePath}</code>{promptFile && <> · <code className="file-tag">{promptFile}</code></>}</>}</p>
-      <h1><ProjectMark name={name} />{name}</h1>
-      <p>{example ? `${tr("Example project.")} ` : ""}{config && !canRun({ example, agentUrl }, config) ? tr("Nothing can run these tests yet.") : runner && tr("Tests run on {0}.", runner)}</p>
+      <p className="crumb"><Link to="/">{tr("Projects")}</Link>{filePath && <code>{filePath}</code>}{promptFile && <code>{promptFile}</code>}</p>
+      <h1>{name}</h1>
       <nav className="tabs" aria-label={tr("Project")}>
-        <Link to="/projects/$id" params={{ id }} activeOptions={{ exact: true }}>{tr("Results")}</Link>
-        {tab("cases", tr("Tests"), cases)}
-        {tab("tools", tr("Tools"), tools)}
+        <Link to="/projects/$id" params={{ id }} activeOptions={{ exact: true, includeSearch: false }}>{tr("Results")}</Link>
+        {tab("cases", tr("Tests"))}
+        {tab("tools", tr("Tools"))}
         {tab("settings", tr("Settings"))}
       </nav>
     </header>
@@ -205,18 +227,18 @@ export const ModalClose = ({ children, ...props }: ComponentProps<typeof Button>
   <DialogClose asChild><Button type="button" {...props}>{children}</Button></DialogClose>
 );
 
-/** An option with an explanation. Goes inside a RadioGroup. */
-export function Choice({ value, title, children }: { value: string; title: string; children: ReactNode }) {
+/** An option, with an explanation if its consequences need one. Goes inside a RadioGroup. */
+export function Choice({ value, title, children }: { value: string; title: string; children?: ReactNode }) {
   const id = useId();
   return (
     <label className="choice" htmlFor={id}>
       <RadioGroupItem id={id} value={value} />
-      <span><strong>{title}</strong><span>{children}</span></span>
+      <span><strong>{title}</strong>{children && <span>{children}</span>}</span>
     </label>
   );
 }
 
-/** A label over one control, which receives the id that ties them. */
+/** A label over one control, which receives the id that ties them. The hint waits in a tooltip. */
 export function Field({ label, hint, required, error, children }: {
   label: string;
   hint?: string;
@@ -228,10 +250,13 @@ export function Field({ label, hint, required, error, children }: {
   const described = [hint && `${id}-hint`, error && `${id}-error`].filter(Boolean).join(" ") || undefined;
   return (
     <div className="field">
-      <Label htmlFor={id} data-required={required || undefined}>{label}</Label>
+      <div className="field-label">
+        <Label htmlFor={id} data-required={required || undefined}>{label}</Label>
+        {hint && <Hint>{hint}</Hint>}
+      </div>
       <Slot.Root id={id} aria-describedby={described} aria-invalid={error ? true : undefined}>{children}</Slot.Root>
       {error && <p id={`${id}-error`} className="error" role="alert">{error}</p>}
-      {hint && <p id={`${id}-hint`} className="fine">{hint}</p>}
+      {hint && <span id={`${id}-hint`} hidden>{hint}</span>}
     </div>
   );
 }

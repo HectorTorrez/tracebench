@@ -79,8 +79,10 @@ CREATE TABLE IF NOT EXISTS users (
 	login TEXT NOT NULL,
 	model TEXT NOT NULL DEFAULT '',
 	trace_key BLOB UNIQUE,
+	connect_key BLOB,
 	created_at INTEGER NOT NULL
 );
+CREATE UNIQUE INDEX IF NOT EXISTS users_connect ON users(connect_key);
 CREATE TABLE IF NOT EXISTS sessions (
 	token BLOB PRIMARY KEY,
 	user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,

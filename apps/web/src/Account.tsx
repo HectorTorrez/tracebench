@@ -3,8 +3,8 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { traceEnv } from "./api";
-import { useConfig, useDeleteAccount, useLogout, useNewTraceKey, useSaveModel } from "./data/account";
-import { confirm, Field, Page, Picker } from "./ui";
+import { useComputer, useConfig, useDeleteAccount, useDisconnectComputer, useLogout, useNewConnectKey, useNewTraceKey, useSaveModel } from "./data/account";
+import { confirm, Copy, Field, Hint, Page, Picker } from "./ui";
 import { tr } from "./i18n";
 
 export function AccountPage() {
@@ -14,6 +14,7 @@ export function AccountPage() {
     <Page title={tr("Account")} about={tr("Signed in as {0}.", config.user.login)}>
       <div className="setup account">
       <ModelForm saved={config.user.model} models={config.models ?? []} />
+      <Plan />
       <TraceKey />
       <Leave />
       </div>
@@ -21,9 +22,21 @@ export function AccountPage() {
   );
 }
 
+/** Models that run with the person's plan have the program that runs them in their name. */
+const usesPlan = (model: string) => /^(claude-code|codex)\//.test(model);
+const planLabel = (model: string) => {
+  const [program, name] = model.split("/");
+  return `${name} (${program === "codex" ? tr("your ChatGPT plan") : tr("your Claude plan")})`;
+};
+
 function ModelForm({ saved, models }: { saved: string; models: string[] }) {
   const [model, setModel] = useState(saved);
   const [key, setKey] = useState("");
+  const { data: computer } = useComputer();
+  // The saved one stays in the list while the computer is away.
+  const plans = [...new Set([...(computer?.models ?? []), ...[saved, model].filter(usesPlan)])];
+  const needsKey = model !== "" && !usesPlan(model);
+  const hasKey = saved !== "" && !usesPlan(saved);
   const save = useSaveModel({
     onSuccess: () => {
       setKey("");
@@ -32,22 +45,26 @@ function ModelForm({ saved, models }: { saved: string; models: string[] }) {
   });
   return (
     <section>
-      <h2>{tr("Model")}</h2>
-      <p className="fine">{tr("The simulated model is free and knows the two examples. A Claude model runs any project and is billed to your own API key.")}</p>
+      <div className="heading">
+        <h2>{tr("Model")}</h2>
+        <Hint>{tr("The simulated model is free and knows the two examples. Any other runs any project, with your own Claude or ChatGPT plan or with your API key.")}</Hint>
+      </div>
       <form className="fields plain" onSubmit={(e) => {
         e.preventDefault();
-        save.mutate({ model, key });
+        save.mutate({ model, key: needsKey ? key : "" });
       }}>
-        <Field label={tr("Model")}>
           <Picker
+            aria-label={tr("Model")}
             value={model || "simulated"}
             onChange={(v) => setModel(v === "simulated" ? "" : v)}
-            options={[{ value: "simulated", label: tr("Simulated") }, ...models.map((m) => ({ value: m, label: m }))]}
+            options={[{ value: "simulated", label: tr("Simulated") }, ...plans.map((m) => ({ value: m, label: planLabel(m) })), ...models.map((m) => ({ value: m, label: `${m} (${tr("API key")})` }))]}
           />
-        </Field>
-        {model !== "" && (
-          <Field label={tr("Anthropic API key")} required={saved === ""} hint={tr("Stored encrypted and never shown again. Going back to the simulated model deletes it.")}>
-            <Input type="password" autoComplete="off" required={saved === ""} value={key} placeholder={saved ? tr("Leave blank to keep the saved one") : ""} onChange={(e) => setKey(e.target.value)} />
+        {usesPlan(model) && computer && !computer.connected && (
+          <p className="callout">{tr("Your computer isn't connected, so this model can't run now. Connect it below.")}</p>
+        )}
+        {needsKey && (
+          <Field label={tr("Anthropic API key")} required={!hasKey} hint={tr("Stored encrypted and never shown again. Changing to the simulated model or to your plan deletes it.")}>
+            <Input type="password" autoComplete="off" required={!hasKey} value={key} placeholder={hasKey ? tr("Leave blank to keep the saved one") : ""} onChange={(e) => setKey(e.target.value)} />
           </Field>
         )}
         <Button type="submit" disabled={save.isPending || (model === saved && key === "")}>{save.isPending ? tr("Checking…") : tr("Save model")}</Button>
@@ -56,30 +73,65 @@ function ModelForm({ saved, models }: { saved: string; models: string[] }) {
   );
 }
 
-function TraceKey() {
-  const create = useNewTraceKey();
-  const env = create.data && traceEnv(create.data.key);
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(env ?? "");
-      toast.success(tr("Copied"));
-    } catch {
-      toast.error(tr("Couldn't copy. Select the text instead."));
-    }
-  };
+function Plan() {
+  const { data: computer } = useComputer();
+  const create = useNewConnectKey();
+  const disconnect = useDisconnectComputer();
+  const programs = [
+    computer?.models.some((m) => m.startsWith("claude-code/")) && "Claude Code",
+    computer?.models.some((m) => m.startsWith("codex/")) && "Codex",
+  ].filter(Boolean).join(", ");
   return (
     <section>
-      <h2>{tr("Trace key")}</h2>
-      <p className="fine">{tr("Your agents need it to send traces to your account. A new key replaces the one before.")}</p>
-      <div role="status" className="grid justify-items-start gap-3">
-        {env && (
-          <>
-            <pre>{env}</pre>
-            <p className="fine">{tr("Copy it now: it won't be shown again.")}</p>
-            <Button type="button" size="sm" onClick={() => void copy()}>{tr("Copy")}</Button>
-          </>
-        )}
+      <div className="heading">
+        <h2>{tr("Your Claude or ChatGPT plan")}</h2>
+        <Hint>{tr("Use the plan you already pay for, without an API key. The models run on your computer, with the Claude Code or Codex you are signed in to. TraceBench sends them the prompts and never sees your sign-in.")}</Hint>
       </div>
+      <p role="status">
+        {computer?.connected
+          ? tr("Connected: {0}, with {1}. Choose the model above.", computer.name || tr("your computer"), programs)
+          : create.data ? tr("Waiting for your computer…") : tr("No computer is connected.")}
+      </p>
+      {create.data && !computer?.connected && (
+        <>
+          <p className="fine">
+            {computer?.installer
+              ? tr("Run this in a terminal, on the computer where you use Claude Code or Codex. It installs the tracebench command and connects it. For macOS and Linux; on Windows, use WSL.")
+              : tr("Run this in a terminal, on the computer where you use Claude Code or Codex. It needs the tracebench command.")}
+          </p>
+          <Copy text={computer?.installer ? `curl -fsSL ${location.origin}/install.sh | sh -s -- ${location.origin}` : `tracebench connect ${location.origin}`} />
+          <p className="fine">{tr("It asks for this key once. Copy it now: it won't be shown again.")}</p>
+          <Copy text={create.data.key} />
+        </>
+      )}
+      {computer?.connected ? (
+        <Button type="button" variant="outline" disabled={disconnect.isPending} onClick={async () => {
+          if (await confirm({ title: tr("Disconnect the computer"), text: tr("The runs in progress stop, and you need a new key to connect it again."), action: tr("Disconnect") })) disconnect.mutate(undefined, { onSuccess: () => create.reset() });
+        }}>{tr("Disconnect")}</Button>
+      ) : !create.data && (
+        <>
+          <Button type="button" variant="outline" disabled={create.isPending} onClick={() => create.mutate()}>{tr("Connect a computer")}</Button>
+          <p className="fine">{tr("If you connected it before, run tracebench connect there again. Connecting here creates a new key and the one before stops working.")}</p>
+        </>
+      )}
+    </section>
+  );
+}
+
+function TraceKey() {
+  const create = useNewTraceKey();
+  return (
+    <section>
+      <div className="heading">
+        <h2>{tr("Trace key")}</h2>
+        <Hint>{tr("Your agents need it to send traces to your account. A new key replaces the one before.")}</Hint>
+      </div>
+      {create.data && (
+        <div role="status" className="grid gap-2">
+          <p className="fine">{tr("Copy it now: it won't be shown again.")}</p>
+          <Copy text={traceEnv(create.data.key)} />
+        </div>
+      )}
       <Button type="button" variant="outline" disabled={create.isPending} onClick={async () => {
         if (await confirm({ title: tr("Create a new key"), text: tr("If you already have a trace key, it stops working and the agents that use it can't send traces until you change it there."), action: tr("Create a new key") })) create.mutate();
       }}>{tr("Create a new key")}</Button>
@@ -94,10 +146,12 @@ function Leave() {
   return (
     <section>
       <h2>{tr("Session")}</h2>
+      <div className="row">
       <Button type="button" variant="outline" disabled={logout.isPending} onClick={() => logout.mutate()}>{tr("Sign out")}</Button>
       <Button type="button" variant="ghost" size="sm" className="text-bad" disabled={remove.isPending} onClick={async () => {
         if (await confirm({ title: tr("Delete my account"), text: `${tr("Delete your account with all its projects, traces and keys? This can't be undone.")}${config?.teams?.length ? ` ${tr("You also leave your teams. The ones where you are alone are deleted.")}` : ""}`, action: tr("Delete"), danger: true })) remove.mutate();
       }}>{tr("Delete my account")}</Button>
+      </div>
     </section>
   );
 }

@@ -1,4 +1,4 @@
-import { Link, useParams } from "@tanstack/react-router";
+import { Link, useNavigate, useParams, useSearch } from "@tanstack/react-router";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -95,7 +95,7 @@ function Summary({ bench, onCompare }: { bench: Bench; onCompare: (n: number) =>
           </p>
         )}
       </div>
-      <Trend onPick={onCompare} points={bench.versions.map((o) => ({ n: o.n, passing: score(bench, o), total: current(bench, o).length }))} />
+      <Trend columns={SHOWN} onPick={onCompare} points={bench.versions.map((o) => ({ n: o.n, passing: score(bench, o), total: current(bench, o).length }))} />
     </section>
   );
 }
@@ -217,7 +217,10 @@ function Loaded({ bench }: { bench: Bench }) {
     if (table.current) table.current.scrollLeft = table.current.scrollWidth;
   }, [all, latest?.n]);
 
-  const [show, setShow] = useState<Show>("all");
+  // In the address, so the filtered results can be shared and survive a reload.
+  const show: Show = useSearch({ from: "/projects/$id" }).show ?? "all";
+  const navigate = useNavigate();
+  const setShow = (to: Show) => void navigate({ to: "/projects/$id", params: { id: project.id }, search: to === "all" ? {} : { show: to }, replace: true, resetScroll: false });
   const [search, setSearch] = useState("");
   const inShow = useMemo(() => ({ failing: casesIn(bench, "failing"), changed: casesIn(bench, "changed") }), [bench]);
   // A filter that ran out of tests, such as after a run that fixed them, shows them all again.
@@ -233,7 +236,7 @@ function Loaded({ bench }: { bench: Bench }) {
 
   return (
     <>
-      <ProjectHead {...project} cases={cases.length} tools={project.tools.length} filePath={bench.filePath} promptFile={bench.promptFile} />
+      <ProjectHead id={project.id} name={project.name} filePath={bench.filePath} promptFile={bench.promptFile} />
       {cases.length === 0 && (
         <Empty title={tr("Add the first test")} actions={
           <>
@@ -282,12 +285,11 @@ function Loaded({ bench }: { bench: Bench }) {
                 {received && <th scope="col" title={tr("The run each test was made from, scored with its checks")}>{tr("Original")}</th>}
                 {shown.map((v) => {
                   const rep = repeatsOf(v);
-                  const shortModel = mixed ? modelsOf(v).replace(" (simulated)", "").replaceAll("claude-", "") : "";
                   const ciTag = v.meta?.pr ? `PR #${v.meta.pr}` : v.meta?.branch ? v.meta.branch : "";
-                  const sub = [v === latest && tr("latest"), rep > 1 && `${rep}×`, shortModel, ciTag].filter(Boolean).join(" · ");
+                  const about = [v === latest && tr("latest"), rep > 1 && `${rep}×`, ciTag].filter(Boolean);
                   return (
                     <th scope="col" key={v.id}>
-                      <button type="button" onClick={() => setComparing(v.n)}><span>v{v.n}</span>{sub && <small>{sub}</small>}<span className="sr-only">, {tr("see its prompt and compare")}</span></button>
+                      <button type="button" onClick={() => setComparing(v.n)}><span>v{v.n}</span>{about.map((text, i) => <small key={i}>{text}</small>)}<span className="sr-only">, {tr("see its prompt and compare")}</span></button>
                     </th>
                   );
                 })}
@@ -297,10 +299,7 @@ function Loaded({ bench }: { bench: Bench }) {
               {rows.length === 0 && <tr><td colSpan={99}><p className="notice" role="status">{tr("Nothing matches that search.")}</p></td></tr>}
               {rows.map((c) => (
                 <tr key={c.id}>
-                  <th scope="row">
-                    {c.title}
-                    {c.expect && <small title={c.expect}>{c.expect}</small>}
-                  </th>
+                  <th scope="row" title={c.expect || undefined}>{c.title}</th>
                   {received && <td><Origin trace={bench.origins[c.id]} title={c.title} /></td>}
                   {shown.map((v) => {
                     const t = v.results[c.id];
@@ -374,13 +373,11 @@ function Loaded({ bench }: { bench: Bench }) {
               {draft !== null && draft.trim() !== latest?.text && <Button type="button" variant="ghost" size="sm" onClick={() => setDraft(null)}>{tr("Discard changes")}</Button>}
             </div>
           </header>
-          <p className="fine">{external
-            ? tr("Sends every test to {0}. Its tools run for real.", project.agentUrl)
-            : bench.filePath
-              ? latest ? tr("Edit it and run the tests to save v{0} and update {1}.", latest.n + 1, promptTarget!) : tr("Run the tests to save v1 and update {0}.", promptTarget!)
-              : latest ? tr("Edit it and run the tests. The result is saved as v{0}, next to the others.", latest.n + 1) : tr("Run the tests to save it as v1.")}</p>
+          {external && <p className="fine">{tr("Sends every test to {0}. Its tools run for real.", project.agentUrl)}</p>}
+          {!external && promptTarget && <p className="fine">{tr("Running the tests also saves the prompt to {0}.", promptTarget)}</p>}
           <PromptEditor
-            label={external ? tr("Prompt to send with each test (optional)") : tr("System prompt")}
+            label={external ? tr("Prompt to send with each test (optional)") : tr("Prompt")}
+            titled={!external}
             example={external ? undefined : project.example}
             value={text}
             onChange={setDraft}
@@ -398,11 +395,7 @@ function Loaded({ bench }: { bench: Bench }) {
           {!external && !unsupported && simulated && repeats > 1 && (
             <p className="fine">{tr("The simulated model always answers the same, so repeating tests won't find instability.")}</p>
           )}
-          {!external && !unsupported && (
-            <p className="fine">{simulated
-              ? tr("The simulated model is free and always answers the same. Its times and costs are estimates.")
-              : tr("Each run calls {0} and costs real money. Its answers vary, so a test can pass once and fail the next time.", config?.model)}</p>
-          )}
+          {!external && !simulated && <p className="fine">{tr("Each run calls {0}, which may cost money.", config?.model)}</p>}
         </aside>
       </div>
       {comparing !== undefined && <Versions bench={bench} n={comparing} editing={text} onUse={applyPrompt} onClose={() => {

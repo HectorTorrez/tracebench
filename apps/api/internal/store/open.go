@@ -21,7 +21,7 @@ import (
 )
 
 // schemaVersion goes up with every change to the tables or to what they hold.
-const schemaVersion = 5
+const schemaVersion = 6
 
 const (
 	// In a write-ahead log, "normal" can't corrupt the database: a power cut can only lose the
@@ -148,6 +148,7 @@ func migrate(tx *sql.Tx) error {
 		{"traces", "case_id", `TEXT NOT NULL DEFAULT ''`},
 		{"traces", "setup_key", `TEXT NOT NULL DEFAULT ''`},
 		{"traces", "passed", `INTEGER NOT NULL DEFAULT 0`},
+		{"users", "connect_key", `BLOB`},
 	} {
 		var exists, has int
 		if err := tx.QueryRow(`SELECT COUNT(*), COALESCE(SUM(name = ?), 0) FROM pragma_table_info(?)`, c.column, c.table).Scan(&exists, &has); err != nil {

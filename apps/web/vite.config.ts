@@ -10,5 +10,5 @@ const server = `http://${addr.replace(/^(0\.0\.0\.0|\[::\])?:/, "127.0.0.1:")}`;
 export default defineConfig({
   plugins: [react(), tailwindcss()],
   resolve: { alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) } },
-  server: { port: 4681, strictPort: true, proxy: { "/api": server, "/v1": server, "/auth": server } },
+  server: { port: 4681, strictPort: true, proxy: { "/api": server, "/v1": server, "/auth": server, "/install.sh": server, "/download": server } },
 });

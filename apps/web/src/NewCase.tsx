@@ -92,7 +92,6 @@ function Form({ traceId, draft, onClose }: { traceId: string; draft: CaseDraft; 
       <Field label={tr("What a good answer looks like (optional)")}><Input value={expect} onChange={(e) => setExpect(e.target.value)} /></Field>
       <fieldset>
       <legend>{tr("What should have happened?")}</legend>
-      <p className="fine">{tr("The test passes when all of these are true.")}</p>
       {checks.length === 0 && <p className="error">{tr("Add at least one check, so this test can pass or fail.")}</p>}
       {checks.map((k) => (
         <CheckEditor

@@ -31,6 +31,7 @@ Usage:
   tracebench test [FILE|DIR...]   run the tests of project files (auto-discovers *.tracebench.json)
   tracebench export PROJECT       print a project of a running server as a file
   tracebench import FILE...       create projects in a running server from files
+  tracebench connect [URL]        let a server with accounts use your Claude or ChatGPT plan
   tracebench help | version
 
 Run "tracebench <command> --help" for the options of a command.
@@ -97,7 +98,9 @@ type App struct {
 	Model          func(context.Context) (agent.Model, error)         // the one set in the environment
 	ModelByName    func(context.Context, string) (agent.Model, error) // optional override for --models
 	Getenv         func(string) string
+	Stdin          io.Reader
 	Stdout, Stderr io.Writer
+	Sessions       func(context.Context) (map[string]agent.Model, []error) // optional override for connect
 }
 
 // exitError ends a command with a code other than OK.
@@ -143,6 +146,8 @@ func (a App) run(ctx context.Context, args []string) error {
 		return a.export(ctx, args[1:])
 	case "import":
 		return a.importFiles(ctx, args[1:])
+	case "connect":
+		return a.connect(ctx, args[1:])
 	case "help", "--help", "-help", "-h":
 		fmt.Fprint(a.Stdout, usage)
 		return nil

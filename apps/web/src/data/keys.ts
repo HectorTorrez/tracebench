@@ -32,6 +32,7 @@ export const keys = {
     fork: (id: string) => ["traces", "fork", id],
   },
   rules: (example: string, text: string) => ["rules", example, text],
+  computer: ["computer"],
   teams: ["teams"],
   tokens: ["tokens"],
   shares: ["shares"],

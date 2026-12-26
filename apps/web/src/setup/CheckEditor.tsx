@@ -14,11 +14,11 @@ const kinds = (): Record<CheckKind, string> => ({
   replies: tr("Replies"),
   reply_contains: tr("The reply mentions"),
   reply_excludes: tr("The reply never mentions"),
-  reply_matches: tr("The reply matches regex"),
-  max_steps: tr("At most N steps"),
-  max_latency_ms: tr("Max latency (ms)"),
-  max_cost_usd: tr("Max cost (USD)"),
-  judge: tr("LLM judge rubric"),
+  reply_matches: tr("The reply matches a regular expression"),
+  max_steps: tr("Maximum steps"),
+  max_latency_ms: tr("Maximum time (ms)"),
+  max_cost_usd: tr("Maximum cost (USD)"),
+  judge: tr("A model grades the reply"),
 });
 const usesTool = (kind: CheckKind) => kind === "called" || kind === "called_once" || kind === "not_called" || kind === "called_before";
 const usesLimit = (kind: CheckKind) => kind === "max_steps" || kind === "max_latency_ms" || kind === "max_cost_usd";

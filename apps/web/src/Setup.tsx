@@ -39,7 +39,7 @@ function SetupPage({ id, tab }: { id: string; tab: Tab }) {
   const { project, filePath, promptFile } = bench.data;
   return (
     <>
-      <ProjectHead {...project} cases={project.cases.length} tools={project.tools.length} filePath={filePath} promptFile={promptFile} />
+      <ProjectHead id={project.id} name={project.name} filePath={filePath} promptFile={promptFile} />
       <Editor project={project} hasAgentKey={bench.data.hasAgentKey} filePath={filePath} tab={tab} />
     </>
   );
@@ -216,8 +216,10 @@ function Editor({ project, hasAgentKey, filePath, tab }: { project: Project; has
       </section>
       <section hidden={tab !== "settings"} data-tab="settings">
         <Settings draft={draft} savedUrl={dirty || saving ? undefined : project.agentUrl} external={external} setExternal={setExternal} hasAgentKey={hasAgentKey} edit={edit}>
-          <Carry project={project} dirty={dirty || saving} />
-          <DangerZone name={project.name} example={!!project.example} filePath={filePath} resetting={reset.isPending} deleting={remove.isPending} onReset={reset.mutate} onDelete={remove.mutate} />
+          <div className="project-actions">
+            <Carry project={project} dirty={dirty || saving} />
+            <DangerZone name={project.name} example={!!project.example} filePath={filePath} resetting={reset.isPending} deleting={remove.isPending} onReset={reset.mutate} onDelete={remove.mutate} />
+          </div>
         </Settings>
       </section>
 
@@ -232,7 +234,7 @@ function Editor({ project, hasAgentKey, filePath, tab }: { project: Project; has
         </div>
       ) : (
         <div className="save" hidden={!dirty && !saving && !save.isSuccess}>
-          <Button type="submit" disabled={!dirty || saving}>{saving ? tr("Saving…") : tr("Save")}</Button>
+          <Button type="submit" variant="outline" disabled={!dirty || saving}>{saving ? tr("Saving…") : tr("Save")}</Button>
           <span role="status">
             {failure ? <span className="error">{tr("Your changes weren't saved")}: {failure.message}{temporary && <> {tr("Trying again on its own.")}</>}</span>
               : dirty && incomplete ? tr("Not saved yet: fill in the required fields, or press Save to find them.")

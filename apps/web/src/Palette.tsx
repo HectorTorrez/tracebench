@@ -8,9 +8,9 @@ import { useFoundTraces } from "./data/traces";
 import { lang, setLang, tr } from "./i18n";
 import { matches } from "./text";
 import { setTheme, useTheme } from "./theme";
-import { Icon, type IconName, KEYS } from "./ui";
+import { Icon, type IconName } from "./ui";
 
-type Item = { id: string; label: string; hint?: string; icon: IconName; group: string; words?: string; run: () => void };
+type Item = { id: string; label: string; hints?: string[]; icon: IconName; group: string; words?: string; run: () => void };
 
 /** Finds any page, project or trace by typing, and does the usual things without the mouse. */
 export default function Palette({ onClose }: { onClose: () => void }) {
@@ -35,7 +35,7 @@ export default function Palette({ onClose }: { onClose: () => void }) {
   const actions = tr("Actions");
   const all: Item[] = [
     ...(projects.data ?? []).map((p): Item => ({
-      id: `p-${p.id}`, label: p.name, hint: p.current > 0 ? `${p.passing}/${p.cases}` : undefined, icon: "projects", group: tr("Projects"),
+      id: `p-${p.id}`, label: p.name, icon: "projects", group: tr("Projects"),
       run: go(() => router.navigate({ to: "/projects/$id", params: { id: p.id } })),
     })),
     { id: "home", label: tr("Projects"), icon: "projects", group: pages, run: go(() => router.navigate({ to: "/" })) },
@@ -52,7 +52,7 @@ export default function Palette({ onClose }: { onClose: () => void }) {
   const items = [
     ...all.filter((i) => search.trim() === "" || matches(`${i.label} ${i.group} ${i.words ?? ""}`, search.trim())),
     ...(search.trim().length > 1 ? found.data ?? [] : []).map((t): Item => ({
-      id: `t-${t.id}`, label: t.name || tr("Unnamed run"), hint: [projects.data?.find((p) => p.id === t.projectId)?.name, ago(t.createdAt)].filter(Boolean).join(" · "), icon: "traces", group: tr("Traces"),
+      id: `t-${t.id}`, label: t.name || tr("Unnamed run"), hints: [projects.data?.find((p) => p.id === t.projectId)?.name ?? "", ago(t.createdAt)].filter(Boolean), icon: "traces", group: tr("Traces"),
       run: go(() => router.navigate({ to: "/traces/$id", params: { id: t.id } })),
     })),
   ];
@@ -113,15 +113,12 @@ export default function Palette({ onClose }: { onClose: () => void }) {
               <div key={item.id} role="presentation">
                 {items[i - 1]?.group !== item.group && <p role="presentation">{item.group}</p>}
                 <div role="option" id={`${id}-${item.id}`} aria-selected={i === active} onPointerMove={() => i !== active && setAt(i)} onClick={() => choose(item)}>
-                  <Icon name={item.icon} /><span>{item.label}</span>{item.hint && <small>{item.hint}</small>}
+                  <Icon name={item.icon} /><span>{item.label}</span>{item.hints?.map((h) => <small key={h}>{h}</small>)}
                 </div>
               </div>
             ))}
             {items.length === 0 && <p className="palette-none" role="status">{found.isFetching || settled !== search.trim() ? tr("Searching…") : tr("Nothing matches that search.")}</p>}
           </div>
-          <footer className="palette-foot" aria-hidden="true">
-            <span><kbd>↑↓</kbd> {tr("move")}</span><span><kbd>↵</kbd> {tr("open")}</span><span><kbd>/</kbd> {tr("search in the page")}</span><span><kbd>{KEYS.command}K</kbd> {tr("from anywhere")}</span>
-          </footer>
         </DialogPrimitive.Content>
       </DialogPrimitive.Portal>
     </DialogPrimitive.Root>

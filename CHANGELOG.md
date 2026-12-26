@@ -6,6 +6,9 @@ Notable changes to TraceBench. Versions follow [Semantic Versioning](https://sem
 
 ### Added
 
+- On a server with accounts, each person can use their own Claude or ChatGPT plan: `tracebench connect` runs the models on their computer, with the Claude Code or Codex signed in there.
+- The server gives its people an installer of the `tracebench` command, at `/install.sh`. The Docker image has it ready; elsewhere, set `DOWNLOADS`.
+- `MODEL=claude-code/<model id>` and `MODEL=codex/<model id>` use the Claude Code or Codex session on your machine as the real model, without an API key.
 - A landing page for servers with accounts, also at `/welcome`. It shows the product on a run of the Refund store example: change the limit in its prompt and see how the run and its tests change.
 - One look for the app and the landing page: the same type and colours, with blue for what you change or pick.
 - Signing in goes back to the page you opened, so an invitation to a team works for someone without a session.
@@ -15,7 +18,7 @@ Notable changes to TraceBench. Versions follow [Semantic Versioning](https://sem
 - Examples to copy and paste in "Send traces from your agent": OpenAI and Anthropic in Python, and the Vercel AI SDK.
 - A command palette (⌘K or Ctrl K) that finds projects, pages and traces. `/` goes to the search of the page.
 - Light, dark and system themes.
-- The share of passing tests by version, as a chart in the results and a line in the list of projects.
+- The share of passing tests by version, as a chart in the results once there are more versions than the table shows.
 - The results filter to the tests that fail or changed, and download as CSV.
 - A line on top of the page while a slow refresh is on its way. When a refresh fails, the notice says what time the data is from.
 - Tests can be imported from a CSV file or pasted from a spreadsheet, duplicated and searched.
@@ -47,6 +50,7 @@ Notable changes to TraceBench. Versions follow [Semantic Versioning](https://sem
 
 ### Fixed
 
+- The owner of a team sees "Delete team" next to their name, with a confirmation, instead of a "Leave" that always failed.
 - Deleting your account while a team was open deleted the team's data instead of yours. The personal model and trace key failed there too.
 - Leaving a shared page for the projects no longer breaks the app.
 - A team whose only owner deletes their account passes to its earliest member.

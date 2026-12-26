@@ -4,7 +4,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import type { Param, Response } from "../api";
 import { tr, useLang } from "../i18n";
-import { Empty, Field, Picker } from "../ui";
+import { Empty, Field, Hint, Picker } from "../ui";
 import { Conditions } from "./CheckEditor";
 import { at, type Edit, editTool, freeName, keyed, newTool, removeParam, renameParam, renameTool, type ToolDraft, without } from "./draft";
 import { Check, CODE, Item, NameInput, Subhead } from "./fields";
@@ -25,18 +25,20 @@ export function Tools({ tools, external, edit, onRemove }: { tools: ToolDraft[];
   const names = useMemo(() => JSON.parse(json) as string[], [json]);
   return (
     <>
-      <p>{external
-        ? tr("Your agent runs its own tools. List here only the ones your checks mention, with the same names and parameters.")
-        : tr("The agent decides when to call them. Nothing real happens: each call gets the first mock response that matches.")}</p>
+      <div className="section-head">
+        <Button data-add type="button" onClick={() => {
+          const t = newTool(freeName(tr("new_tool"), names));
+          setAdded(t.key);
+          edit((d) => ({ ...d, tools: [...d.tools, t] }));
+        }}>{tr("Add tool")}</Button>
+        {external && <p>{tr("List only the tools your checks mention, with the same names and parameters.")}</p>}
+      </div>
       {tools.length === 0 && <Empty title={tr("No tools yet")}>{external
         ? tr("Add a tool to check that your agent calls it, or that it doesn't.")
         : tr("Add the tools your agent can call, such as looking up an order.")}</Empty>}
-      {tools.map((t) => <ToolItem key={t.key} t={t} names={names} external={external} isNew={t.key === added} edit={edit} onRemove={onRemove} />)}
-      <Button data-add type="button" variant="outline" size="sm" className="justify-self-start" onClick={() => {
-        const t = newTool(freeName(tr("new_tool"), names));
-        setAdded(t.key);
-        edit((d) => ({ ...d, tools: [...d.tools, t] }));
-      }}>{tr("Add tool")}</Button>
+      <div className="items" hidden={tools.length === 0}>
+        {tools.map((t) => <ToolItem key={t.key} t={t} names={names} external={external} isNew={t.key === added} edit={edit} onRemove={onRemove} />)}
+      </div>
     </>
   );
 }
@@ -55,7 +57,10 @@ const ToolItem = memo(function ToolItem({ t, names, external, isNew, edit, onRem
         <Field label={external ? tr("Description (optional)") : tr("Description")} required={!external} hint={external ? undefined : tr("The model reads this to decide when to use the tool.")}>
           <Textarea required={!external} value={t.description} onChange={(e) => setTool({ description: e.target.value })} />
         </Field>
-        <Check label={tr("Changes something, such as a payment or a booking. The replay lists these calls.")} checked={t.effect} onChange={(effect) => setTool({ effect })} />
+        <div className="field-label">
+          <Check label={tr("Changes something, such as a payment or a booking")} checked={t.effect} onChange={(effect) => setTool({ effect })} />
+          <Hint>{tr("Each run lists the calls that changed something.")}</Hint>
+        </div>
 
         <Subhead>{tr("Parameters")}</Subhead>
         {t.params.map((p, j) => {
@@ -89,8 +94,10 @@ function Responses({ t, set }: { t: ToolDraft; set: (responses: ToolDraft["respo
   const params = t.params.map((p) => p.name);
   return (
     <>
-      <Subhead>{tr("Mock responses")}</Subhead>
-      <p className="fine">{tr("The first match from the top wins. A blank condition matches anything.")}</p>
+      <div className="heading">
+        <Subhead>{tr("Mock responses")}</Subhead>
+        <Hint>{tr("The first match from the top wins. A blank condition matches anything.")}</Hint>
+      </div>
       {t.responses.map((r, j) => {
         const change = (to: Partial<Response>) => set(at(t.responses, j, to));
         return (

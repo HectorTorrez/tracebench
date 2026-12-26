@@ -6,17 +6,15 @@ import { Input } from "@/components/ui/input";
 import { RadioGroup } from "@/components/ui/radio-group";
 import { ms, type Project, type ProjectFile } from "../api";
 import { download, fileName } from "../csv";
-import { useConfig } from "../data/account";
 import { useAddProject, useSaveAgentKey, useTryAgent } from "../data/projects";
 import { tr } from "../i18n";
-import { Choice, confirm, Field, Icon, Status } from "../ui";
+import { Choice, confirm, Field, Status } from "../ui";
 import type { Draft, Edit } from "./draft";
 import { HowToRun } from "./HowToRun";
 
 export function Settings({ draft, savedUrl, external, setExternal, hasAgentKey, edit, children }: {
   draft: Draft; savedUrl?: string; external: boolean; setExternal: (external: boolean) => void; hasAgentKey: boolean; edit: Edit; children: ReactNode;
 }) {
-  const config = useConfig();
   return (
     <>
       <Field label={tr("Project name")} required><Input required maxLength={100} value={draft.name} onChange={(e) => edit((d) => ({ ...d, name: e.target.value }))} /></Field>
@@ -27,18 +25,16 @@ export function Settings({ draft, savedUrl, external, setExternal, hasAgentKey, 
           if (v === "model") edit((d) => ({ ...d, agentUrl: "" }));
         }}>
           <Choice value="model" title={tr("A model")}>
-            {config?.simulated
-              ? tr("The simulated model, which only knows the two examples.")
-              : tr("{0}, with the prompt and tools of this project.", config?.model)} {tr("Tools give mock responses, so nothing real happens.")}
+            {tr("Tools give mock responses, so nothing real happens.")}
           </Choice>
           <Choice value="agent" title={tr("My own agent")}>
-            {tr("Each test is sent to its URL. It uses its own tools, so whatever they do is real.")}
+            {tr("Each test is sent to its URL. Its own tools run for real.")}
           </Choice>
         </RadioGroup>
       </fieldset>
       {!external && !draft.example && <HowToRun />}
       {external && (
-        <div className="fields indent">
+        <div className="grid gap-4">
           <Field label={tr("Agent URL")} required>
             <Input type="url" required pattern="https?://.+" placeholder="https://" value={draft.agentUrl ?? ""} onChange={(e) => edit((d) => ({ ...d, agentUrl: e.target.value }))} />
           </Field>
@@ -109,7 +105,7 @@ function TryAgent({ id, ready, message }: { id: string; ready: boolean; message?
   const go = () => send.mutate(text.trim() || message || tr("Hello"));
   return (
     <div className="field">
-      <Field label={tr("Try the connection")} hint={ready ? tr("Sends one message and saves nothing. Its tools run for real.") : tr("Available once the URL is saved.")}>
+      <Field label={tr("Try the connection")} hint={tr("Sends one message and saves nothing. Its tools run for real.")}>
         <Input value={text} maxLength={4_000} placeholder={message || tr("Hello")} onChange={(e) => setText(e.target.value)} onInput={(e) => e.stopPropagation()} onKeyDown={(e) => {
           if (e.key !== "Enter") return;
           e.preventDefault();
@@ -117,6 +113,7 @@ function TryAgent({ id, ready, message }: { id: string; ready: boolean; message?
         }} />
       </Field>
       <Button type="button" variant="outline" size="sm" className="justify-self-start" disabled={!ready || send.isPending} onClick={go}>{send.isPending ? tr("Waiting for the answer…") : tr("Send message")}</Button>
+      {!ready && <p className="fine">{tr("Available once the URL is saved.")}</p>}
       <div role="status">
         {!send.isPending && send.error && <p className="error">{send.error.message}</p>}
         {!send.isPending && data && (
@@ -144,19 +141,13 @@ export function Carry({ project, dirty }: { project: Project; dirty: boolean }) 
     },
   });
   return (
-    <div className="danger-zone">
-      <div>
-        <p><strong>{tr("Export the project")}</strong><span>{tr("A .tracebench.json file with the prompt, tools and tests. The command line runs it, and you can import it here.")}</span></p>
-        <Button type="button" variant="outline" disabled={dirty} onClick={() => download(fileName(project.name, "tracebench.json"), "application/json", `${JSON.stringify(file(project), null, 2)}\n`)}><Icon name="download" /> {tr("Export")}</Button>
-      </div>
-      <div>
-        <p><strong>{tr("Duplicate the project")}</strong><span>{tr("Another one with the same prompt, tools and tests, without its results or its agent's key.")}</span></p>
-        <Button type="button" variant="outline" disabled={dirty || duplicate.isPending} onClick={() => {
-          const name = tr("{0} (copy)", project.name);
-          duplicate.mutate({ name: [...name].length > 100 ? project.name : name, project: file(project) });
-        }}><Icon name="copy" /> {tr("Duplicate")}</Button>
-      </div>
-    </div>
+    <>
+      <Button type="button" variant="outline" disabled={dirty} onClick={() => download(fileName(project.name, "tracebench.json"), "application/json", `${JSON.stringify(file(project), null, 2)}\n`)}>{tr("Export the project")}</Button>
+      <Button type="button" variant="outline" disabled={dirty || duplicate.isPending} onClick={() => {
+        const name = tr("{0} (copy)", project.name);
+        duplicate.mutate({ name: [...name].length > 100 ? project.name : name, project: file(project) });
+      }}>{tr("Duplicate the project")}</Button>
+    </>
   );
 }
 
@@ -165,24 +156,18 @@ export function DangerZone({ name, example, filePath, resetting, deleting, onRes
   name: string; example: boolean; filePath?: string; resetting: boolean; deleting: boolean; onReset: () => void; onDelete: () => void;
 }) {
   return (
-    <div className="danger-zone">
+    <>
       {example && (
-        <div>
-          <p><strong>{tr("Reset the example")}</strong><span>{tr("Puts it back as it was. Your changes and runs in it are deleted.")}</span></p>
-          <Button type="button" variant="outline" disabled={resetting} onClick={async () => {
-            if (await confirm({ title: tr("Reset the example"), text: tr("Put the example back as it was? Your changes, versions and runs in this project will be deleted."), action: tr("Reset"), danger: true })) onReset();
-          }}>{resetting ? tr("Resetting…") : tr("Reset")}</Button>
-        </div>
+        <Button type="button" variant="outline" disabled={resetting} onClick={async () => {
+          if (await confirm({ title: tr("Reset the example"), text: tr("Put the example back as it was? Your changes, versions and runs in this project will be deleted."), action: tr("Reset"), danger: true })) onReset();
+        }}>{resetting ? tr("Resetting…") : tr("Reset the example")}</Button>
       )}
-      <div>
-        <p><strong>{tr("Delete the project")}</strong><span>{filePath ? tr("Deletes {0} from disk along with its versions and runs.", filePath) : tr("Its tests, versions and runs go too.")}</span></p>
-        <Button type="button" variant="outline" className="text-bad" disabled={deleting} onClick={async () => {
-          const text = filePath
-            ? tr("Delete {0} and remove {1} from disk? This can't be undone.", name, filePath)
-            : tr("Delete {0} with all its versions and runs? This can't be undone.", name);
-          if (await confirm({ title: tr("Delete the project"), text, action: tr("Delete"), danger: true })) onDelete();
-        }}>{tr("Delete")}</Button>
-      </div>
-    </div>
+      <Button type="button" variant="ghost" className="text-bad" disabled={deleting} onClick={async () => {
+        const text = filePath
+          ? tr("Delete {0} and remove {1} from disk? This can't be undone.", name, filePath)
+          : tr("Delete {0} with all its versions and runs? This can't be undone.", name);
+        if (await confirm({ title: tr("Delete the project"), text, action: tr("Delete"), danger: true })) onDelete();
+      }}>{tr("Delete the project")}</Button>
+    </>
   );
 }

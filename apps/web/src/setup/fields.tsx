@@ -6,7 +6,7 @@ import { tr } from "../i18n";
 export const CODE = "font-mono md:text-[13px]";
 
 /** Looks like the h3 it would be, but follows the page's h1. */
-export const Subhead = ({ children }: { children: ReactNode }) => <h2 className="mt-2.5 text-sm">{children}</h2>;
+export const Subhead = ({ children }: { children: ReactNode }) => <h2 className="mt-2.5 text-sm in-[.heading]:mt-0">{children}</h2>;
 
 /** Renames after a pause or when the field is left, because responses and checks refer to the name. */
 export function NameInput({ id, value, taken, onCommit, autoFocus }: { id?: string; value: string; taken: string[]; onCommit: (name: string) => void; autoFocus?: boolean }) {

@@ -93,8 +93,6 @@ export type ProjectSummary = {
   current: number;
   passing: number;
   lastRun?: number;
-  /** The latest versions, oldest first. */
-  trend: { n: number; passing: number; total: number }[];
 };
 export type Config = {
   model: string;
@@ -108,6 +106,14 @@ export type Config = {
   teams?: Team[];
   activeTeam?: Team;
   models?: string[];
+};
+/** The computer that runs models with the person's own Claude or ChatGPT plan. */
+export type Computer = {
+  connected: boolean;
+  name?: string;
+  models: string[];
+  /** Whether this server gives the tracebench command to install. */
+  installer: boolean;
 };
 /** What a received trace says about its run. */
 export type CaseDraft = { title: string; history?: ChatMessage[]; message: string; prompt: string; tools: Tool[]; notes: string[] };
@@ -228,6 +234,9 @@ export const api = {
   setAgentKey: (id: string, key: string) => request<{ ok: true }>(`${at(id)}/agent-key`, { key }, "PUT"),
   setModel: (model: string, key: string) => request<{ ok: true }>("/api/account/model", { model, key }, "PUT"),
   newTraceKey: () => request<{ key: string }>("/api/account/trace-key", {}),
+  computer: () => request<Computer>("/api/account/computer"),
+  newConnectKey: () => request<{ key: string }>("/api/account/computer", {}),
+  disconnectComputer: () => request<{ ok: true }>("/api/account/computer", {}, "DELETE"),
   deleteAccount: () => request<{ ok: true }>("/api/account", {}, "DELETE"),
   logout: () => request<{ ok: true }>("/api/logout", {}),
   reset: (id: string) => request<{ ok: true }>(`${at(id)}/reset`, {}),
@@ -279,13 +288,6 @@ export function ago(at: number) {
   if (min < 24 * 60) return tr("{0} h ago", Math.floor(min / 60));
   return new Date(at).toLocaleDateString(lang, { month: "short", day: "numeric", year: min > 300 * 24 * 60 ? "numeric" : undefined });
 }
-export const hostOf = (url: string) => {
-  try {
-    return new URL(url).host;
-  } catch {
-    return url;
-  }
-};
 /** What some runs cost together, or null when they were free. */
 export function cost(runs: Pick<TraceSummary, "costUsd" | "costUnknown">[]) {
   const total = runs.reduce((n, t) => n + t.costUsd, 0);

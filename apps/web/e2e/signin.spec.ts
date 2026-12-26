@@ -81,10 +81,59 @@ test("an invitation still works for someone who has to sign in first", async ({ 
   await expect(guest.getByText("Joined Bakers")).toBeVisible();
 });
 
+test("the owner of a team, who can't leave it, deletes it after confirming", async ({ page }) => {
+  await page.goto("/auth/login");
+  await page.goto("/team");
+  await page.getByPlaceholder("New team name").fill("Painters");
+  await page.getByRole("button", { name: "Create team" }).click();
+  const card = page.locator(".team-card").filter({ hasText: "Painters" });
+  const remove = card.getByRole("button", { name: "Delete team" });
+  await expect(remove).toBeVisible();
+  await expect(card.getByRole("button", { name: "Leave" })).toBeHidden();
+  const dialog = page.getByRole("alertdialog");
+  await remove.click();
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await expect(card).toBeVisible();
+  await remove.click();
+  await dialog.getByRole("button", { name: "Delete", exact: true }).click();
+  await expect(page.getByText("Team deleted")).toBeVisible();
+  await expect(card).toBeHidden();
+  await expect(page.getByText("Create a team to share projects")).toBeVisible();
+});
+
 test("says so when GitHub doesn't let them in", async ({ page, context }) => {
   await context.addCookies([{ name: "cancel", value: "1", url: site }]);
   await page.goto("/traces");
   await page.getByRole("link", signIn).click();
   await expect(page.getByText("GitHub didn't complete the sign-in. Try again.")).toBeVisible();
   await expect(page).toHaveURL("/traces");
+});
+
+test("connects a computer with a plan, chooses its model and disconnects it", async ({ page }) => {
+  await page.goto("/auth/login");
+  await page.goto("/account");
+  await expect(page.getByText("No computer is connected.")).toBeVisible();
+  const created = page.waitForResponse((r) => r.url().endsWith("/api/account/computer") && r.request().method() === "POST");
+  await page.getByRole("button", { name: "Connect a computer" }).click();
+  const { key } = (await (await created).json()) as { key: string };
+  await expect(page.getByText(`curl -fsSL ${site}/install.sh | sh -s -- ${site}`, { exact: true })).toBeVisible();
+  await expect(page.getByText(key)).toBeVisible();
+
+  // What the command says when it starts.
+  const alive = await page.request.post("/api/connect/alive", {
+    headers: { Authorization: `Bearer ${key}` },
+    data: { computer: "pc", name: "laptop", models: ["claude-code/claude-opus-5-6", "codex/gpt-6-luna"], first: true },
+  });
+  expect(alive.ok()).toBe(true);
+  await expect(page.getByText("Connected: laptop, with Claude Code, Codex.")).toBeVisible();
+  await expect(page.getByText(key)).toBeHidden();
+  await page.getByRole("combobox", { name: "Model" }).click();
+  await page.getByRole("option", { name: "gpt-6-luna (your ChatGPT plan)" }).click();
+  await expect(page.getByLabel("Anthropic API key")).toBeHidden();
+  await page.getByRole("button", { name: "Save model" }).click();
+  await expect(page.getByText("Model saved")).toBeVisible();
+
+  await page.getByRole("button", { name: "Disconnect" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Disconnect" }).click();
+  await expect(page.getByText("Your computer isn't connected, so this model can't run now.")).toBeVisible();
 });

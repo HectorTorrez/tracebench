@@ -2,12 +2,12 @@ import { Link } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { ago, type Bench, modelOf, passed, type Version } from "./api";
+import { type Bench, modelOf, passed, type Version } from "./api";
 import { useCreateShare } from "./data/shares";
 import { diffLines } from "./diff";
 import { compareOutcome, type Outcome, versionTotals } from "./results";
-import { MetaBadges } from "./Share";
-import { Icon, Modal, ModalClose, Picker } from "./ui";
+import { Meta } from "./Share";
+import { Capped, Icon, Modal, ModalClose, Picker } from "./ui";
 import { tr } from "./i18n";
 
 /** What changed from one prompt to another, line by line. */
@@ -61,7 +61,6 @@ export function Versions({ bench, n, editing, onUse, onClose }: {
   const side = (v: Version, other: number | undefined, change: (n: number) => void, label: string) => {
     const ran = cases.flatMap((c) => v.results[c.id] ?? []);
     const totals = versionTotals(bench, v);
-    const model = [...new Set(ran.map(modelOf))].map((m) => m.replace(" (simulated)", "")).join(", ");
     return (
       <section aria-label={label}>
         <Picker
@@ -70,17 +69,15 @@ export function Versions({ bench, n, editing, onUse, onClose }: {
           onChange={(x) => change(Number(x))}
           options={versions.map((o) => {
             const m = [...new Set(Object.values(o.results).map(modelOf))].map((x) => x.replace(" (simulated)", "")).join(", ");
-            return { value: String(o.n), label: m ? `v${o.n} · ${m}` : `v${o.n}`, disabled: o.n === other };
+            return { value: String(o.n), label: m ? `v${o.n} (${m})` : `v${o.n}`, disabled: o.n === other };
           }).reverse()}
         />
-        <p className="fine">
-          {tr("{0} of {1} pass", ran.filter(passed).length, ran.length)}
-          {model ? ` · ${model}` : ""}
-          {totals.time !== "–" ? ` · ${totals.time}` : ""}
-          {totals.cost ? ` · ${totals.cost}` : ""}
-          {`, ${ago(v.createdAt)}`}
+        <p className="fine facts">
+          <span>{tr("{0} of {1} pass", ran.filter(passed).length, ran.length)}</span>
+          {totals.time !== "–" && <span>{totals.time}</span>}
+          {totals.cost && <span>{totals.cost}</span>}
+          <Meta meta={v.meta} />
         </p>
-        <MetaBadges meta={v.meta} />
         {v.text.trim() === editing.trim()
           ? <p className="fine in-editor"><Icon name="pass" /> {tr("In the editor")}</p>
           : <ModalClose variant="outline" size="sm" onClick={() => onUse(v)}>{tr("Use this prompt")}<span className="sr-only"> (v{v.n})</span></ModalClose>}
@@ -98,7 +95,6 @@ export function Versions({ bench, n, editing, onUse, onClose }: {
           {a && side(a, b.n, setFrom, tr("From"))}
           {side(b, a?.n, setTo, a ? tr("To") : tr("Version"))}
         </div>
-        {a && present.length > 0 && <ul className="tallies">{present.map((k) => <li key={k} data-kind={k}>{icon(k)} {KINDS[k]}</li>)}</ul>}
         <section>
           <h3>{a ? tr("What changed in the prompt") : tr("Prompt")}</h3>
           {a ? <PromptDiff from={a.text} to={b.text} /> : <pre tabIndex={0}>{b.text || tr("No prompt")}</pre>}
@@ -107,7 +103,7 @@ export function Versions({ bench, n, editing, onUse, onClose }: {
           <section key={k} className="outcome" data-kind={k}>
             <h3>{icon(k)} {KINDS[k]}</h3>
             <ul>
-              {having(k).map((c) => (
+              <Capped items={having(k)} limit={8}>{(c) => (
                 <li key={c.id}>
                   <span>{c.title}</span>
                   {[a, b].map((v) => {
@@ -116,10 +112,11 @@ export function Versions({ bench, n, editing, onUse, onClose }: {
                     return <Link key={v.id} to="/traces/$id" params={{ id: v.results[c.id]!.id }} aria-label={tr("{0}: run in v{1}", c.title, v.n)}>v{v.n}{tally}</Link>;
                   })}
                 </li>
-              ))}
+              )}</Capped>
             </ul>
           </section>
         ))}
+        {a && having("passing").length > 0 && <p className="fine">{KINDS.passing}</p>}
         {a && having("unknown").length > 0 && <p className="fine">{tr("Can't be compared: {0}. They didn't run in both versions, or the test, the tools or the model changed in between.", having("unknown").length)}</p>}
         <footer>
           <Button type="button" variant="outline" disabled={shareVersion.isPending} onClick={() => shareVersion.mutate({ kind: "version", targetId: String(b.id), projectId: bench.project.id })}>

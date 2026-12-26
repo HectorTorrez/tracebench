@@ -50,3 +50,9 @@ jobs:
           persist-credentials: false
       - run: docker build -t tracebench .
       - run: docker run --rm tracebench version
+      - name: The installer of the server works
+        run: |
+          docker run -d --name server -p 127.0.0.1:4680:4680 -e ALLOW_NO_ACCOUNTS=1 tracebench
+          curl -fsS --retry 20 --retry-all-errors --retry-delay 1 http://127.0.0.1:4680/healthz
+          curl -fsSL http://127.0.0.1:4680/install.sh | sh -s -- http://127.0.0.1:4680
+          ~/.local/bin/tracebench version

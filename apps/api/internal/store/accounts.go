@@ -76,6 +76,20 @@ func (s *Store) NewTraceKey(ctx context.Context) (string, error) {
 	return key, changed(s.db.ExecContext(ctx, `UPDATE users SET trace_key = ? WHERE id = ?`, hash(key), s.user))
 }
 
+// NewConnectKey replaces the key that lets a computer run models for the user.
+func (s *Store) NewConnectKey(ctx context.Context) (string, error) {
+	key := "tb_pc_" + rand.Text()
+	return key, changed(s.db.ExecContext(ctx, `UPDATE users SET connect_key = ? WHERE id = ?`, hash(key), s.user))
+}
+
+func (s *Store) ForgetConnectKey(ctx context.Context) error {
+	return changed(s.db.ExecContext(ctx, `UPDATE users SET connect_key = NULL WHERE id = ?`, s.user))
+}
+
+func (s *Store) UserByConnectKey(ctx context.Context, key string) (User, error) {
+	return s.findUser(ctx, `connect_key = ?`, hash(key))
+}
+
 const modelKey = "anthropic"
 
 // AgentKey names the secret of a project's external agent.

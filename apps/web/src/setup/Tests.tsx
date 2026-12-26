@@ -41,15 +41,7 @@ export function Tests({ projectId, cases, tools, external, saved, edit, onRemove
   return (
     <>
       <div className="section-head">
-        <p>{tr("Each test sends one message to the agent. It passes when all of its checks do.")}</p>
-        <div className="actions">
-          <Button type="button" variant="outline" disabled={cases.length >= LIMIT} onClick={() => setSuggesting(true)}><Icon name="model" /> {tr("Suggest tests")}</Button>
-          <Button type="button" variant="outline" disabled={cases.length >= LIMIT} onClick={() => setImporting(true)}><Icon name="upload" /> {tr("Import tests")}</Button>
-          <Button asChild variant="outline"><Link to="/traces">{tr("Create from a trace")}</Link></Button>
-        </div>
-      </div>
-      {cases.length >= MANY && (
-        <div className="find">
+        {cases.length >= MANY && (
           <Input
             type="search"
             aria-label={tr("Search tests")}
@@ -58,12 +50,19 @@ export function Tests({ projectId, cases, tools, external, saved, edit, onRemove
             onChange={(e) => setSearch(e.target.value)}
             onKeyDown={(e) => e.key === "Enter" && e.preventDefault()}
           />
-          <p className="fine" role="status">{wanted ? tr("{0} of {1}", shown.size, cases.length) : ""}</p>
-        </div>
-      )}
-      {cases.length === 0 && <Empty title={tr("No tests yet")}>{tr("Write the first one below, or start from a run that failed in Traces.")}</Empty>}
+        )}
+        <Button data-add type="button" disabled={cases.length >= LIMIT} onClick={() => {
+          const c = newCase();
+          setAdded(c.id);
+          edit((d) => ({ ...d, cases: [...d.cases, c] }));
+        }}>{tr("Add test")}</Button>
+        <Button type="button" variant="outline" disabled={cases.length >= LIMIT} onClick={() => setSuggesting(true)}><Icon name="suggest" /> {tr("Suggest tests")}</Button>
+        <Button type="button" variant="outline" disabled={cases.length >= LIMIT} onClick={() => setImporting(true)}><Icon name="upload" /> {tr("Import tests")}</Button>
+        <Button asChild variant="outline"><Link to="/traces">{tr("Create from a trace")}</Link></Button>
+      </div>
+      {cases.length === 0 && <Empty title={tr("No tests yet")}>{tr("A test is a message to your agent and what should happen. With at least one, you can compare versions of the prompt.")}</Empty>}
       {/* Hidden and not gone, so a test that isn't valid still stops the save and comes back to be fixed. */}
-      <div className="grid gap-3.5" hidden={cases.length === 0} onInvalidCapture={() => setSearch("")}>
+      <div className="items" hidden={cases.length === 0} onInvalidCapture={() => setSearch("")}>
         {cases.map((c) => (
           <div key={c.id} hidden={!shown.has(c.id)}>
             <CaseItem c={c} tools={names} isNew={c.id === added} edit={edit} onRemove={onRemove} onCopy={copy} />
@@ -79,11 +78,6 @@ export function Tests({ projectId, cases, tools, external, saved, edit, onRemove
         edit((d) => addSuggested(d, list));
         toast.success(tr("{0} added", plural(list.length, "test")));
       }} />}
-      <Button data-add type="button" variant="outline" size="sm" className="justify-self-start" onClick={() => {
-        const c = newCase();
-        setAdded(c.id);
-        edit((d) => ({ ...d, cases: [...d.cases, c] }));
-      }}>{tr("Add test")}</Button>
     </>
   );
 }
@@ -102,18 +96,18 @@ const CaseItem = memo(function CaseItem({ c, tools, isNew, edit, onRemove, onCop
   const history = c.history ?? [];
   const setHistory = (next: ChatMessage[]) => set({ history: next.length > 0 ? next : undefined });
   return (
-    <Item startOpen={isNew || c.title === ""} summary={<><strong>{c.title || tr("New test")}</strong> <span>{c.expect || c.message}</span> <em>{history.length > 0 ? `${history.length + 1} · ` : ""}{plural(c.checks.length, "check")}</em></>}>
+    <Item startOpen={isNew || c.title === ""} summary={<><strong>{c.title || tr("New test")}</strong> <span>{c.expect || c.message}</span></>}>
       <div className="fields">
         <Field label={tr("Test name")} required><Input required autoFocus={isNew} maxLength={100} value={c.title} onChange={(e) => set({ title: e.target.value })} /></Field>
         {history.length > 0 && (
           <div className="history-turns">
-            <Subhead>{tr("Prior conversation (multi-turn)")}</Subhead>
+            <Subhead>{tr("Earlier messages")}</Subhead>
             {history.map((turn, idx) => (
               <div className="history-turn" key={idx}>
                 <div className="row">
                   <Picker
                     className="w-auto"
-                    aria-label={tr("Turn role")}
+                    aria-label={tr("Who wrote it")}
                     value={turn.role}
                     onChange={(v) => setHistory(at(history, idx, { role: v as ChatMessage["role"] }))}
                     options={roles()}
@@ -128,7 +122,7 @@ const CaseItem = memo(function CaseItem({ c, tools, isNew, edit, onRemove, onCop
         <Button type="button" variant="outline" size="sm" className="justify-self-start" onClick={() => {
           const nextRole: ChatMessage["role"] = history.at(-1)?.role === "user" ? "assistant" : "user";
           setHistory([...history, { role: nextRole, content: "" }]);
-        }}>{tr("Add prior turn")}</Button>
+        }}>{tr("Add an earlier message")}</Button>
         <Field label={tr("Message to the agent")} required><Textarea required value={c.message} onChange={(e) => set({ message: e.target.value })} /></Field>
         <Field label={tr("What a good answer looks like (optional)")} hint={tr("A note for you. The agent never sees it.")}>
           <Input value={c.expect} onChange={(e) => set({ expect: e.target.value })} />

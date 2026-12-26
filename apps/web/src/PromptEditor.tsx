@@ -4,13 +4,15 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { useConfig } from "./data/account";
 import { useRules } from "./data/projects";
-import { KEYS, Picker } from "./ui";
+import { Icon, KEYS, Picker } from "./ui";
 import { tr } from "./i18n";
 
 const REPEAT_OPTIONS = [1, 3, 5, 10].map((n) => ({ value: String(n), label: `${n}×` }));
 
 type Props = {
   label?: string;
+  /** The page already names it, so the label is only for screen readers. */
+  titled?: boolean;
   example?: string;
   value: string;
   onChange: (text: string) => void;
@@ -31,7 +33,7 @@ type Props = {
  * A prompt field. With the simulated model it lists the instructions that model understood;
  * a real model reads everything, so only suggestions are left. Only examples have them.
  */
-export function PromptEditor({ label = tr("System prompt"), example, value, onChange, onRun, canRun, busy = false, repeats, onRepeats, model, models, onModel, error, action }: Props) {
+export function PromptEditor({ label = tr("Prompt"), titled, example, value, onChange, onRun, canRun, busy = false, repeats, onRepeats, model, models, onModel, error, action }: Props) {
   const [settled, setSettled] = useState(value);
   useEffect(() => {
     const t = setTimeout(() => setSettled(value), 150);
@@ -42,7 +44,7 @@ export function PromptEditor({ label = tr("System prompt"), example, value, onCh
 
   return (
     <div className="editor">
-      <Label htmlFor="prompt">{label}</Label>
+      <Label htmlFor="prompt" className={titled ? "sr-only" : undefined}>{label}</Label>
       <Textarea
         id="prompt"
         className="max-h-[420px] min-h-[200px] resize-y font-mono md:text-[13px] md:leading-relaxed"
@@ -88,6 +90,7 @@ export function PromptEditor({ label = tr("System prompt"), example, value, onCh
       <ul className="rules" aria-label={simulated ? tr("Instructions the simulated model understands") : tr("Suggested instructions")}>
         {rules.data?.filter((r) => simulated || !r.detected).map((r) => (
           <li key={r.id} data-on={r.detected}>
+            {r.detected && <Icon name="pass" />}
             <span>{r.label}</span>
             {!r.detected && (
               <Button type="button" variant="outline" size="xs" className="ml-auto" aria-label={tr("Add: {0}", r.suggest)} onClick={() => onChange(`${value.trimEnd()}\n${r.suggest}`.trimStart())}>

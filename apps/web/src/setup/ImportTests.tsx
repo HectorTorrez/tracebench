@@ -42,7 +42,7 @@ export function ImportTests({ room, onImport, onClose }: { room: number; onImpor
         </div>
         {some.length > 0 && (
           <ul className="preview" tabIndex={0} aria-label={tr("Tests to add")}>
-            {some.slice(0, 50).map((c) => <li key={c.id}><strong>{c.title}</strong><span>{plural(c.checks.length, "check")} · {c.message}</span></li>)}
+            {some.slice(0, 50).map((c) => <li key={c.id}><strong>{c.title}</strong><span>{c.message}</span></li>)}
             {some.length > 50 && <li><span>{tr("and {0} more", some.length - 50)}</span></li>}
           </ul>
         )}

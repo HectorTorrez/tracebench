@@ -8,11 +8,10 @@ import { ago, passed, type ProjectFile, type ProjectSummary } from "./api";
 import { useConfig, useProjectFiles } from "./data/account";
 import { useAddProject, useOpenExample, useProjects } from "./data/projects";
 import { Failed } from "./Failed";
-import { canRun, Choice, Empty, Field, Icon, Modal, ModalClose, Page, ProjectMark, Score } from "./ui";
+import { canRun, Choice, Empty, Field, Icon, Modal, ModalClose, Page, Score } from "./ui";
 import { HowToRun } from "./setup/HowToRun";
 import { Loading } from "./Loading";
 import { matches } from "./text";
-import { Spark } from "./Trend";
 import { tr, plural } from "./i18n";
 
 /** From how many projects a search is worth its place. */
@@ -54,14 +53,13 @@ export function ProjectsPage() {
     </Button>
   );
   const empty = projects.data?.length === 0;
+  const guiding = !isWorkspace && guide;
   const wsErrors = ws.data?.errors ?? config?.workspace?.errors ?? [];
   return (
     <Page
       title={tr("Projects")}
-      about={isWorkspace
-        ? tr("Synced with *.tracebench.json files in {0}. Edits here write directly to disk.", config.workspace!.name)
-        : tr("A project is one agent and the tests it has to pass.")}
-      actions={<Button type="button" variant={!isWorkspace && guide ? "outline" : "default"} onClick={() => setAdding(true)}><Icon name="plus" /> {tr("New project")}</Button>}
+      about={isWorkspace ? tr("Changes here are saved to the project files in {0}.", config.workspace!.name) : undefined}
+      actions={<Button type="button" variant={guiding || empty ? "outline" : "default"} onClick={() => setAdding(true)}><Icon name="plus" /> {tr("New project")}</Button>}
     >
       {wsErrors.length > 0 && (
         <div className="callout workspace-errors" role="alert">
@@ -71,18 +69,12 @@ export function ProjectsPage() {
           </ul>
         </div>
       )}
-      {!isWorkspace && guide && (
+      {guiding && (
         <section className="guide" aria-label={tr("How TraceBench works")}>
           <h2>{tr("Find the step where your agent went wrong")}</h2>
           <p>{tr("Replay a run, change the prompt at that step and see which tests it fixes or breaks.")}</p>
-          <ol>
-            <li>{tr("Open a failed test.")}</li>
-            <li>{tr("Try another prompt from the step that went wrong.")}</li>
-            <li>{tr("Run all the tests to see what it fixes or breaks.")}</li>
-          </ol>
           <div className="actions">
             {tryIt}
-            <Button type="button" variant="outline" onClick={() => setAdding(true)}>{tr("Connect your agent")}</Button>
             <Button type="button" variant="ghost" onClick={() => {
               localStorage.setItem(GUIDE, "1");
               setGuide(false);
@@ -106,11 +98,11 @@ export function ProjectsPage() {
           )}
         </>
       )}
-      {empty && (
+      {empty && !guiding && (
         <Empty title={isWorkspace ? tr("No *.tracebench.json files yet") : tr("You have no projects yet")} actions={
           <>
-            <Button type="button" variant={!isWorkspace && guide ? "outline" : "default"} onClick={() => setAdding(true)}>{tr("New project")}</Button>
-            {(!guide || isWorkspace) && tryIt}
+            {tryIt}
+            <Button type="button" variant="outline" onClick={() => setAdding(true)}>{tr("New project")}</Button>
           </>
         }>{isWorkspace
           ? tr("Create a project here or run \"tracebench init\" in your terminal to scaffold one in git.")
@@ -127,26 +119,17 @@ function Row({ p }: { p: ProjectSummary }) {
     : p.cases === 0 ? tr("No tests yet")
     : p.versions === 0 ? tr("Not run yet")
     : p.current < p.cases ? tr("{0} to run again", plural(p.cases - p.current, "test"))
-    : p.passing === p.cases ? tr("All passing")
-    : tr("{0} failing", p.cases - p.passing);
+    : tr("{0} of {1} pass", p.passing, p.cases);
   return (
     <Link to="/projects/$id" params={{ id: p.id }}>
-      <ProjectMark name={p.name} />
-      <span className="who">
+      <span>
         <strong>{p.name}</strong>
-        <span>
-          {p.filePath && <code className="file-tag">{p.filePath}</code>}
-          {p.filePath && " · "}
-          {p.example ? tr("Example") : p.agentUrl ? tr("Your agent") : tr("Runs on a model")}
-          {p.lastRun ? tr(", last run {0}", ago(p.lastRun)) : ""}
-        </span>
+        {p.filePath ? <code>{p.filePath}</code> : p.lastRun && <span>{tr("Last run {0}", ago(p.lastRun))}</span>}
       </span>
       <span className="how">
-        {p.cases > 0 && <Score passing={p.passing} current={p.current} cases={p.cases} />}
+        {p.current > 0 && <Score passing={p.passing} current={p.current} cases={p.cases} />}
         <span>{state}</span>
       </span>
-      <span aria-hidden="true"><Spark points={p.trend} /></span>
-      <span className="tally">{p.versions > 0 && p.current > 0 ? <><b>{p.passing}</b> {tr("of")} {p.cases}</> : null}</span>
       <Icon name="next" />
     </Link>
   );
@@ -202,21 +185,10 @@ function NewProject({ onClose }: { onClose: () => void }) {
         <fieldset>
           <legend>{tr("What do you want to test?")}</legend>
           <RadioGroup value={from} onValueChange={setFrom}>
-          <Choice value="agent" title={tr("An agent I already have")}>
-            {tr("TraceBench sends each test to its URL.")}
-          </Choice>
-          <Choice value="model" title={tr("A prompt and tools I define here")}>
-            {!config?.simulated ? tr("Runs on {0}.", config?.model)
-              : tr("You can write it now. To run it, you need a real model.")}
-          </Choice>
-          {config?.examples.map((x) => (
-            <Choice key={x.id} value={x.id} title={tr("A copy of {0}", x.name)}>
-              {tr("A finished example to experiment with.")}
-            </Choice>
-          ))}
-          <Choice value="file" title={tr("A project from a file")}>
-            {tr("Exported from TraceBench, or the .tracebench.json of a repository.")}
-          </Choice>
+            <Choice value="agent" title={tr("An agent I already have")} />
+            <Choice value="model" title={tr("A prompt and tools I define here")} />
+            {config?.examples.map((x) => <Choice key={x.id} value={x.id} title={tr("A copy of the example {0}", x.name)} />)}
+            <Choice value="file" title={tr("A project from a .tracebench.json file")} />
           </RadioGroup>
         </fieldset>
         {from === "model" && <HowToRun />}
@@ -233,7 +205,7 @@ function NewProject({ onClose }: { onClose: () => void }) {
           <Input required={!example} maxLength={100} value={name} placeholder={example?.name} onChange={(e) => setName(e.target.value)} />
         </Field>
         {from === "agent" && (
-          <Field label={tr("Agent URL")} required hint={tr("You can see the format it has to answer with in the project's settings.")}>
+          <Field label={tr("Agent URL")} required hint={tr("TraceBench sends each test to this URL. The project's settings show the format of the answer.")}>
             <Input type="url" required pattern="https?://.+" placeholder="https://" value={agentUrl} onChange={(e) => setAgentUrl(e.target.value)} />
           </Field>
         )}

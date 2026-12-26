@@ -134,7 +134,7 @@ function Ci() {
 
 export function Landing() {
   const title = tr("Change the prompt and see what you fix and what you break");
-  useTitle(`TraceBench · ${title}`);
+  useTitle(`${title} · TraceBench`);
   useFailedSignIn();
   return (
     <div className="landing">
@@ -157,7 +157,7 @@ export function Landing() {
         <div className="l-hero">
           <div className="l-wide">
             <h1>{title}</h1>
-            <p>{tr("The test bench for AI agents. Open the run that failed, fix the prompt at that step and run all your tests again.")}</p>
+            <p>{tr("TraceBench tests AI agents. Open the run that failed, change the prompt at that step and run all your tests again.")}</p>
             <div className="l-actions">
               <Enter />
               <a className="l-button l-plain" href="#agent">{tr("Connect your agent")}</a>
@@ -168,8 +168,8 @@ export function Landing() {
 
         <section id="versions" className="l-wide l-section l-versions">
           <div className="l-text">
-            <h2>{tr("Every prompt is a version you can compare")}</h2>
-            <p>{tr("Version 2 fixed three tests and broke one that worked. You see it before your customers do, next to the line that caused it.")}</p>
+            <h2>{tr("Compare the versions of your prompt")}</h2>
+            <p>{tr("Version 2 fixed three tests and broke one that worked. The line that caused it is below the results.")}</p>
           </div>
           <Versions />
         </section>
@@ -177,7 +177,7 @@ export function Landing() {
         <section id="failure" className="l-wide l-section l-split">
           <FromFailure />
           <div className="l-text">
-            <h2>{tr("A real failure becomes a test")}</h2>
+            <h2>{tr("Turn a failed run into a test")}</h2>
             <p>{tr("Open the run that went wrong and choose “Create test”. The message, the prompt and the calls are already filled in. You say what should have happened.")}</p>
           </div>
         </section>
@@ -185,7 +185,7 @@ export function Landing() {
         <section id="ci" className="l-dark">
           <div className="l-wide l-section">
             <div className="l-text">
-              <h2>{tr("If a change breaks something, the pull request says so")}</h2>
+              <h2>{tr("See the results in your pull request")}</h2>
               <p>{tr("The tests live in your repository and run with a single binary. If one fails, so does the check.")}</p>
             </div>
             <Ci />
@@ -194,20 +194,20 @@ export function Landing() {
 
         <section id="agent" className="l-wide l-section l-split">
           <div className="l-text">
-            <h2>{tr("Connect the agent you already have")}</h2>
+            <h2>{tr("Connect your agent")}</h2>
             <p>{tr("If it exports OpenTelemetry, set these variables and its runs arrive here.")}</p>
           </div>
           <div className="l-connect">
             <pre tabIndex={0}>{traceEnv()}</pre>
             <ul aria-label={tr("Formats it reads")}>
-              {["OpenTelemetry", "OpenInference", "OpenLLMetry", "Vercel AI SDK"].map((f) => <li key={f}><Icon name="pass" />{f}</li>)}
+              {["OpenTelemetry", "OpenInference", "OpenLLMetry", "Vercel AI SDK"].map((f) => <li key={f}>{f}</li>)}
             </ul>
           </div>
         </section>
 
         <section className="l-end">
           <div className="l-wide">
-            <h2>{tr("Start with the refund store")}</h2>
+            <h2>{tr("Try the refund store example")}</h2>
             <p>{tr("The example is ready and its simulated model is free. To run your own projects with Claude, add your API key: it is stored encrypted.")}</p>
             <Enter />
             <p className="l-note">{tr("TraceBench only reads your public profile.")}</p>

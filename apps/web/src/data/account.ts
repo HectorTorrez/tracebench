@@ -32,6 +32,19 @@ export function useSaveModel({ onSuccess }: { onSuccess: After<unknown> }) {
 /** Keys are shown once, so they stay in the mutation and never go to the cache. */
 export const useNewTraceKey = () => useMutation({ mutationFn: api.newTraceKey, gcTime: 0 });
 
+/** It connects and leaves from a terminal, so the page has to ask. */
+export const useComputer = () => useQuery({ queryKey: keys.computer, queryFn: api.computer, refetchInterval: 3_000 });
+
+export function useNewConnectKey() {
+  const client = useQueryClient();
+  return useMutation({ mutationFn: api.newConnectKey, gcTime: 0, onSuccess: () => client.invalidateQueries({ queryKey: keys.computer }) });
+}
+
+export function useDisconnectComputer() {
+  const client = useQueryClient();
+  return useMutation({ mutationFn: api.disconnectComputer, onSuccess: () => client.invalidateQueries({ queryKey: keys.computer }) });
+}
+
 // Both load the app again, which empties the cache.
 const leave = { onSuccess: () => location.assign("/") };
 export const useLogout = () => useMutation({ mutationFn: api.logout, ...leave });

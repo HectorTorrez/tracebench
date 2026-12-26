@@ -63,6 +63,7 @@ Other subcommands:
 - `tracebench test [FILE|DIR...]` — run project files or auto-discovered `*.tracebench.json` (`--filter`, `--list`, `--models`, `--publish`, `--share`, `--pr-comment`, `--baseline`, `--repeat`, `--json`, `--junit`, `--agent-url`, `--db`, `AGENT_KEY`, `JUDGE_MODEL`, `TRACEBENCH_TOKEN`)
 - `tracebench export PROJECT` — export a project from a running server as JSON
 - `tracebench import FILE...` — import project files into a running server
+- `tracebench connect [URL]` — let your account on a server run models with your own Claude or ChatGPT plan
 - `tracebench version` / `tracebench help`
 
 Exit codes: `0` passed, `1` a test failed, `2` wrong options or files, `3` couldn't run, `130` interrupted.
@@ -84,6 +85,17 @@ By default, TraceBench uses a free simulated model (`sim-1`) for the two built-i
 ant auth login   # or set ANTHROPIC_API_KEY
 MODEL=claude-opus-5-6 DB_PATH=claude.db make start
 ```
+
+### Your Claude or ChatGPT plan (no API key)
+
+```sh
+MODEL=claude-code/claude-opus-5-6 DB_PATH=claude-code.db make start
+MODEL=codex/gpt-6-luna DB_PATH=codex.db make start
+```
+
+It runs the `claude` or `codex` command installed on your machine, with the session you already have, and counts towards that plan's usage. The models get no tools of their own, so a prompt can't touch your machine. Claude Code reports a cost at API prices; Codex reports none. `codex debug models` lists the models of your account.
+
+On a server with accounts, each person uses their own plan: see [below](#each-person-with-their-own-plan).
 
 ### OpenAI & OpenAI-compatible servers (Ollama, OpenRouter, vLLM, etc.)
 
@@ -175,12 +187,26 @@ DB_PATH=public.db       # use a fresh DB for multi-user mode
 To try it on your machine, copy `.env.example` to `.env`, follow its steps and run `pnpm dev`. Accounts use their own database, `accounts-tracebench.db`.
 
 - Signed-out visitors see the landing page at `/`. It is also at `/welcome` on any server.
-- Each user brings their own Anthropic or OpenAI-compatible key in **Account** (`MODEL` is rejected in multi-user mode).
+- Each user brings their own plan or Anthropic key in **Account** (`MODEL` is rejected in multi-user mode).
 - **Shared team workspaces:** Create teams in **Team & CI**, invite teammates via 7-day `/join/<token>` links, switch workspaces from the sidebar, and optionally configure a shared team model key and team OTLP trace key.
 - **Shareable read-only links:** Share any trace replay or version report (`/share/<token>`) so teammates or reviewers can inspect failures and steps without signing in.
 - **CI / PR publishing:** Generate a Bearer CI token in **Team & CI**, then run `TRACEBENCH_TOKEN=tb_ci_... tracebench test --publish https://your-domain --share --pr-comment report.md` in GitHub Actions to record PR/branch/commit history on the server and post a Markdown summary to pull requests.
 - OTLP ingestion requires a per-user or per-team trace key (`Authorization: Bearer <key>`).
 - External agent URLs must use HTTPS and public addresses (private IPs and redirects to private IPs are blocked).
 - A health endpoint is available at `GET /healthz`.
+
+### Each person with their own plan
+
+In **Account**, choose **Connect a computer** and run the command it shows on the computer where you use Claude Code or Codex (macOS, Linux, or WSL on Windows):
+
+```sh
+curl -fsSL https://your-domain/install.sh | sh -s -- https://your-domain
+```
+
+It installs `tracebench` in `~/.local/bin`, without sudo, and connects. Your server gives the command itself, so it works with a private repository. The Docker image has it ready; without Docker, run `make downloads` and start the server with `DOWNLOADS=bin/downloads`.
+
+It asks for the key once. Then the models of your Claude and ChatGPT plans appear in **Account → Model**. Keep the command open while you run tests; next time, `tracebench connect` is enough. It connects outwards, so there are no ports to open, and the server never gets your sign-in. In a team without a model of its own, each member's runs use their own plan.
+
+Check the provider's terms before offering this to other people: Anthropic doesn't let third-party developers route requests through their users' plans.
 
 See [`CONTRIBUTING.md`](CONTRIBUTING.md), [`SECURITY.md`](SECURITY.md), and [`CHANGELOG.md`](CHANGELOG.md) for development, security policy, and release history.

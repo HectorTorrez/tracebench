@@ -1,29 +1,23 @@
 import { Link, useParams, useRouter } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ago, type SharedItem, type Team, traceEnv } from "./api";
 import {
-  useConfig, useCreateTeam, useDeleteTeam, useInviteToTeam, useJoinTeam, useNewTeamTraceKey, useRemoveMember, useSaveTeamModel, useSwitchTeam, useTeams,
+  useConfig, useCreateTeam, useDeleteTeam, useInviteToTeam, useJoinTeam, useNewTeamTraceKey, useRemoveMember, useSaveTeamModel, useTeams,
 } from "./data/account";
 import { useCreateToken, useRevokeShare, useRevokeToken, useShares, useTokens } from "./data/shares";
 import { tr } from "./i18n";
 import { QueryState } from "./QueryState";
-import { confirm, Copy, Field, Icon, Page, Picker } from "./ui";
+import { Capped, confirm, Copy, Field, Hint, Icon, Page, Picker } from "./ui";
 
 const roleName = (role: "owner" | "member") => (role === "owner" ? tr("Owner") : tr("Member"));
 
 export function TeamPage() {
   const config = useConfig();
   return (
-    <Page
-      title={config?.accounts ? tr("Team & CI") : tr("CI & Sharing")}
-      about={config?.accounts
-        ? tr("Share projects, traces and CI runs with teammates, or generate CI publish tokens.")
-        : tr("Generate CI publish tokens to push eval runs and shareable reports from GitHub Actions.")}
-    >
+    <Page title={config?.accounts ? tr("Team & CI") : tr("CI & Sharing")}>
       <div className="setup account">
         {config?.accounts && config.user && <TeamsSection />}
         <TokensSection />
@@ -45,7 +39,6 @@ function TeamsSection() {
       toast.success(tr("Team created"), { description: t.name });
     },
   });
-  const switchTo = useSwitchTeam({ onSuccess: () => toast.success(tr("Switched workspace")) });
   const invite = useInviteToTeam({
     onSuccess: (res, teamId) => {
       const full = `${location.origin}${res.url}`;
@@ -55,18 +48,16 @@ function TeamsSection() {
   });
   const removeMember = useRemoveMember({ onSuccess: () => toast.success(tr("Member removed")) });
   const deleteTeam = useDeleteTeam({ onSuccess: () => toast.success(tr("Team deleted")) });
-  const activeId = teamsQuery.data ? teamsQuery.data.activeTeamId ?? "" : config?.activeTeam?.id ?? "";
 
   return (
     <section>
       <h2>{tr("Teams")}</h2>
-      <p className="fine">{tr("Every team has its own shared projects, traces, CI tokens and model key.")}</p>
-
       <form className="row" onSubmit={(e) => {
         e.preventDefault();
         if (name.trim()) create.mutate(name);
       }}>
         <Input
+          aria-label={tr("New team name")}
           placeholder={tr("New team name")}
           required
           maxLength={80}
@@ -74,44 +65,30 @@ function TeamsSection() {
           value={name}
           onChange={(e) => setName(e.target.value)}
         />
-        <Button type="submit" disabled={create.isPending || !name.trim()}>{create.isPending ? tr("Creating…") : tr("Create team")}</Button>
-        {activeId && (
-          <Button type="button" variant="outline" disabled={switchTo.isPending} onClick={() => switchTo.mutate("")}>
-            {tr("Switch to personal")}
-          </Button>
-        )}
+        <Button type="submit" variant="outline" disabled={create.isPending || !name.trim()}>{create.isPending ? tr("Creating…") : tr("Create team")}</Button>
       </form>
 
       <QueryState
         query={{ ...teamsQuery, data: teamsQuery.data?.teams }}
         loading={tr("Loading teams…")}
         failed={tr("Couldn't open your teams")}
-        empty={<p className="fine">{tr("You aren't in any team yet. Create one to share your work.")}</p>}
+        empty={<p className="fine">{tr("Create a team to share projects, traces and a model with other people.")}</p>}
       >{(teams) => (
         <div className="team-list">
           {teams.map((t: Team) => (
-            <div key={t.id} className="panel team-card">
+            <div key={t.id} className="team-card">
               <div className="row">
                 <strong>{t.name}</strong>
-                <Badge variant="outline">{roleName(t.role)}</Badge>
-                {activeId === t.id && <Badge variant="success">{tr("Active")}</Badge>}
-                <div className="row ml-auto">
-                  {activeId !== t.id && (
-                    <Button type="button" size="sm" variant="outline" disabled={switchTo.isPending} onClick={() => switchTo.mutate(t.id)}>
-                      {tr("Open workspace")}
-                    </Button>
-                  )}
-                  {t.role === "owner" && (
-                    <Button type="button" size="sm" variant="outline" disabled={invite.isPending} onClick={() => invite.mutate(t.id)}>
-                      {tr("Copy invite link")}
-                    </Button>
-                  )}
-                </div>
+                {t.role === "owner" && (
+                  <Button type="button" size="sm" variant="outline" className="ml-auto" disabled={invite.isPending} onClick={() => invite.mutate(t.id)}>
+                    {tr("Copy invite link")}
+                  </Button>
+                )}
               </div>
 
               {inviteUrl?.teamId === t.id && (
                 <div>
-                  <p className="fine mb-1">{tr("Share this 7-day invite link with teammates:")}</p>
+                  <p className="fine mb-1">{tr("This link works for 7 days.")}</p>
                   <Copy text={inviteUrl.url} />
                 </div>
               )}
@@ -122,7 +99,17 @@ function TeamsSection() {
                     <li key={m.userId} className="row">
                       <span>@{m.login}</span>
                       <span className="fine">{roleName(m.role)}</span>
-                      {(t.role === "owner" || m.login === config?.user?.login) && (
+                      {/* A team has one owner, who can't leave it: deleting it is their way out. */}
+                      {t.role === "owner" && m.login === config?.user?.login ? (
+                        <Button type="button" size="xs" variant="ghost" className="ml-auto text-bad" disabled={deleteTeam.isPending} onClick={async () => {
+                          if (await confirm({
+                            title: tr("Delete team"),
+                            text: tr("Delete {0} with all its shared projects, traces and tokens? This can't be undone.", t.name),
+                            action: tr("Delete"),
+                            danger: true,
+                          })) deleteTeam.mutate(t.id);
+                        }}>{tr("Delete team")}</Button>
+                      ) : (t.role === "owner" || m.login === config?.user?.login) && (
                         <Button
                           type="button"
                           size="xs"
@@ -147,7 +134,7 @@ function TeamsSection() {
               )}
 
               {t.role === "owner" && (
-                <TeamOwnerControls team={t} models={config?.models ?? []} onDelete={() => deleteTeam.mutate(t.id)} deleting={deleteTeam.isPending} />
+                <TeamOwnerControls team={t} models={config?.models ?? []} />
               )}
             </div>
           ))}
@@ -157,7 +144,7 @@ function TeamsSection() {
   );
 }
 
-function TeamOwnerControls({ team, models, onDelete, deleting }: { team: Team; models: string[]; onDelete: () => void; deleting: boolean }) {
+function TeamOwnerControls({ team, models }: { team: Team; models: string[] }) {
   const [model, setModel] = useState(team.model ?? "");
   const [key, setKey] = useState("");
   const saveModel = useSaveTeamModel(team.id, {
@@ -169,14 +156,14 @@ function TeamOwnerControls({ team, models, onDelete, deleting }: { team: Team; m
   const traceKey = useNewTeamTraceKey(team.id);
 
   return (
-    <details className="pt-2 border-t">
-      <summary>{tr("Team model, OTLP key & danger zone")}</summary>
+    <details>
+      <summary>{tr("Model and trace key")}</summary>
       <div className="fields mt-3">
         <form className="fields plain" onSubmit={(e) => {
           e.preventDefault();
           saveModel.mutate({ model, key });
         }}>
-          <Field label={tr("Team model")}>
+          <Field label={tr("Model")}>
             <Picker
               value={model || "simulated"}
               onChange={(v) => setModel(v === "simulated" ? "" : v)}
@@ -193,19 +180,10 @@ function TeamOwnerControls({ team, models, onDelete, deleting }: { team: Team; m
 
         <div className="grid justify-items-start gap-2">
           <Button type="button" size="sm" variant="outline" disabled={traceKey.isPending} onClick={() => traceKey.mutate()}>
-            {tr("Create team OTLP trace key")}
+            {tr("Create a new key")}
           </Button>
           {traceKey.data && <Copy text={traceEnv(traceKey.data.key)} />}
         </div>
-
-        <Button type="button" size="sm" variant="ghost" className="justify-self-start text-bad" disabled={deleting} onClick={async () => {
-          if (await confirm({
-            title: tr("Delete team"),
-            text: tr("Delete {0} with all its shared projects, traces and tokens? This can't be undone.", team.name),
-            action: tr("Delete"),
-            danger: true,
-          })) onDelete();
-        }}>{tr("Delete team")}</Button>
       </div>
     </details>
   );
@@ -231,26 +209,25 @@ tracebench test --publish ${location.origin} --share --pr-comment report.md`;
 
   return (
     <section>
-      <h2>{tr("CI publish tokens")}</h2>
-      <p className="fine">
-        {config?.activeTeam
-          ? tr("Tokens created here publish CI runs into team {0}.", config.activeTeam.name)
-          : tr("Use a token in GitHub Actions to publish eval runs and generate PR comments.")}
-      </p>
+      <div className="heading">
+        <h2>{tr("CI tokens")}</h2>
+        {config?.activeTeam && <Hint>{tr("Tokens created here publish CI runs into team {0}.", config.activeTeam.name)}</Hint>}
+      </div>
 
       <form className="row" onSubmit={(e) => {
         e.preventDefault();
         if (name.trim()) create.mutate(name);
       }}>
         <Input
-          placeholder={tr("Token name (e.g. GitHub Actions)")}
+          aria-label={tr("Token name")}
+          placeholder={tr("Token name")}
           required
           maxLength={80}
           className="max-w-xs"
           value={name}
           onChange={(e) => setName(e.target.value)}
         />
-        <Button type="submit" disabled={create.isPending || !name.trim()}>{create.isPending ? tr("Creating…") : tr("Create token")}</Button>
+        <Button type="submit" variant="outline" disabled={create.isPending || !name.trim()}>{create.isPending ? tr("Creating…") : tr("Create token")}</Button>
       </form>
 
       {createdSecret && (
@@ -260,7 +237,7 @@ tracebench test --publish ${location.origin} --share --pr-comment report.md`;
         </div>
       )}
 
-      <QueryState query={tokens} loading={tr("Loading tokens…")} failed={tr("Couldn't open the tokens")} empty={<p className="fine">{tr("There are no tokens yet.")}</p>}>{(list) => (
+      <QueryState query={tokens} loading={tr("Loading tokens…")} failed={tr("Couldn't open the tokens")} empty={<p className="fine">{tr("With a token, GitHub Actions can publish test runs here and comment on pull requests.")}</p>}>{(list) => (
         <ul className="team-members">
           {list.map((t) => (
             <li key={t.id} className="row">
@@ -282,7 +259,7 @@ tracebench test --publish ${location.origin} --share --pr-comment report.md`;
       )}</QueryState>
 
       <details>
-        <summary>{tr("Publish from CI / GitHub Actions")}</summary>
+        <summary>{tr("How to publish from GitHub Actions")}</summary>
         <div className="mt-2">
           <Copy text={ciSnippet} />
         </div>
@@ -299,28 +276,30 @@ function SharesSection() {
     const url = `${location.origin}/share/${token}`;
     navigator.clipboard?.writeText(url).then(() => toast.success(tr("Share link copied"), { description: url }), () => toast(url));
   };
-  const nameOf = (s: SharedItem) => (s.version ? `${s.name} · v${s.version}` : s.name || tr("Unnamed run"));
+  const nameOf = (s: SharedItem) => (s.version ? `${s.name} v${s.version}` : s.name || tr("Unnamed run"));
   return (
     <section>
-      <h2>{tr("Shared links")}</h2>
-      <p className="fine">{tr("Anyone with one of these links can see that run or report, without an account.")}</p>
+      <div className="heading">
+        <h2>{tr("Shared links")}</h2>
+        <Hint>{tr("Anyone with one of these links can see that run or report, without an account.")}</Hint>
+      </div>
       <QueryState
         query={shares}
         loading={tr("Loading links…")}
         failed={tr("Couldn't open the shared links")}
-        empty={<p className="fine">{tr("Nothing is shared. The Share button of a run or a version creates a link.")}</p>}
+        empty={<p className="fine">{tr("Share a run or a version to give someone a link that opens without an account.")}</p>}
       >{(list) => (
-        <ul className="team-members w-full">
-          {list.map((s) => (
+        <ul className="team-members">
+          <Capped items={list} limit={20}>{(s) => (
             <li key={s.token} className="row">
               <Link to="/share/$token" params={{ token: s.token }} className="flex-1 [overflow-wrap:anywhere]">{nameOf(s)}</Link>
-              <span className="fine">{s.kind === "trace" ? tr("Run") : tr("Report")} · {ago(s.createdAt)}</span>
+              <span className="fine">{ago(s.createdAt)}</span>
               <Button type="button" size="xs" variant="ghost" aria-label={tr("Copy the link of {0}", nameOf(s))} onClick={() => copy(s.token)}><Icon name="copy" /></Button>
               <Button type="button" size="xs" variant="ghost" className="text-bad" aria-label={tr("Revoke the link of {0}", nameOf(s))} disabled={revoke.isPending} onClick={async () => {
                 if (await confirm({ title: tr("Revoke link"), text: tr("Whoever has the link of {0} can't open it anymore.", nameOf(s)), action: tr("Revoke"), danger: true })) revoke.mutate(s.token);
               }}>{tr("Revoke")}</Button>
             </li>
-          ))}
+          )}</Capped>
         </ul>
       )}</QueryState>
     </section>

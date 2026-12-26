@@ -54,6 +54,8 @@ type Server struct {
 	limits       limiter
 	jobs         jobs
 	decoding     chan struct{}
+	computers    computers
+	downloads    string // a folder, or empty without an installer
 }
 
 // SetModels configures the model names shown in the local UI picker (e.g. from MODELS env
@@ -226,9 +228,18 @@ func (s *Server) Handler() http.Handler {
 	private("PUT /api/teams/{id}/model", s.accountsOnly(slow(handle(s.setTeamModel))))
 	private("POST /api/teams/{id}/trace-key", s.accountsOnly(handle(s.newTeamTraceKey)))
 	private("PUT /api/account/model", s.accountsOnly(slow(handle(s.setModel))))
+	private("GET /api/account/computer", s.accountsOnly(handle(s.computer)))
+	private("POST /api/account/computer", s.accountsOnly(handle(s.newConnectKey)))
+	private("DELETE /api/account/computer", s.accountsOnly(handle(s.disconnect)))
+	mux.HandleFunc("POST /api/connect/alive", s.accountsOnly(handle(s.connectAlive)))
+	mux.HandleFunc("POST /api/connect/next", s.accountsOnly(slow(handle(s.connectNext))))
+	mux.HandleFunc("POST /api/connect/answer", s.accountsOnly(handle(s.connectAnswer)))
+	mux.HandleFunc("POST /api/connect/leave", s.accountsOnly(handle(s.connectLeave)))
 	private("POST /api/account/trace-key", s.accountsOnly(handle(s.newTraceKey)))
 	private("DELETE /api/account", s.accountsOnly(handle(s.deleteAccount)))
 	mux.HandleFunc("GET /api/", handle(func(*http.Request) (any, error) { return nil, store.ErrNotFound }))
+	mux.HandleFunc("GET /install.sh", s.install)
+	mux.HandleFunc("GET /download/{name}", s.download)
 	mux.HandleFunc("GET /", s.static)
 	return s.guard(mux)
 }

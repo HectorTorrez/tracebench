@@ -30,12 +30,18 @@ ARG TARGETOS TARGETARCH VERSION=dev
 RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH \
     go build -trimpath -ldflags "-s -w -X main.version=$VERSION" -o /tracebench .
 
+# The command that people install from the server to connect their computers.
+FROM api AS downloads
+COPY scripts/downloads.sh /downloads.sh
+RUN sh /downloads.sh "$VERSION" /src /downloads
+
 # Alpine brings the certificates that model providers need and wget for the health check.
 FROM alpine:3
 RUN adduser -D -H -u 10001 tracebench && install -d -o tracebench -g tracebench -m 700 /data
 COPY --from=api /tracebench /usr/local/bin/tracebench
+COPY --from=downloads /downloads /usr/local/share/tracebench
 USER 10001
-ENV ADDR=0.0.0.0:4680 DB_PATH=/data/tracebench.db
+ENV ADDR=0.0.0.0:4680 DOWNLOADS=/usr/local/share/tracebench DB_PATH=/data/tracebench.db
 WORKDIR /data
 VOLUME /data
 EXPOSE 4680

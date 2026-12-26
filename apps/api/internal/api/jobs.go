@@ -403,6 +403,8 @@ func (s *Server) payForModel(r *http.Request, runs int, requested string) (agent
 		model, err = s.modelFor(r)
 	} else if s.github == nil {
 		model, err = s.resolveLocalModel(r.Context(), requested)
+	} else if agent.UsesSession(requested) {
+		model = s.computers.model(userOf(r).ID, requested)
 	} else {
 		// In accounts mode, allow choosing among Claude models with the user's saved key.
 		from := s.data(r)

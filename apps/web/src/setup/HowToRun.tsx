@@ -5,6 +5,12 @@ import { tr } from "../i18n";
 const models = () => `# Claude, ${tr("with")} ANTHROPIC_API_KEY
 MODEL=claude-opus-5-6
 
+# ${tr("Claude Code on this machine, without a key")}
+MODEL=claude-code/claude-opus-5-6
+
+# ${tr("Codex on this machine, without a key")}
+MODEL=codex/<${tr("model")}>
+
 # OpenAI, ${tr("with")} OPENAI_API_KEY
 MODEL=openai/<${tr("model")}>
 
