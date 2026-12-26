@@ -4,11 +4,12 @@ import "@fontsource/ibm-plex-mono/latin-500.css";
 import "./styles.css";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { createRootRoute, createRoute, createRouter, type ErrorComponentProps, lazyRouteComponent, Link, Outlet, RouterProvider, useRouterState } from "@tanstack/react-router";
-import { type ComponentType, lazy, StrictMode, Suspense, useEffect, useRef, useState } from "react";
+import { Popover } from "radix-ui";
+import { type ComponentType, type CSSProperties, lazy, type PointerEvent as ReactPointerEvent, StrictMode, Suspense, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { toast } from "sonner";
 import { Toaster } from "@/components/ui/sonner";
-import { useConfig, useConfigQuery, useSwitchTeam } from "./data/account";
+import { useConfig, useConfigQuery, useLogout, useSwitchTeam } from "./data/account";
 import { createClient } from "./data/client";
 import { sync } from "./data/sync";
 import { projectQuery, useProjects } from "./data/projects";
@@ -18,7 +19,7 @@ import { Loading } from "./Loading";
 import { ProjectsPage } from "./Projects";
 import { OutOfDate, Refreshing } from "./QueryState";
 import { setTheme, useTheme } from "./theme";
-import { Confirm, Hint, Icon, KEYS, Picker, Segments, type Tab } from "./ui";
+import { Confirm, Hint, Icon, KEYS, Picker, Segments, type Tab, Tip } from "./ui";
 import { tr, lang, onLang, setLang, useLang, type Lang } from "./i18n";
 
 // Only the first page comes with the app. The others arrive when a link to them is pointed at.
@@ -33,38 +34,148 @@ function Shell() {
   return path.startsWith("/share/") || path === "/welcome" ? <Outlet /> : <App />;
 }
 
+const SIDE_COLLAPSED_KEY = "tracebench-sidebar-collapsed";
+const SIDE_WIDTH_KEY = "tracebench-sidebar-width";
+const SIDE_DEFAULT_W = 248;
+const SIDE_MIN_W = 196;
+const SIDE_MAX_W = 340;
+const SIDE_COLLAPSED_W = 60;
+
+function readSideWidth() {
+  const n = Number(localStorage.getItem(SIDE_WIDTH_KEY));
+  return Number.isFinite(n) && n >= SIDE_MIN_W && n <= SIDE_MAX_W ? n : SIDE_DEFAULT_W;
+}
+
 function App() {
   const { data: config, error, refetch } = useConfigQuery();
   const home = useRouterState({ select: (s) => s.location.pathname === "/" });
+  const [collapsed, setCollapsed] = useState(() => localStorage.getItem(SIDE_COLLAPSED_KEY) === "1");
+  const [sideWidth, setSideWidth] = useState(readSideWidth);
+  const [resizing, setResizing] = useState(false);
+
+  const toggleCollapsed = () => {
+    setCollapsed((was) => {
+      const next = !was;
+      localStorage.setItem(SIDE_COLLAPSED_KEY, next ? "1" : "0");
+      return next;
+    });
+  };
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "b" && !isTyping(e.target)) {
+        e.preventDefault();
+        toggleCollapsed();
+      }
+    };
+    const onToggle = () => toggleCollapsed();
+    addEventListener("keydown", onKey);
+    addEventListener("tracebench:toggle-sidebar", onToggle);
+    return () => {
+      removeEventListener("keydown", onKey);
+      removeEventListener("tracebench:toggle-sidebar", onToggle);
+    };
+  }, []);
+
+  const startResize = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (collapsed) return;
+    e.preventDefault();
+    const startX = e.clientX;
+    const startW = sideWidth;
+    setResizing(true);
+    document.body.style.userSelect = "none";
+    document.body.style.cursor = "col-resize";
+    let latest = startW;
+    const onMove = (ev: PointerEvent) => {
+      latest = Math.round(Math.min(SIDE_MAX_W, Math.max(SIDE_MIN_W, startW + ev.clientX - startX)));
+      setSideWidth(latest);
+    };
+    const onUp = () => {
+      setResizing(false);
+      document.body.style.userSelect = "";
+      document.body.style.cursor = "";
+      localStorage.setItem(SIDE_WIDTH_KEY, String(latest));
+      removeEventListener("pointermove", onMove);
+      removeEventListener("pointerup", onUp);
+    };
+    addEventListener("pointermove", onMove);
+    addEventListener("pointerup", onUp);
+  };
+
   if (!config && error) return <main className="alone"><Failed title={tr("Couldn't open TraceBench")} error={error} retry={() => void refetch()} /></main>;
   if (!config) return <main className="alone"><Loading /></main>;
   if (config.accounts && !config.user) return <Suspense>{home ? <Landing /> : <SignIn />}</Suspense>;
+
+  const teamLabel = config.accounts ? tr("Team & CI") : tr("CI & Sharing");
+  const shellStyle = { "--side-w": `${collapsed ? SIDE_COLLAPSED_W : sideWidth}px` } as CSSProperties;
+
   return (
-    <div className="shell">
+    <div className="shell" data-collapsed={collapsed || undefined} data-resizing={resizing || undefined} style={shellStyle}>
       <aside className="side" aria-label={tr("Menu")}>
-        <Brand />
-        <Search />
-        {config.accounts && config.user && <TeamSwitcher />}
-        <nav aria-label={tr("Main")}>
-          <Link to="/" activeOptions={{ exact: true }}><Icon name="projects" /> {tr("Projects")}</Link>
-          <Link to="/traces"><Icon name="traces" /> {tr("Traces")}</Link>
-          <Link to="/team"><Icon name="team" /> {config.accounts ? tr("Team & CI") : tr("CI & Sharing")}</Link>
-          {config.user && <Link to="/account"><Icon name="account" /> {tr("Account")}</Link>}
-        </nav>
-        <SideProjects />
-        <div className="side-foot">
-          {config.workspace && (
-            <p title={config.workspace.root}>
-              <span>{tr("Local workspace")}</span>
-              <code>{config.workspace.name}</code>
-            </p>
-          )}
-          <div>
-            <span>{tr("Model")}{config.simulated && <Hint>{tr("The simulated model is free and always answers the same. Its times and costs are estimates.")}</Hint>}</span>
-            {config.simulated ? tr("Simulated") : config.model}
-          </div>
+        <div className="side-head">
+          <Brand collapsed={collapsed} />
+          <Tip label={`${collapsed ? tr("Expand sidebar") : tr("Collapse sidebar")} (${KEYS.command}B)`} side={collapsed ? "right" : "bottom"}>
+            <button
+              type="button"
+              className="side-toggle"
+              aria-label={collapsed ? tr("Expand sidebar") : tr("Collapse sidebar")}
+              aria-expanded={!collapsed}
+              onClick={toggleCollapsed}
+            >
+              <Icon name={collapsed ? "panelOpen" : "panelClose"} />
+            </button>
+          </Tip>
         </div>
-        <Prefs />
+        <Search collapsed={collapsed} />
+        {!collapsed && config.accounts && config.user && <TeamSwitcher />}
+        <nav aria-label={tr("Main")}>
+          <Tip label={tr("Projects")} enabled={collapsed}>
+            <Link to="/" activeOptions={{ exact: true }}><Icon name="projects" /> <span>{tr("Projects")}</span></Link>
+          </Tip>
+          <Tip label={tr("Traces")} enabled={collapsed}>
+            <Link to="/traces"><Icon name="traces" /> <span>{tr("Traces")}</span></Link>
+          </Tip>
+          <Tip label={teamLabel} enabled={collapsed}>
+            <Link to="/team"><Icon name="team" /> <span>{teamLabel}</span></Link>
+          </Tip>
+          {config.user && (
+            <Tip label={tr("Account")} enabled={collapsed}>
+              <Link to="/account"><Icon name="account" /> <span>{tr("Account")}</span></Link>
+            </Tip>
+          )}
+        </nav>
+        {!collapsed && <SideProjects />}
+        <div className="side-bottom">
+          {!collapsed && (
+            <div className="side-foot">
+              {config.workspace && (
+                <p title={config.workspace.root}>
+                  <span>{tr("Local workspace")}</span>
+                  <code>{config.workspace.name}</code>
+                </p>
+              )}
+              <div>
+                <span>{tr("Model")}{config.simulated && <Hint>{tr("The simulated model is free and always answers the same. Its times and costs are estimates.")}</Hint>}</span>
+                <strong className="side-model">{config.simulated ? tr("Simulated") : config.model}</strong>
+              </div>
+            </div>
+          )}
+          {!collapsed && <Prefs />}
+          {config.user && <UserMenu collapsed={collapsed} />}
+        </div>
+        {!collapsed && (
+          <div
+            className="side-resize"
+            role="separator"
+            aria-orientation="vertical"
+            aria-label={tr("Resize sidebar")}
+            onPointerDown={startResize}
+            onDoubleClick={() => {
+              setSideWidth(SIDE_DEFAULT_W);
+              localStorage.setItem(SIDE_WIDTH_KEY, String(SIDE_DEFAULT_W));
+            }}
+          />
+        )}
       </aside>
       <Content />
       {/* A phone has no room for them on top. */}
@@ -111,9 +222,73 @@ function Content() {
   return <main ref={main}><Outlet /></main>;
 }
 
-const Brand = () => (
-  <Link to="/" className="brand"><img src="/favicon.svg" alt="" width="24" height="24" /> TraceBench</Link>
+const Brand = ({ collapsed }: { collapsed?: boolean }) => (
+  <Link to="/" className="brand" title={collapsed ? "TraceBench" : undefined}>
+    <img src="/favicon.svg" alt="" width="24" height="24" />
+    <span>TraceBench</span>
+  </Link>
 );
+
+function UserMenu({ collapsed }: { collapsed: boolean }) {
+  const config = useConfig();
+  const logout = useLogout();
+  const [open, setOpen] = useState(false);
+  if (!config?.user) return null;
+  const login = config.user.login;
+  const initial = (login[0] ?? "?").toUpperCase();
+  const modelLabel = config.simulated ? tr("Simulated") : config.model;
+  return (
+    <Popover.Root open={open} onOpenChange={setOpen}>
+      <Tip label={`@${login}`} enabled={collapsed && !open}>
+        <Popover.Trigger asChild>
+          <button type="button" className="user-trigger" aria-label={tr("Account menu")}>
+            <span className="user-avatar" aria-hidden="true">{initial}</span>
+            <span className="user-meta">
+              <strong>@{login}</strong>
+              <small>{modelLabel}</small>
+            </span>
+            <Icon name="chevrons" />
+          </button>
+        </Popover.Trigger>
+      </Tip>
+      <Popover.Portal>
+        <Popover.Content
+          className="user-popover"
+          side={collapsed ? "right" : "top"}
+          align={collapsed ? "end" : "start"}
+          sideOffset={8}
+          collisionPadding={12}
+        >
+          <div className="user-popover-head">
+            <span className="user-avatar" aria-hidden="true">{initial}</span>
+            <div>
+              <strong>@{login}</strong>
+              <small>{modelLabel}</small>
+            </div>
+          </div>
+          <div className="user-popover-list">
+            <Link to="/account" className="user-popover-item" onClick={() => setOpen(false)}>
+              <Icon name="account" />
+              <span>{tr("Account")}</span>
+            </Link>
+          </div>
+          <div className="user-popover-sep" />
+          <div className="user-popover-list">
+            <button
+              type="button"
+              className="user-popover-item user-popover-danger"
+              disabled={logout.isPending}
+              onClick={() => logout.mutate()}
+            >
+              <Icon name="logout" />
+              <span>{logout.isPending ? tr("Signing out…") : tr("Sign out")}</span>
+            </button>
+          </div>
+        </Popover.Content>
+      </Popover.Portal>
+    </Popover.Root>
+  );
+}
 
 function TeamSwitcher() {
   const config = useConfig();
@@ -141,7 +316,7 @@ function TeamSwitcher() {
 const isTyping = (el: EventTarget | null) => el instanceof HTMLElement && (el.isContentEditable || el.matches("input, textarea, select, [role=combobox]"));
 
 /** Opens the palette, with a click or with the keyboard. */
-function Search() {
+function Search({ collapsed }: { collapsed?: boolean }) {
   const [open, setOpen] = useState(false);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -161,9 +336,11 @@ function Search() {
   }, []);
   return (
     <>
-      <button type="button" className="side-search" onClick={() => setOpen(true)} aria-label={tr("Search")} aria-keyshortcuts="Meta+K Control+K">
-        <Icon name="search" /><span>{tr("Search")}</span><kbd>{KEYS.command}K</kbd>
-      </button>
+      <Tip label={`${tr("Search")} (${KEYS.command}K)`} enabled={!!collapsed}>
+        <button type="button" className="side-search" onClick={() => setOpen(true)} aria-label={tr("Search")} aria-keyshortcuts="Meta+K Control+K">
+          <Icon name="search" /><span>{tr("Search")}</span><kbd>{KEYS.command}K</kbd>
+        </button>
+      </Tip>
       {open && <Suspense><Palette onClose={() => setOpen(false)} /></Suspense>}
     </>
   );
@@ -200,11 +377,15 @@ function SideProjects() {
   return (
     <nav className="side-projects" aria-label={tr("Your projects")}>
       <h2>{tr("Your projects")}</h2>
-      {projects.data.map((p) => (
-        <Link key={p.id} to="/projects/$id" params={{ id: p.id }}>
-          <span>{p.name}</span>
-        </Link>
-      ))}
+      {projects.data.map((p) => {
+        const dot = p.current === 0 ? "idle" : p.passing === p.current ? "ok" : "bad";
+        return (
+          <Link key={p.id} to="/projects/$id" params={{ id: p.id }}>
+            <i className="proj-dot" data-state={dot} aria-hidden="true" />
+            <span>{p.name}</span>
+          </Link>
+        );
+      })}
     </nav>
   );
 }

@@ -2,7 +2,7 @@ import { useRouter } from "@tanstack/react-router";
 import { Dialog as DialogPrimitive } from "radix-ui";
 import { type KeyboardEvent, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { ago } from "./api";
-import { useConfig } from "./data/account";
+import { useConfig, useLogout } from "./data/account";
 import { useProjects } from "./data/projects";
 import { useFoundTraces } from "./data/traces";
 import { lang, setLang, tr } from "./i18n";
@@ -16,6 +16,7 @@ type Item = { id: string; label: string; hints?: string[]; icon: IconName; group
 export default function Palette({ onClose }: { onClose: () => void }) {
   const router = useRouter();
   const config = useConfig();
+  const logout = useLogout();
   const theme = useTheme();
   const [open, setOpen] = useState(true);
   const [search, setSearch] = useState("");
@@ -44,10 +45,19 @@ export default function Palette({ onClose }: { onClose: () => void }) {
     { id: "team", label: config?.accounts ? tr("Team & CI") : tr("CI & Sharing"), icon: "team", group: pages, run: go(() => router.navigate({ to: "/team" })) },
     ...(config?.user ? [{ id: "account", label: tr("Account"), icon: "account", group: pages, run: go(() => router.navigate({ to: "/account" })) } satisfies Item] : []),
     { id: "new", label: tr("New project"), icon: "plus", group: actions, run: go(() => router.navigate({ to: "/", search: { create: true } })) },
+    {
+      id: "sidebar",
+      label: localStorage.getItem("tracebench-sidebar-collapsed") === "1" ? tr("Expand sidebar") : tr("Collapse sidebar"),
+      icon: localStorage.getItem("tracebench-sidebar-collapsed") === "1" ? "panelOpen" : "panelClose",
+      group: actions,
+      words: "sidebar menu barra lateral",
+      run: () => dispatchEvent(new Event("tracebench:toggle-sidebar")),
+    },
     ...(["light", "dark", "system"] as const).filter((t) => t !== theme).map((t): Item => ({
       id: t, label: { light: tr("Use the light theme"), dark: tr("Use the dark theme"), system: tr("Use the system's theme") }[t], icon: t, group: actions, words: "theme tema", run: () => setTheme(t),
     })),
     { id: "lang", label: lang === "es" ? "Switch to English" : "Cambiar a español", icon: "language", group: actions, words: "language idioma", run: () => setLang(lang === "es" ? "en" : "es") },
+    ...(config?.user ? [{ id: "logout", label: tr("Sign out"), icon: "logout", group: actions, words: "logout cerrar sesion salir", run: () => logout.mutate() } satisfies Item] : []),
   ];
   const items = [
     ...all.filter((i) => search.trim() === "" || matches(`${i.label} ${i.group} ${i.words ?? ""}`, search.trim())),

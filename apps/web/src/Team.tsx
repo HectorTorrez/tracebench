@@ -61,7 +61,7 @@ function TeamsSection() {
           placeholder={tr("New team name")}
           required
           maxLength={80}
-          className="max-w-xs"
+          className="flex-1 min-w-0"
           value={name}
           onChange={(e) => setName(e.target.value)}
         />
@@ -223,7 +223,7 @@ tracebench test --publish ${location.origin} --share --pr-comment report.md`;
           placeholder={tr("Token name")}
           required
           maxLength={80}
-          className="max-w-xs"
+          className="flex-1 min-w-0"
           value={name}
           onChange={(e) => setName(e.target.value)}
         />

@@ -65,3 +65,20 @@ test("another language keeps the page and what was being written", async ({ page
   await expect(page.locator("main")).not.toContainText("Herramienta");
   expect(await page.evaluate(() => "same" in window)).toBe(true);
 });
+
+test("the sidebar collapses, persists across reload, and expands again", async ({ page }) => {
+  await page.goto("/");
+  const side = page.getByRole("complementary", { name: "Menu" });
+  const before = (await side.boundingBox())!.width;
+  await page.getByRole("button", { name: "Collapse sidebar" }).click();
+  await expect(page.getByRole("button", { name: "Expand sidebar" })).toBeVisible();
+  await page.waitForTimeout(220);
+  const collapsed = (await side.boundingBox())!.width;
+  expect(collapsed).toBeLessThan(before);
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Expand sidebar" })).toBeVisible();
+  await menu(page, "Traces");
+  await expect(page.getByRole("heading", { level: 1, name: "Traces" })).toBeVisible();
+  await page.getByRole("button", { name: "Expand sidebar" }).click();
+  await expect(page.getByRole("button", { name: "Collapse sidebar" })).toBeVisible();
+});

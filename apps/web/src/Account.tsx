@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { traceEnv } from "./api";
 import { useComputer, useConfig, useDeleteAccount, useDisconnectComputer, useLogout, useNewConnectKey, useNewTraceKey, useSaveModel } from "./data/account";
-import { confirm, Copy, Field, Hint, Page, Picker } from "./ui";
+import { confirm, Copy, Field, Hint, Icon, Page, Picker } from "./ui";
 import { tr } from "./i18n";
 
 export function AccountPage() {
@@ -86,6 +86,9 @@ function Plan() {
       <div className="heading">
         <h2>{tr("Your Claude or ChatGPT plan")}</h2>
         <Hint>{tr("Use the plan you already pay for, without an API key. The models run on your computer, with the Claude Code or Codex you are signed in to. TraceBench sends them the prompts and never sees your sign-in.")}</Hint>
+        <span className="status-pill ml-auto" data-on={computer?.connected || undefined}>
+          {computer?.connected ? tr("Connected") : tr("Not connected")}
+        </span>
       </div>
       <p role="status">
         {computer?.connected
@@ -144,10 +147,10 @@ function Leave() {
   const logout = useLogout();
   const remove = useDeleteAccount();
   return (
-    <section>
+    <section className="danger-card">
       <h2>{tr("Session")}</h2>
       <div className="row">
-      <Button type="button" variant="outline" disabled={logout.isPending} onClick={() => logout.mutate()}>{tr("Sign out")}</Button>
+      <Button type="button" variant="outline" disabled={logout.isPending} onClick={() => logout.mutate()}><Icon name="logout" /> {tr("Sign out")}</Button>
       <Button type="button" variant="ghost" size="sm" className="text-bad" disabled={remove.isPending} onClick={async () => {
         if (await confirm({ title: tr("Delete my account"), text: `${tr("Delete your account with all its projects, traces and keys? This can't be undone.")}${config?.teams?.length ? ` ${tr("You also leave your teams. The ones where you are alone are deleted.")}` : ""}`, action: tr("Delete"), danger: true })) remove.mutate();
       }}>{tr("Delete my account")}</Button>

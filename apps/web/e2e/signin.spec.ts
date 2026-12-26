@@ -6,28 +6,30 @@ test.use({ baseURL: site, storageState: { cookies: [], origins: [{ origin: site,
 
 const signIn = { name: "Sign in with GitHub" };
 
-const headline = "Change the prompt and see what you fix and what you break";
+const headline = "You fixed one case. Which one did you break?";
 
 test("the landing page shows what a limit fixes and breaks, and changes language in place", async ({ page }) => {
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
   await page.goto("/");
   await expect(page.getByRole("heading", { level: 1, name: headline })).toBeVisible();
-  const demo = page.getByRole("region", { name: "A run of the Refund store example" });
+  const demo = page.getByRole("region", { name: "The Refund store example" });
   const limit = demo.getByRole("slider");
   const row = (title: string) => demo.getByRole("listitem").filter({ hasText: title });
-  await expect(demo.getByRole("status")).toContainText("5 of 8 pass");
-  await expect(row("Simple refund")).toContainText("Fixed");
-  await limit.fill("500");
+  // It raises the limit by itself, and leaves the repair to the visitor.
+  await expect(limit).toHaveValue("500");
   await expect(demo.getByRole("status")).toContainText("4 of 8 pass");
   await expect(row("Expensive order")).toContainText("Broken");
+  await limit.fill("200");
+  await expect(demo.getByRole("status")).toContainText("5 of 8 pass");
+  await expect(row("Simple refund")).toContainText("Fixed");
   await limit.fill("40");
   await expect(row("Simple refund")).toContainText("Fails");
   await expect(row("Expensive order")).toContainText("Passes");
   // Another language keeps the page as it is.
   await page.evaluate(() => Object.assign(window, { same: true }));
-  await page.getByRole("button", { name: "Español" }).click();
-  await expect(page.getByRole("heading", { level: 1, name: "Cambia el prompt y mira qué arreglas y qué rompes" })).toBeVisible();
+  await page.getByRole("banner").getByRole("button", { name: "Español" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Arreglaste un caso. ¿Cuál rompiste?" })).toBeVisible();
   await expect(page.getByRole("slider")).toHaveValue("40");
   expect(await page.evaluate(() => "same" in window)).toBe(true);
   expect(errors).toEqual([]);
@@ -36,8 +38,7 @@ test("the landing page shows what a limit fixes and breaks, and changes language
 test("the landing page holds still for those who ask for less motion", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/");
-  await expect(page.getByRole("slider")).toHaveValue("200");
-  await page.getByRole("button", { name: "$500" }).click();
+  await expect(page.getByRole("slider")).toHaveValue("500");
   await expect(page.getByRole("status").first()).toContainText("4 of 8 pass");
 });
 
@@ -136,4 +137,12 @@ test("connects a computer with a plan, chooses its model and disconnects it", as
   await page.getByRole("button", { name: "Disconnect" }).click();
   await page.getByRole("alertdialog").getByRole("button", { name: "Disconnect" }).click();
   await expect(page.getByText("Your computer isn't connected, so this model can't run now.")).toBeVisible();
+});
+
+test("signs out directly from the sidebar user menu", async ({ page }) => {
+  await page.goto("/auth/login");
+  await expect(page.getByRole("heading", { level: 1, name: "Projects" })).toBeVisible();
+  await page.getByRole("button", { name: "Account menu" }).click();
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: headline })).toBeVisible();
 });

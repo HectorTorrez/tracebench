@@ -1,7 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { cn } from "cn";
 import {
-  BotIcon, BrainIcon, CheckIcon, ChevronLeftIcon, ChevronRightIcon, CircleIcon, CircleQuestionMarkIcon, CopyIcon, DownloadIcon, FolderIcon, LanguagesIcon, LightbulbIcon, ListTreeIcon, MonitorIcon, MoonIcon, PauseIcon, PlayIcon, PlusIcon, SearchIcon, Share2Icon, SunIcon, Trash2Icon, UploadIcon, UserIcon, UsersIcon, WrenchIcon, XIcon,
+  BotIcon, BrainIcon, CheckIcon, ChevronLeftIcon, ChevronRightIcon, ChevronsUpDownIcon, CircleIcon, CircleQuestionMarkIcon, CopyIcon, DownloadIcon, FolderIcon, LanguagesIcon, LightbulbIcon, ListTreeIcon, LogOutIcon, MonitorIcon, MoonIcon, PanelLeftCloseIcon, PanelLeftOpenIcon, PauseIcon, PlayIcon, PlusIcon, SearchIcon, Share2Icon, SunIcon, Trash2Icon, UploadIcon, UserIcon, UsersIcon, WrenchIcon, XIcon,
 } from "lucide-react";
 import { Slot, Tooltip } from "radix-ui";
 import { type ComponentProps, type ReactNode, useEffect, useId, useRef, useState } from "react";
@@ -24,12 +24,28 @@ const ICONS = {
   search: SearchIcon, light: SunIcon, dark: MoonIcon, system: MonitorIcon, language: LanguagesIcon,
   copy: CopyIcon, download: DownloadIcon, upload: UploadIcon, trash: Trash2Icon,
   model: BrainIcon, agent: BotIcon, tool: WrenchIcon, other: CircleIcon, suggest: LightbulbIcon,
+  logout: LogOutIcon, panelClose: PanelLeftCloseIcon, panelOpen: PanelLeftOpenIcon, chevrons: ChevronsUpDownIcon,
 } as const;
 export type IconName = keyof typeof ICONS;
 
 export function Icon({ name }: { name: IconName }) {
   const Shape = ICONS[name];
   return <Shape className="icon" aria-hidden="true" />;
+}
+
+/** A lightweight tooltip for icon-only controls, such as the collapsed sidebar. */
+export function Tip({ label, side = "right", enabled = true, children }: { label: string; side?: "top" | "right" | "bottom" | "left"; enabled?: boolean; children: ReactNode }) {
+  if (!enabled) return <>{children}</>;
+  return (
+    <Tooltip.Provider delayDuration={120}>
+      <Tooltip.Root>
+        <Tooltip.Trigger asChild>{children}</Tooltip.Trigger>
+        <Tooltip.Portal>
+          <Tooltip.Content className="hint-text" side={side} sideOffset={8} collisionPadding={12}>{label}</Tooltip.Content>
+        </Tooltip.Portal>
+      </Tooltip.Root>
+    </Tooltip.Provider>
+  );
 }
 
 /** An explanation that few people need, one hover, focus or tap away. */
@@ -200,7 +216,7 @@ export function Modal({ title, wide, onClose, children }: { title: string; wide?
       <DialogContent
         showCloseButton={false}
         aria-describedby={undefined}
-        className={cn("max-h-[calc(100dvh-48px)] gap-0 overflow-y-auto bg-card p-0", wide ? "sm:max-w-[860px]" : "sm:max-w-[600px]")}
+        className={cn("max-h-[calc(100dvh-48px)] gap-0 overflow-y-auto bg-card p-0", wide ? "sm:max-w-[920px]" : "sm:max-w-[680px]")}
         // A click outside, such as on a toast, must not lose what was typed.
         onInteractOutside={(e) => e.preventDefault()}
         onInput={() => {
