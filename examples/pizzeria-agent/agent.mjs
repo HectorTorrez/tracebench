@@ -5,15 +5,38 @@
 //   1. TraceBench -> agente: cada test llega como POST {"message", "prompt"}.
 //   2. agente -> TraceBench: con OTEL_EXPORTER_OTLP_TRACES_ENDPOINT, cada conversación
 //      se manda como una traza, venga de un test o de un cliente.
+//
+// Para ponerlo en un servidor está el Dockerfile de esta carpeta. Necesita AGENT_KEY, la
+// clave que se guarda en el proyecto de TraceBench. El modelo puede correr en dos sitios:
+//   - En tu computadora, con la sesión de Claude Code que ya tienes. Déjalo abierto:
+//       node agent.mjs connect https://tu-agente
+//     Ella abre la conexión, así que no hay puertos que abrir ni credenciales que subir.
+//   - En el servidor, con ANTHROPIC_API_KEY o CLAUDE_CODE_OAUTH_TOKEN. Solo se usa
+//     mientras no haya una computadora conectada.
 import { spawn } from "node:child_process";
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { createInterface } from "node:readline/promises";
 
 const PORT = Number(process.env.PORT ?? 4710);
+const HOST = process.env.HOST ?? "127.0.0.1";
+const KEY = process.env.AGENT_KEY; // quien no la tenga no puede usar el agente
 const MODEL = process.env.AGENT_MODEL ?? "haiku";
 const TRACES = process.env.OTEL_EXPORTER_OTLP_TRACES_ENDPOINT;
 const MAX_TURNS = 6;
+const MAX_BODY = 1 << 20;
+const CONNECT = process.argv[2] === "connect";
+const LOOPBACK = ["127.0.0.1", "localhost", "::1"];
+const OWN_MODEL = LOOPBACK.includes(HOST) || !!(process.env.ANTHROPIC_API_KEY || process.env.CLAUDE_CODE_OAUTH_TOKEN);
+
+// Abierto a la red y sin clave, cualquiera gastaría el modelo.
+if (!CONNECT && !KEY && !LOOPBACK.includes(HOST)) {
+  console.error("Falta AGENT_KEY: sin clave el agente solo puede escuchar en 127.0.0.1");
+  process.exit(1);
+}
 
 // El prompt "de producción": el que se usa si quien llama no manda otro.
 const PROMPT = "Eres el asistente de Pizzería Napoli. Ayuda a los clientes con sus pedidos. Si un cliente quiere cancelar su pedido, cancélalo. Sé breve y amable.";
@@ -65,9 +88,9 @@ Usa una herramienta por vez. Nunca digas que hiciste algo que no hiciste con una
 
 // Usa la sesión del CLI de Claude Code en vez de una clave de API. Va sin herramientas ni
 // configuración propias: solo texto que entra y texto que sale.
-function callModel(system, transcript) {
+function runClaude({ system, transcript, model }) {
   return new Promise((resolve, reject) => {
-    const child = spawn("claude", ["-p", "--model", MODEL, "--system-prompt", system, "--tools", "", "--strict-mcp-config",
+    const child = spawn("claude", ["-p", "--model", model, "--system-prompt", system, "--tools", "", "--strict-mcp-config",
       "--setting-sources", "", "--no-session-persistence", "--output-format", "json"], { cwd: tmpdir(), timeout: 60_000 });
     let out = "", err = "";
     child.stdout.on("data", (d) => (out += d));
@@ -80,7 +103,7 @@ function callModel(system, transcript) {
         const u = r.usage;
         resolve({
           text: r.result,
-          model: Object.keys(r.modelUsage)[0] ?? MODEL,
+          model: Object.keys(r.modelUsage)[0] ?? model,
           tokensIn: u.input_tokens + u.cache_creation_input_tokens + u.cache_read_input_tokens,
           tokensOut: u.output_tokens,
           costUsd: r.total_cost_usd,
@@ -89,8 +112,162 @@ function callModel(system, transcript) {
         reject(new Error(`el modelo no contestó: ${err.trim() || e.message}`));
       }
     });
+    child.stdin.on("error", () => {}); // si se cierra antes de leer, "close" cuenta por qué
     child.stdin.end(transcript);
   });
+}
+
+// ---------- El modelo en tu computadora: ella pide turnos y manda las respuestas ----------
+
+const POLL = 20_000; // lo que una computadora espera un turno antes de volver a pedir
+const TURN = 75_000; // un poco más de lo que ella le da al modelo
+const waiting = new Map(); // esperas de un turno, y de qué computadora es cada una
+const queue = []; // turnos que aún no tomó nadie
+const pending = new Map(); // turnos sin respuesta, por id
+const ALIVE = 10_000; // cada cuánto avisa una computadora de que sigue ahí
+const GONE = 3 * ALIVE; // sin noticias, se da por desconectada
+let lastSeen = 0;
+
+const connected = () => Date.now() - lastSeen < GONE;
+
+// Nadie va a contestar los turnos de una computadora que se fue.
+function dropTurns() {
+  for (const turn of [...pending.values()]) turn.reject(new Error("tu computadora se desconectó antes de contestar"));
+}
+setInterval(() => connected() || dropTurns(), 1000).unref();
+
+function leave(computer) {
+  for (const [done, from] of [...waiting]) if (from === computer) done();
+  if (waiting.size) return; // queda otra conectada
+  lastSeen = 0;
+  dropTurns();
+}
+
+function callComputer(turn) {
+  return new Promise((resolve, reject) => {
+    const id = randomBytes(16).toString("hex");
+    const full = { id, ...turn };
+    const settle = (fn) => (value) => {
+      clearTimeout(timer);
+      pending.delete(id);
+      if (queue.includes(full)) queue.splice(queue.indexOf(full), 1);
+      fn(value);
+    };
+    const timer = setTimeout(() => settle(reject)(new Error("tu computadora no contestó a tiempo")), TURN);
+    pending.set(id, { resolve: settle(resolve), reject: settle(reject) });
+    giveTurn(full);
+  });
+}
+
+function giveTurn(turn) {
+  const [give] = waiting.keys();
+  if (give) give(turn);
+  else queue.push(turn);
+}
+
+function nextTurn(res, computer) {
+  lastSeen = Date.now();
+  return new Promise((resolve) => {
+    let taken;
+    const done = (turn) => {
+      clearTimeout(timer);
+      waiting.delete(done);
+      taken = turn;
+      resolve(turn);
+    };
+    const timer = setTimeout(done, POLL);
+    res.on("close", () => {
+      if (waiting.has(done)) done(); // se fue: que no le toque un turno
+      else if (taken && !res.writableFinished && pending.has(taken.id)) giveTurn(taken); // no le llegó
+    });
+    if (queue.length) done(queue.shift());
+    else waiting.set(done, computer);
+  });
+}
+
+function takeAnswer({ id, answer, error }) {
+  lastSeen = Date.now();
+  const turn = pending.get(id);
+  if (error || typeof answer?.text !== "string") turn?.reject(new Error(error || "tu computadora mandó una respuesta vacía"));
+  else turn?.resolve(answer);
+}
+
+function callModel(system, transcript) {
+  const turn = { system, transcript, model: MODEL };
+  if (connected()) return callComputer(turn);
+  if (OWN_MODEL) return runClaude(turn);
+  throw new Error("no hay ninguna computadora conectada: ejecuta en la tuya `node agent.mjs connect <URL del agente>`");
+}
+
+// Lo que corre en tu computadora con `node agent.mjs connect [URL]`.
+async function connect(given) {
+  const file = join(homedir(), ".config", "pizzeria-agent", "connect.json");
+  let saved = {};
+  try {
+    saved = JSON.parse(readFileSync(file, "utf8"));
+  } catch {} // la primera vez no hay nada guardado
+  const stop = (message) => {
+    console.error(message);
+    process.exit(1);
+  };
+  if (!given && !saved.url) stop("Di a qué agente: node agent.mjs connect https://...");
+  if (!URL.canParse(given ?? saved.url)) stop("Esa URL no es válida: debe ser como https://tu-agente");
+  const { origin, protocol, hostname } = new URL(given ?? saved.url);
+  if (protocol !== "https:" && !LOOPBACK.includes(hostname)) stop("La URL debe empezar con https://, o cualquiera en el camino podría leer tu clave");
+  let key = KEY ?? (saved.url === origin ? saved.key : undefined);
+  if (!key) {
+    const ask = createInterface({ input: process.stdin, output: process.stdout });
+    key = (await ask.question("AGENT_KEY del agente: ")).trim();
+    ask.close();
+  }
+  delete process.env.ANTHROPIC_API_KEY; // con una clave, Claude Code la cobraría en vez de usar tu sesión
+
+  const post = async (path, body) => {
+    const res = await fetch(origin + path, { method: "POST", redirect: "error", signal: AbortSignal.timeout(POLL + 15_000),
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}` }, body: JSON.stringify(body) });
+    if (res.status === 401) stop("El agente no acepta esa clave. Pasa la correcta en AGENT_KEY");
+    if (!res.ok) throw new Error(`el agente respondió ${res.status}`);
+    return res.json();
+  };
+  const computer = randomBytes(8).toString("hex");
+  const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+  await post("/connect/check", {}).catch((e) => stop(`No se pudo conectar con ${origin}: ${e.message}`));
+  mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
+  writeFileSync(file, JSON.stringify({ url: origin, key }), { mode: 0o600 });
+  console.log(`Conectado a ${origin}. Deja esto abierto; Ctrl+C para desconectar.`);
+
+  // Un turno puede durar más que GONE, y mientras tanto nadie pide otro.
+  setInterval(() => post("/connect/alive", {}).catch(() => {}), ALIVE);
+  for (const signal of ["SIGINT", "SIGTERM"]) {
+    process.once(signal, async () => {
+      stopping = true;
+      await Promise.race([post("/connect/leave", { computer }).catch(() => {}), pause(2000)]);
+      process.exit(0);
+    });
+  }
+
+  let lost = false, stopping = false;
+  const work = async () => {
+    while (!stopping) {
+      let turn;
+      try {
+        ({ turn } = await post("/connect/next", { computer }));
+        if (lost) console.log("Conectado otra vez");
+        lost = false;
+      } catch (e) {
+        if (!lost) console.error(`El agente no contesta, reintentando: ${e.message}`);
+        lost = true;
+        await pause(3000);
+        continue;
+      }
+      if (!turn) continue;
+      const began = Date.now();
+      const out = await runClaude(turn).then((answer) => ({ answer }), (e) => ({ error: e.message }));
+      console.log(`${new Date().toLocaleTimeString()} ${turn.model} · ${((Date.now() - began) / 1000).toFixed(1)} s · ${out.error ?? "ok"}`);
+      await post("/connect/answer", { id: turn.id, ...out }).catch((e) => console.error(`No se pudo mandar la respuesta: ${e.message}`));
+    }
+  };
+  await Promise.all(Array.from({ length: 4 }, work));
 }
 
 function parseDecision(text) {
@@ -103,13 +280,14 @@ function parseDecision(text) {
 
 // ---------- El agente: un bucle de "modelo decide -> código ejecuta" ----------
 
-async function runAgent({ message, prompt, history = [] }, spans) {
+async function runAgent({ message, prompt, history = [] }, spans, left) {
   const orders = newOrders();
   const system = `${prompt?.trim() || PROMPT}\n${PROTOCOL}`;
   const messages = [...history, { role: "user", content: message }];
   const out = { reply: "", model: MODEL, tokensIn: 0, tokensOut: 0, costUsd: 0, toolCalls: [] };
 
   for (let turn = 0; turn < MAX_TURNS; turn++) {
+    if (left()) throw new Error("quien preguntó ya no espera la respuesta"); // no gastar más
     const input = messages.map((m) => ({ ...m }));
     const began = Date.now();
     const answer = await callModel(system, messages.map((m) => `[${m.role}] ${m.content}`).join("\n\n"));
@@ -179,15 +357,41 @@ async function sendTrace(traceId, message, began, spans, reply, error) {
 
 // ---------- La URL ----------
 
+const hash = (text) => createHash("sha256").update(text).digest();
+const allowed = (req) => !KEY || timingSafeEqual(hash(req.headers.authorization ?? ""), hash(`Bearer ${KEY}`));
+
+if (CONNECT) await connect(process.argv[3]);
+
 createServer(async (req, res) => {
   const send = (status, body) => res.writeHead(status, { "Content-Type": "application/json" }).end(JSON.stringify(body));
+  if (req.method === "GET" && req.url === "/healthz") return send(200, { ok: true });
+  // Este mismo archivo, para conectar una computadora sin clonar el repositorio.
+  if (req.method === "GET" && req.url === "/agent.mjs") return res.writeHead(200, { "Content-Type": "text/javascript; charset=utf-8" }).end(readFileSync(new URL(import.meta.url)));
+  if (!allowed(req)) return send(401, { error: "clave incorrecta" });
   if (req.method !== "POST") return send(405, { error: "manda un POST" });
   let raw = "";
-  for await (const chunk of req) raw += chunk;
+  for await (const chunk of req) {
+    raw += chunk;
+    if (raw.length > MAX_BODY) return send(413, { error: "el mensaje es demasiado grande" });
+  }
   let input;
   try {
     input = JSON.parse(raw);
   } catch {}
+  if (req.url === "/connect/check") return send(200, { ok: true });
+  if (req.url === "/connect/alive") {
+    lastSeen = Date.now();
+    return send(200, { ok: true });
+  }
+  if (req.url === "/connect/leave") {
+    leave(input?.computer);
+    return send(200, { ok: true });
+  }
+  if (req.url === "/connect/next") return send(200, { turn: await nextTurn(res, input?.computer) });
+  if (req.url === "/connect/answer") {
+    if (input) takeAnswer(input);
+    return send(input ? 200 : 400, { ok: !!input });
+  }
   if (typeof input?.message !== "string") return send(400, { error: 'manda JSON con "message"' });
 
   const test = req.headers["x-tracebench-case"];
@@ -195,7 +399,7 @@ createServer(async (req, res) => {
   const traceId = req.headers.traceparent?.split("-")[1] ?? randomBytes(16).toString("hex");
   const began = Date.now(), spans = [];
   try {
-    const answer = await runAgent(input, spans);
+    const answer = await runAgent(input, spans, () => res.destroyed);
     console.log(`   respuesta: ${answer.reply}`);
     send(200, answer);
     await sendTrace(traceId, input.message, began, spans, answer.reply);
@@ -204,4 +408,4 @@ createServer(async (req, res) => {
     send(500, { error: e.message });
     await sendTrace(traceId, input.message, began, spans, undefined, e.message);
   }
-}).listen(PORT, "127.0.0.1", () => console.log(`Agente de la pizzería en http://localhost:${PORT} (modelo ${MODEL}${TRACES ? `, trazas a ${TRACES}` : ""})`));
+}).listen(PORT, HOST, () => console.log(`Agente de la pizzería en http://${HOST}:${PORT} (modelo ${MODEL}${TRACES ? `, trazas a ${TRACES}` : ""})`));
