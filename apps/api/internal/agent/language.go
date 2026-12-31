@@ -11,7 +11,6 @@ var (
 	reEnglish = regexp.MustCompile(`\b(hi|the|my|me|a|an|of|to|for|is|it|i|can|could|please|order|refund|appointment|how|where|from|on|at)\b`)
 )
 
-// People often write without accents.
 func fold(s string) string { return project.Fold(s) }
 
 func isSpanish(s string) bool {
@@ -19,7 +18,6 @@ func isSpanish(s string) bool {
 	return len(reSpanish.FindAllString(s, -1)) > len(reEnglish.FindAllString(s, -1))
 }
 
-// say answers in the language of a message.
 func say(message string) func(en, es string) string {
 	if isSpanish(message) {
 		return func(_, es string) string { return es }

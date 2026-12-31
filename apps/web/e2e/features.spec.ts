@@ -175,7 +175,6 @@ test("an agent is tried before its tests run", async ({ page, request }) => {
 
 test("suggested tests are added only when chosen", async ({ page, request }) => {
   const { id } = await copyExample(request);
-  // The server here has no real model, so what one would answer comes from the test.
   await page.route("**/api/config", async (route) => {
     const res = await route.fetch();
     await route.fulfill({ response: res, json: { ...(await res.json()), model: "real-1", simulated: false } });

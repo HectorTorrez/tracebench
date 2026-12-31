@@ -23,10 +23,8 @@ import { tr, fromServer, plural } from "./i18n";
 
 const SHOWN = 3;
 const NAMED = 3;
-/** From how many tests a search is worth its place. */
 const MANY = 9;
 
-/** The tests that changed for one reason, as links to their runs. */
 function Changed({ bench, kind, runs }: { bench: Bench; kind: "broke" | "fixed" | "unstable"; runs: TraceSummary[] }) {
   if (runs.length === 0) return null;
   const title = (t: TraceSummary) => bench.project.cases.find((c) => c.id === t.caseId)?.title;
@@ -42,7 +40,6 @@ function Changed({ bench, kind, runs }: { bench: Bench; kind: "broke" | "fixed" 
   );
 }
 
-/** Where the project stands and the one thing worth doing next. */
 function Summary({ bench, onCompare }: { bench: Bench; onCompare: (n: number) => void }) {
   const v = bench.versions.at(-1);
   const { cases } = bench.project;
@@ -55,7 +52,6 @@ function Summary({ bench, onCompare }: { bench: Bench; onCompare: (n: number) =>
   const stale = cases.length - ran.length;
   const worst = broke[0] ?? flaky[0] ?? ran.find((t) => !passed(t));
   const worstStats = worst ? v.stats?.[worst.caseId!] : undefined;
-  // Only versions with every result up to date can be better than the latest.
   const best = stale > 0 ? undefined : bench.versions.slice(0, -1)
     .filter((o) => current(bench, o).length === cases.length && score(bench, o) > passing)
     .sort((a, b) => score(bench, b) - score(bench, a))[0];
@@ -102,7 +98,6 @@ function Summary({ bench, onCompare }: { bench: Bench; onCompare: (n: number) =>
   );
 }
 
-/** Takes the place of the summary while the tests run. */
 function Progress({ run, onStopped }: { run: Run; onStopped: () => void }) {
   const { done, total, repeats } = run.running!;
   return (
@@ -128,7 +123,6 @@ export function BenchRoute() {
 
 function BenchPage({ id }: { id: string }) {
   const bench = useBench(id);
-  // A refetch that fails keeps what is on the page.
   if (!bench.data) {
     return bench.error
       ? <Failed title={tr("Couldn't open this project")} error={bench.error} retry={() => void bench.refetch()} />
@@ -159,7 +153,6 @@ function Loaded({ bench }: { bench: Bench }) {
   const external = !!project.agentUrl;
   const unsupported = !!config && !canRun(project, config);
   const received = Object.keys(bench.origins).length > 0;
-  // The simulated model always answers the same, so repeating a run is only useful after a change.
   const outdated = !latest || current(bench, latest).length < cases.length;
   const latestModels = latest ? [...new Set(Object.values(latest.results).map(modelOf))].join(", ") : "";
   const modelChanged = !!availableModels && !!selectedModel && latestModels !== "" && latestModels !== selectedModel;
@@ -178,14 +171,12 @@ function Loaded({ bench }: { bench: Bench }) {
 
   const top = useRef<HTMLDivElement>(null);
   const [said, setSaid] = useState("");
-  // Also hears of runs started before a reload or in another tab.
   const seen = useRef({ n: latest?.n, running: !!run.running });
   useEffect(() => {
     const before = seen.current;
     seen.current = { n: latest?.n, running: !!run.running };
     if (!latest || latest.n === before.n) {
       if (run.running && !before.running) setSaid(tr("Running the tests"));
-      // Whoever sent the run or stopped it already hears about it.
       if (before.running && !run.running && !run.sent && !run.stop.isPending && !run.stop.isSuccess) toast.warning(tr("The run ended without results. Nothing was saved."), { id: "stopped" });
       return;
     }
@@ -193,7 +184,6 @@ function Loaded({ bench }: { bench: Bench }) {
     const { broke, fixed } = changes(bench, latest, versions.at(-2));
     const result = tr("{0} of {1} tests pass in v{2}", score(bench, latest), cases.length, latest.n);
     const verdict = [broke.length > 0 && tr("Broke: {0}", broke.length), fixed.length > 0 && tr("Fixed: {0}", fixed.length)].filter(Boolean).join(". ");
-    // The summary shows it, unless it is out of sight, as on a phone.
     if (top.current && top.current.getBoundingClientRect().bottom < 0) {
       (broke.length > 0 || score(bench, latest) < cases.length ? toast.warning : toast.success)(result, {
         description: verdict || undefined,
@@ -208,24 +198,20 @@ function Loaded({ bench }: { bench: Bench }) {
     restored.current = true;
     toast(tr("The prompt of v{0} is in the editor", v.n), {
       description: tr("Run the tests to save it as a new version."),
-      // Only what was never saved can be lost.
       action: before !== null && !versions.some((o) => o.text === before.trim()) ? { label: tr("Undo"), onClick: () => setDraft(before) } : undefined,
     });
   };
 
   const table = useRef<HTMLDivElement>(null);
-  // The latest version is the last column, so the table opens there.
   useLayoutEffect(() => {
     if (table.current) table.current.scrollLeft = table.current.scrollWidth;
   }, [all, latest?.n]);
 
-  // In the address, so the filtered results can be shared and survive a reload.
   const show: Show = useSearch({ from: "/projects/$id" }).show ?? "all";
   const navigate = useNavigate();
   const setShow = (to: Show) => void navigate({ to: "/projects/$id", params: { id: project.id }, search: to === "all" ? {} : { show: to }, replace: true, resetScroll: false });
   const [search, setSearch] = useState("");
   const inShow = useMemo(() => ({ failing: casesIn(bench, "failing"), changed: casesIn(bench, "changed") }), [bench]);
-  // A filter that ran out of tests, such as after a run that fixed them, shows them all again.
   const showing: Show = show !== "all" && inShow[show].length === 0 ? "all" : show;
   const rows = (showing === "all" ? cases : inShow[showing]).filter((c) => matches(`${c.title} ${c.message} ${c.expect}`, search.trim()));
   const exportCsv = () => download(fileName(`${project.name} v${latest!.n}`, "csv"), "text/csv;charset=utf-8", `\uFEFF${toCsv(resultRows(bench))}`);
@@ -254,7 +240,6 @@ function Loaded({ bench }: { bench: Bench }) {
         </div>
       )}
       <p className="sr-only" role="status">{said}</p>
-      {/* The Stop button goes away with the run, so the focus needs somewhere to stay. */}
       <div ref={top} tabIndex={-1} className="outline-none">{run.running ? <Progress run={run} onStopped={() => top.current?.focus({ preventScroll: true })} /> : <Summary bench={bench} onCompare={setComparing} />}</div>
       <div className="bench" hidden={cases.length === 0}>
         <section aria-label={tr("Results by version")} className="panel results">
@@ -410,7 +395,6 @@ function Loaded({ bench }: { bench: Bench }) {
   );
 }
 
-/** How the received trace behind a case does with the case's checks. */
 function Origin({ trace, title }: { trace?: TraceSummary; title: string }) {
   if (!trace) return null;
   const ok = passed(trace);

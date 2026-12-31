@@ -26,23 +26,20 @@ const (
 	stateCookie   = "tracebench_state"
 	nextCookie    = "tracebench_next"
 
-	// What one account can use, because everyone shares the server.
 	maxProjects      = 50
 	runsPerHour      = 120
 	bytesPerHour     = 64 << 20
 	exportsPerHour   = 10_000
-	maxStored        = 256 << 20 // of runs and received traces
+	maxStored        = 256 << 20
 	maxReceived      = 1000
 	maxReceivedBytes = 64 << 20
 	maxTraceSpans    = 10_000
 	maxTraceBytes    = 16 << 20
 )
 
-// GitHub signs people in with an OAuth app. It asks for no permissions: the public
-// profile is enough to tell accounts apart.
 type GitHub struct {
 	ClientID, ClientSecret string
-	Web, API               string // other addresses, for tests
+	Web, API               string
 }
 
 type userKey struct{}
@@ -56,14 +53,10 @@ func withUser(r *http.Request, u store.User) *http.Request {
 	return r.WithContext(context.WithValue(r.Context(), userKey{}, u))
 }
 
-// data is the store limited to whoever makes the request (active team or personal user).
 func (s *Server) data(r *http.Request) *store.Store { return s.store.As(s.ownerID(r)) }
 
-// personal is the store of the person who makes the request, whatever team is active. The
-// account page is about them, never about the team.
 func (s *Server) personal(r *http.Request) *store.Store { return s.store.As(userOf(r).ID) }
 
-// lock keeps one person's sign-ins and account deletion apart, without making others wait.
 func (s *Server) lock(user string) (unlock func()) {
 	mu, _ := s.locks.LoadOrStore(user, &sync.Mutex{})
 	mu.(*sync.Mutex).Lock()
@@ -78,7 +71,6 @@ func (s *Server) session(r *http.Request) (store.User, error) {
 	return s.store.UserBySession(r.Context(), c.Value)
 }
 
-// private lets only signed-in people through. Without accounts it does nothing.
 func (s *Server) private(next http.HandlerFunc) http.HandlerFunc {
 	if s.github == nil {
 		return next
@@ -100,7 +92,6 @@ func (s *Server) private(next http.HandlerFunc) http.HandlerFunc {
 	}
 }
 
-// modelFor is the server's model or, with accounts, the active team's or person's model.
 func (s *Server) modelFor(r *http.Request) (agent.Model, error) {
 	if s.github == nil {
 		return s.model, nil
@@ -132,7 +123,6 @@ func (s *Server) modelFor(r *http.Request) (agent.Model, error) {
 	return agent.ClaudeWithKey(u.Model, key), nil
 }
 
-// limiter counts what each account used in the current hour.
 type limiter struct {
 	mu   sync.Mutex
 	hour int64
@@ -168,8 +158,6 @@ func setCookie(w http.ResponseWriter, r *http.Request, name, value string, age t
 	http.SetCookie(w, c)
 }
 
-// localPath is where to go after signing in: a page of this site, or the first one. A link
-// to sign in must not be able to send people to another site.
 func localPath(raw string) string {
 	u, err := url.Parse(raw)
 	if err != nil || u.Scheme != "" || u.Host != "" || u.User != nil || len(raw) > 2048 ||
@@ -237,7 +225,7 @@ func (s *Server) signIn(w http.ResponseWriter, r *http.Request) error {
 	r = withUser(r, u)
 	model, err := s.modelFor(r)
 	if err != nil {
-		model = s.model // a key problem must not keep anyone out
+		model = s.model
 	}
 	unlock := s.lock(user)
 	defer unlock()
@@ -248,7 +236,6 @@ func (s *Server) signIn(w http.ResponseWriter, r *http.Request) error {
 	return nil
 }
 
-// identify trades a code for the person's GitHub id and username.
 func (g *GitHub) identify(ctx context.Context, code string) (id int64, login string, err error) {
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
@@ -298,7 +285,6 @@ func fetchJSON(req *http.Request, v any) error {
 	return json.NewDecoder(io.LimitReader(res.Body, 1<<20)).Decode(v)
 }
 
-// accountsOnly hides the account endpoints when there are none.
 func (s *Server) accountsOnly(next http.HandlerFunc) http.HandlerFunc {
 	if s.github == nil {
 		return handle(func(*http.Request) (any, error) { return nil, store.ErrNotFound })
@@ -309,7 +295,7 @@ func (s *Server) accountsOnly(next http.HandlerFunc) http.HandlerFunc {
 func (s *Server) logout(w http.ResponseWriter, r *http.Request) {
 	handle(func(r *http.Request) (any, error) {
 		if err := decode(r, &struct{}{}); err != nil {
-			return nil, err // it may come from another site
+			return nil, err
 		}
 		if c, err := r.Cookie(sessionCookie); err == nil {
 			if err := s.store.SignOut(r.Context(), c.Value); err != nil {
@@ -343,7 +329,7 @@ func (s *Server) setModel(r *http.Request) (any, error) {
 		return nil, httpError{http.StatusBadRequest, "there is no such model"}
 	}
 	key := strings.TrimSpace(in.Key)
-	if key == "" { // changing only the model
+	if key == "" {
 		var err error
 		if key, err = s.personal(r).ModelKey(r.Context()); err != nil {
 			return nil, err

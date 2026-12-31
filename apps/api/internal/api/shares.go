@@ -10,7 +10,7 @@ import (
 
 func (s *Server) createShare(r *http.Request) (any, error) {
 	var in struct {
-		Kind      string `json:"kind"` // trace | version
+		Kind      string `json:"kind"`
 		TargetID  string `json:"targetId"`
 		ProjectID string `json:"projectId"`
 	}
@@ -71,8 +71,6 @@ func (s *Server) deleteShare(r *http.Request) (any, error) {
 
 func (s *Server) shares(r *http.Request) (any, error) { return s.data(r).Shares(r.Context()) }
 
-// published takes out of a run what whoever shares it didn't mean to show: where their own
-// agent lives.
 func published(t *trace.Trace) *trace.Trace {
 	t.FillSetup()
 	if t.Setup != nil {
@@ -83,8 +81,6 @@ func published(t *trace.Trace) *trace.Trace {
 	return t
 }
 
-// publicShareTrace is a run of a shared version. It has no link of its own, so revoking the
-// version's hides its runs too.
 func (s *Server) publicShareTrace(r *http.Request) (any, error) {
 	sh, err := s.store.ShareByToken(r.Context(), r.PathValue("token"))
 	if err != nil {
@@ -100,7 +96,6 @@ func (s *Server) publicShareTrace(r *http.Request) (any, error) {
 	return map[string]any{"kind": store.ShareTrace, "token": sh.Token, "createdAt": sh.CreatedAt, "createdBy": sh.CreatedBy, "trace": published(t)}, nil
 }
 
-// publicShare returns a read-only snapshot for a share link without requiring sign-in.
 func (s *Server) publicShare(r *http.Request) (any, error) {
 	sh, err := s.store.ShareByToken(r.Context(), r.PathValue("token"))
 	if err != nil {

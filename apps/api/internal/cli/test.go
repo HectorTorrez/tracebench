@@ -48,9 +48,8 @@ func (a App) test(ctx context.Context, args []string) (err error) {
 	}
 	filters := parseFilters(*filterFlag)
 
-	// Everything that can be wrong is checked before spending on a model.
 	var projects []project.Project
-	from := map[string]string{} // project name to file
+	from := map[string]string{}
 	totalCases := 0
 	for _, path := range paths {
 		p, err := load(path, *agentURL)
@@ -137,7 +136,6 @@ func (a App) test(ctx context.Context, args []string) (err error) {
 	if *jsonPath == "-" {
 		text = a.Stderr
 	}
-	// The API logs failures that are also in its answers.
 	var logged bytes.Buffer
 	log.SetOutput(&logged)
 	defer log.SetOutput(os.Stderr)
@@ -230,7 +228,6 @@ func (a App) test(ctx context.Context, args []string) (err error) {
 	return nil
 }
 
-// resolveModels resolves --models if provided, or falls back to the single env model.
 func (a App) resolveModels(ctx context.Context, names []string, projects []project.Project) ([]agent.Model, error) {
 	if len(names) == 0 {
 		m, err := a.model(ctx, projects)
@@ -281,8 +278,6 @@ func parseModelList(raw string) []string {
 	return out
 }
 
-// model returns the model of the environment, or the simulated one when every project
-// has its own agent and no model will be asked anything.
 func (a App) model(ctx context.Context, projects []project.Project) (agent.Model, error) {
 	var needs *project.Project
 	for i, p := range projects {
@@ -305,10 +300,9 @@ func (a App) model(ctx context.Context, projects []project.Project) (agent.Model
 
 var errServer = errors.New("something went wrong inside TraceBench")
 
-// version is what the API says about a run of all the tests, by case.
 type version struct {
 	ID      int64                  `json:"id"`
-	Results map[string]trace.Trace `json:"results"` // the attempt worth looking at
+	Results map[string]trace.Trace `json:"results"`
 	Stats   map[string]struct {
 		Passed, Total       int
 		DurationMs, CostUSD float64
@@ -334,15 +328,12 @@ func collectVersionTraces(ctx context.Context, st *store.Store, projectID string
 	return out, nil
 }
 
-// runProject runs the tests of a saved project through the API, exactly as the web
-// page does.
 func runProject(ctx context.Context, h http.Handler, p project.Project, key string, repeat int) (none version, err error) {
 	path := "/api/projects/" + p.ID
 	if p.AgentURL != "" && key != "" {
 		if err := call(ctx, h, "PUT", path+"/agent-key", map[string]string{"key": key}, nil); err != nil {
 			return none, fmt.Errorf("AGENT_KEY: %w", err)
 		}
-		// With --db the file outlives this command, and the key must not.
 		defer call(context.WithoutCancel(ctx), h, "PUT", path+"/agent-key", map[string]string{"key": ""}, nil)
 	}
 
@@ -353,7 +344,6 @@ func runProject(ctx context.Context, h http.Handler, p project.Project, key stri
 	select {
 	case err = <-finished:
 	case <-ctx.Done():
-		// A run outlives whoever asked for it, so it has to be stopped by name.
 		_ = call(context.WithoutCancel(ctx), h, "DELETE", path+"/run", struct{}{}, nil)
 		select {
 		case <-finished:
@@ -381,7 +371,6 @@ func runProject(ctx context.Context, h http.Handler, p project.Project, key stri
 	return v, nil
 }
 
-// answer collects a response of the API in memory.
 type answer struct {
 	header http.Header
 	code   int
@@ -410,7 +399,6 @@ func call(ctx context.Context, h http.Handler, method, path string, in, out any)
 	return readAnswer(w.code, w.body.Bytes(), out)
 }
 
-// readAnswer decodes what the API answered, or returns the error it explains.
 func readAnswer(code int, body []byte, out any) error {
 	if code != http.StatusOK {
 		var e struct{ Error string }
@@ -425,7 +413,6 @@ func readAnswer(code int, body []byte, out any) error {
 	return json.Unmarshal(body, out)
 }
 
-// save writes to path, to stdout when it is "-", or nowhere when it is empty.
 func save(path string, stdout io.Writer, write func(io.Writer) error) error {
 	switch path {
 	case "":
@@ -443,9 +430,6 @@ func save(path string, stdout io.Writer, write func(io.Writer) error) error {
 	return nil
 }
 
-// resolveTestPaths expands directories into discovered *.tracebench.json files, and
-// auto-discovers from the current directory when no paths were given. Explicit files
-// are passed through as-is so missing-file and duplicate errors report exact paths.
 func resolveTestPaths(raw []string) ([]string, error) {
 	if len(raw) == 0 {
 		found, err := workspace.Discover(".")

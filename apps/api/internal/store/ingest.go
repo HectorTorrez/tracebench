@@ -10,24 +10,20 @@ import (
 	"tracebench/internal/trace"
 )
 
-// Limits says how much a user can send. Zero means no limit.
 type Limits struct {
-	TraceSpans int // in one trace
+	TraceSpans int
 	TraceBytes int
-	Traces     int   // how many to keep: the oldest go first
-	Bytes      int64 // the same, by size
+	Traces     int
+	Bytes      int64
 }
 
-// received is a trace as it is stored, with what the next batch needs to extend it
-// without reading its spans again.
 type received struct {
 	trace.Trace
 	FirstMs float64    `json:"firstMs"`
 	LastMs  float64    `json:"lastMs"`
-	Head    trace.Span `json:"head"` // the span that names the trace, without its contents
+	Head    trace.Span `json:"head"`
 }
 
-// add updates the totals with spans the trace didn't have.
 func (t *received) add(spans []trace.Span) {
 	part := trace.Trace{Spans: spans}
 	part.Summarize()
@@ -50,7 +46,6 @@ func (t *received) add(spans []trace.Span) {
 		names = append(names, trace.Span{ID: sp.ID, ParentID: sp.ParentID, Name: sp.Name, StartMs: sp.StartMs, EndMs: sp.EndMs})
 	}
 	t.DurationMs, t.CreatedAt = t.LastMs-t.FirstMs, int64(t.FirstMs)
-	// The first root names the trace or, until one arrives, the first span.
 	sortSpans(names)
 	t.Head = names[0]
 	for _, sp := range names {
@@ -62,8 +57,6 @@ func (t *received) add(spans []trace.Span) {
 	t.Name = t.Head.Name
 }
 
-// Ingest merges spans into their traces. Exporters send a trace in several batches, in any
-// order and sometimes twice. It returns how many spans were left out because of the limits.
 func (s *Store) Ingest(ctx context.Context, traces []*trace.Trace, lim Limits) (rejected int, err error) {
 	err = s.tx(ctx, func(tx *sql.Tx) error {
 		rejected = 0
@@ -91,7 +84,7 @@ func (s *Store) merge(ctx context.Context, tx *sql.Tx, in *trace.Trace, lim Limi
 		return false, err
 	}
 	if source == trace.SourceDemo {
-		return false, nil // never let outside data rewrite a demo run
+		return false, nil
 	}
 	t := &received{Trace: *in}
 	t.ID, t.Spans = id, nil
@@ -107,7 +100,7 @@ func (s *Store) merge(ctx context.Context, tx *sql.Tx, in *trace.Trace, lim Limi
 		return false, err
 	}
 	defer find.Close()
-	latest := map[string]trace.Span{} // the last one wins when a batch repeats a span
+	latest := map[string]trace.Span{}
 	for _, sp := range in.Spans {
 		latest[sp.ID] = sp
 	}
@@ -127,7 +120,7 @@ func (s *Store) merge(ctx context.Context, tx *sql.Tx, in *trace.Trace, lim Limi
 		case err != nil:
 			return false, err
 		case old == string(b):
-			continue // sent again
+			continue
 		default:
 			replaced = true
 		}
@@ -141,8 +134,6 @@ func (s *Store) merge(ctx context.Context, tx *sql.Tx, in *trace.Trace, lim Limi
 		return false, nil
 	}
 	if exists && (replaced || t.Head.ID == "") {
-		// The totals can't be corrected without the other spans. This is rare: a span that
-		// changed, or a trace saved before its totals could be extended.
 		known, err := loadSpans(ctx, tx, id)
 		if err != nil {
 			return false, err
@@ -178,7 +169,6 @@ func (s *Store) merge(ctx context.Context, tx *sql.Tx, in *trace.Trace, lim Limi
 	return true, nil
 }
 
-// receivedID keeps the trace ids that two accounts happen to send apart.
 func (s *Store) receivedID(id string) string {
 	if s.user == "" {
 		return id
@@ -186,7 +176,6 @@ func (s *Store) receivedID(id string) string {
 	return hex.EncodeToString(hash(s.user + "\x00" + id)[:16])
 }
 
-// prune keeps the newest received traces, and the ones that cases came from.
 func (s *Store) prune(ctx context.Context, tx *sql.Tx, lim Limits) error {
 	if lim.Traces == 0 {
 		return nil

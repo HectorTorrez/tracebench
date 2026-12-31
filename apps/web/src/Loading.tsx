@@ -1,6 +1,5 @@
 import { tr } from "./i18n";
 
-/** The shape of a page that is on its way. It waits a moment, so a fast answer never blinks. */
 export function Loading({ label, rows = 5 }: { label?: string; rows?: number }) {
   return (
     <div className="loading">

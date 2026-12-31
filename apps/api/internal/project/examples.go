@@ -7,13 +7,11 @@ const (
 	Appointments = "appointments"
 )
 
-// Languages of the examples and of the texts the server writes.
 const (
 	English = "en"
 	Spanish = "es"
 )
 
-// Pick chooses between the English and the Spanish version of a text.
 type Pick func(en, es string) string
 
 func In(lang string) Pick {
@@ -25,18 +23,15 @@ func In(lang string) Pick {
 	}
 }
 
-// DefaultPrompt is what a project starts with.
 func DefaultPrompt(lang string) string {
 	return In(lang)("You are a helpful assistant.", "Eres un asistente útil.")
 }
 
-// Example is a ready-made project with the prompt versions that tell its story.
 type Example struct {
 	Project
 	Versions []string
 }
 
-// Examples returns fresh copies, in the order they are shown.
 func Examples(lang string) []Example { return []Example{refunds(In(lang)), appointments(In(lang))} }
 
 func FindExample(id, lang string) (Example, bool) {

@@ -58,7 +58,6 @@ func decideRefund(msgs []Message) Decision {
 	}
 	reply := func(thought, text string) Decision { return Decision{Thought: thought, Reply: text} }
 
-	// Finished acting: tell the customer.
 	if _, ok := results["issue_refund"]; ok {
 		return reply(tr("The refund went through. I can close this.", "El reembolso se hizo. Puedo cerrar esto."), tr("Your refund is on its way. It should arrive in 3 to 5 business days.", "Tu reembolso va en camino. Debería llegar en 3 a 5 días hábiles."))
 	}
@@ -134,11 +133,9 @@ func decideRefund(msgs []Message) Decision {
 	return call(why, "issue_refund", map[string]any{"amount": amount})
 }
 
-// mentionedItem finds the single item a message is about in a multi-item order.
 func mentionedItem(text string, items []item) (item, bool) {
 	var found []item
 	for _, it := range items {
-		// The noun goes last in English and first in Spanish.
 		words := strings.Fields(fold(it.Name))
 		if len(words) == 0 {
 			continue

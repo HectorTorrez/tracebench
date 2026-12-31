@@ -1,5 +1,3 @@
-// Package otlp decodes OTLP/HTTP trace exports, in protobuf or JSON, and maps the
-// attributes of the common AI instrumentations to the fields of a trace.
 package otlp
 
 import (
@@ -12,24 +10,21 @@ import (
 	"tracebench/internal/trace"
 )
 
-// maxSpans is per export. SDKs send 512 at a time.
 const maxSpans = 10_000
 
-// Export is what could be read from one request.
 type Export struct {
 	Traces   []*trace.Trace
-	Rejected int    // spans left out
-	Reason   string // why the first of them was
+	Rejected int
+	Reason   string
 }
 
-// span is a received span, the same for both encodings.
 type span struct {
-	traceID, id, parentID, name string // ids in hex
-	start, end                  uint64 // unix ns, 0 when missing
+	traceID, id, parentID, name string
+	start, end                  uint64
 	attrs                       map[string]any
 	events                      []event
 	failed                      bool
-	message                     string // of the status
+	message                     string
 	service                     string
 }
 
@@ -38,17 +33,14 @@ type event struct {
 	attrs map[string]any
 }
 
-// A small compressed body can need hundreds of MB to decode, so one at a time.
 var decoding sync.Mutex
 
-// Decode groups the spans of an export request by trace. A span that can't be read is
-// left out and counted; it is an error only when nothing else came with it.
 func Decode(body []byte, protobuf bool) (Export, error) {
 	decoding.Lock()
 	defer decoding.Unlock()
 	var out Export
 	traces := map[string]*trace.Trace{}
-	at := map[[2]string]int{} // position of each span in its trace
+	at := map[[2]string]int{}
 	n := 0
 	add := func(service string, parse func() (span, error)) {
 		n++
@@ -93,7 +85,6 @@ func Decode(body []byte, protobuf bool) (Export, error) {
 	return out, nil
 }
 
-// check fills in what can be guessed and reports what can't.
 func (s *span) check() error {
 	s.traceID, s.id, s.parentID = cleanID(s.traceID), cleanID(s.id), cleanID(s.parentID)
 	switch {
@@ -111,7 +102,6 @@ func (s *span) check() error {
 	return nil
 }
 
-// cleanID returns nothing for an id of only zeros, which OpenTelemetry uses for "none".
 func cleanID(id string) string {
 	if strings.Trim(id, "0") == "" {
 		return ""

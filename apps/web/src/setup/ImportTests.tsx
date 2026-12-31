@@ -10,14 +10,12 @@ import { casesFrom } from "./import";
 const example = () => `title,message,contains,excludes,expect
 ${tr("Refund window")},${tr("Can I return this after 40 days?")},30|${tr("receipt")},${tr("of course")},${tr("Explains the 30-day limit")}`;
 
-/** Tests from a CSV file, or pasted from a spreadsheet. `room` is how many more the project takes. */
 export function ImportTests({ room, onImport, onClose }: { room: number; onImport: (cases: CaseDraft[]) => void; onClose: () => void }) {
   const [text, setText] = useState("");
   const { cases, skipped } = useMemo(() => casesFrom(parseCsv(text)), [text]);
   const some = cases.slice(0, room);
   return (
     <Modal title={tr("Import tests")} onClose={onClose}>
-      {/* Not a form: this opens from inside the project's one, and React would send that too. */}
       <div className="form" onInput={(e) => e.stopPropagation()}>
         <p>{tr("Choose a CSV file, or copy the rows from a spreadsheet and paste them here. Only the message column is needed.")}</p>
         <Field label={tr("CSV file")}>

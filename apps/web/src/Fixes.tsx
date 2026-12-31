@@ -3,7 +3,6 @@ import type { Advice } from "./advice";
 import { tr } from "./i18n";
 import { Copy } from "./ui";
 
-/** What to do about a failure, under it. `onAdd` puts a rule in the project's prompt. */
 export function Fixes({ list, onAdd }: { list: Advice[]; onAdd?: (rule: string) => void }) {
   if (list.length === 0) return null;
   return (

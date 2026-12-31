@@ -13,8 +13,6 @@ import (
 	"tracebench/internal/trace"
 )
 
-// busyServer has the data of a team that has used TraceBench for a while: 10 projects
-// with 100 cases and 20 versions each, 20,000 runs in all.
 func busyServer(b *testing.B) (*Server, string) {
 	b.Helper()
 	st, err := store.Open(filepath.Join(b.TempDir(), "busy.db"), "")

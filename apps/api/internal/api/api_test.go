@@ -41,7 +41,7 @@ func newServerAt(t *testing.T, path string, m agent.Model) http.Handler {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s.AllowedHosts = []string{"example.com"} // what httptest.NewRequest sends
+	s.AllowedHosts = []string{"example.com"}
 	return s.Handler()
 }
 
@@ -61,7 +61,6 @@ func do(t *testing.T, h http.Handler, method, path, body string, wantCode int, o
 	}
 }
 
-// brokenModel fails or stalls like a hosted model can.
 type brokenModel struct {
 	agent.SimModel
 	real  bool
@@ -122,7 +121,6 @@ type benchBody struct {
 
 const refunds = "/api/projects/refunds"
 
-// The examples come with simulated runs, and people choose a real model after that.
 func TestForkContinuesWithTheModelOfTheRun(t *testing.T) {
 	s, signIn, st := publicServerWith(t)
 	ana := signIn("1")
@@ -223,7 +221,6 @@ func TestEditingAProject(t *testing.T) {
 		t.Fatal("a fresh result should match its case")
 	}
 
-	// Editing one case outdates only that case, and old runs keep their own setup.
 	p := b.Project
 	p.Example, p.ID, p.Revision = "", "other", 0
 	for i := range p.Cases {
@@ -273,11 +270,11 @@ func TestOwnProject(t *testing.T) {
 	var p project.Project
 	do(t, h, "POST", "/api/projects", `{"name":"Mine"}`, 200, &p)
 	at := "/api/projects/" + p.ID
-	do(t, h, "POST", at+"/versions", `{"text":"p"}`, 422, nil) // no cases
+	do(t, h, "POST", at+"/versions", `{"text":"p"}`, 422, nil)
 	do(t, h, "POST", at+"/reset", `{}`, 422, nil)
 	p.Cases = []project.Case{{ID: "a", Title: "A", Message: "hi", Checks: []project.Check{{Kind: project.Replies}}}}
 	do(t, h, "PUT", at, body(t, p), 200, nil)
-	do(t, h, "POST", at+"/versions", `{"text":"p"}`, 422, nil) // the simulated model can't run it
+	do(t, h, "POST", at+"/versions", `{"text":"p"}`, 422, nil)
 	do(t, h, "DELETE", at, `{}`, 200, nil)
 	do(t, h, "GET", at, "", 404, nil)
 	do(t, h, "DELETE", at, `{}`, 404, nil)
@@ -317,7 +314,7 @@ func TestUpgradeFromBeforeProjects(t *testing.T) {
 		t.Fatal(err)
 	}
 	db.Close()
-	for range 2 { // opening twice must not upgrade twice
+	for range 2 {
 		h := newServerAt(t, path, agent.SimModel{})
 		var b benchBody
 		do(t, h, "GET", refunds, "", 200, &b)
@@ -337,7 +334,6 @@ func TestUpgradeFromBeforeProjects(t *testing.T) {
 func TestOTLPBatchesMerge(t *testing.T) {
 	h := newServer(t)
 	export := func(span string) string { return `{"resourceSpans":[{"scopeSpans":[{"spans":[` + span + `]}]}]}` }
-	// The child arrives first, as exporters do.
 	do(t, h, "POST", "/v1/traces", export(`{"traceId":"AB01","spanId":"02","parentSpanId":"01","name":"chat","startTimeUnixNano":"1700000000100000000","endTimeUnixNano":"1700000000400000000",
 		"attributes":[{"key":"gen_ai.operation.name","value":{"stringValue":"chat"}},{"key":"gen_ai.usage.input_tokens","value":{"intValue":"120"}}]}`), 200, nil)
 	do(t, h, "POST", "/v1/traces", export(`{"traceId":"ab01","spanId":"01","name":"my-agent","startTimeUnixNano":1700000000000000000,"endTimeUnixNano":1700000000500000000,"status":{"code":2}}`), 200, nil)
@@ -429,7 +425,6 @@ func TestForkReceivedOTLPAPI(t *testing.T) {
 		return ""
 	}
 
-	// JSON OTLP trace: mid-conversation fork and reload from SQLite.
 	jsonID := ingestFile("js-openinference-openai-json-rooted.json", "application/json")
 	var parent trace.Trace
 	do(t, h, "GET", "/api/traces/"+jsonID, "", 200, &parent)
@@ -447,7 +442,6 @@ func TestForkReceivedOTLPAPI(t *testing.T) {
 	if forked.ForkedFrom != jsonID || forked.ForkSpan != llmIDs[1] || forked.ProjectID != "" || forked.Source != trace.SourceDemo {
 		t.Fatalf("unexpected forked trace: %+v", forked)
 	}
-	// Reloading from SQLite preserves Setup.Tools and inherited spans.
 	var loaded trace.Trace
 	do(t, h, "GET", "/api/traces/"+forked.ID, "", 200, &loaded)
 	if loaded.Setup == nil || len(loaded.Setup.Tools) != 1 || loaded.Setup.Tools[0].Name != "get_forecast" {
@@ -465,7 +459,6 @@ func TestForkReceivedOTLPAPI(t *testing.T) {
 		t.Error("forked OTLP trace should appear in demo runs list")
 	}
 
-	// Protobuf OTLP trace: fork from start (empty spanId).
 	pbID := ingestFile("js-vercel-ai7-protobuf.pb", "application/x-protobuf")
 	var pbFork trace.Trace
 	do(t, h, "POST", "/api/traces/"+pbID+"/fork", `{"prompt":"Be brief."}`, 200, &pbFork)
@@ -473,14 +466,11 @@ func TestForkReceivedOTLPAPI(t *testing.T) {
 		t.Fatalf("unexpected protobuf fork: %+v", pbFork)
 	}
 
-	// No-content OTLP trace returns 422.
 	noContentID := ingestFile("js-otel-openai-json-nocontent-bare.json", "application/json")
 	do(t, h, "POST", "/api/traces/"+noContentID+"/fork", `{"prompt":"Be brief."}`, 422, nil)
 
-	// Unknown spanId returns 422.
 	do(t, h, "POST", "/api/traces/"+jsonID+"/fork", `{"spanId":"missing","prompt":"Be brief."}`, 422, nil)
 
-	// Simulated model returns 422 on received OTLP trace.
 	simH := newServer(t)
 	data, _ := os.ReadFile(filepath.Join("..", "otlp", "testdata", "js-openinference-openai-json-rooted.json"))
 	r := httptest.NewRequest("POST", "/v1/traces", bytes.NewReader(data))

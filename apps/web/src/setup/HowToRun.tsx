@@ -13,7 +13,6 @@ MODEL=openai/<${tr("model")}>
 MODEL=openai/<${tr("model")}>
 OPENAI_BASE_URL=http://localhost:11434/v1`;
 
-/** Says what a project of your own needs to run. Only the simulated model can't run one. */
 export function HowToRun({ children }: { children?: React.ReactNode }) {
   const config = useConfig();
   if (!config?.simulated) return null;

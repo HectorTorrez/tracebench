@@ -17,41 +17,36 @@ import (
 	"tracebench/internal/store"
 )
 
-// Entry tracks one project file bound to a project in the local SQLite store.
 type Entry struct {
 	ID            string
-	FilePath      string // absolute path to *.tracebench.json
-	RelPath       string // slash path relative to workspace root
-	PromptFile    string // relative slash path inside FilePath's directory, if used
+	FilePath      string
+	RelPath       string
+	PromptFile    string
 	ModTime       time.Time
 	PromptModTime time.Time
 }
 
-// FileError describes a project file that could not be parsed or validated.
 type FileError struct {
 	File  string `json:"file"`
 	Error string `json:"error"`
 }
 
-// Info is the workspace summary sent to the web UI.
 type Info struct {
 	Root   string      `json:"root"`
 	Name   string      `json:"name"`
 	Errors []FileError `json:"errors,omitempty"`
 }
 
-// Workspace keeps project files on disk and the local SQLite store in sync.
 type Workspace struct {
 	root    string
 	targets []string
 
 	mu      sync.Mutex
-	entries map[string]*Entry // by project id
-	byFile  map[string]string // abs file path -> project id
-	errs    map[string]string // relPath -> error message
+	entries map[string]*Entry
+	byFile  map[string]string
+	errs    map[string]string
 }
 
-// New creates a workspace rooted at root, scanning targets (or root if empty).
 func New(root string, targets ...string) (*Workspace, error) {
 	absRoot, err := filepath.Abs(cmp.Or(root, "."))
 	if err != nil {
@@ -77,10 +72,8 @@ func New(root string, targets ...string) (*Workspace, error) {
 	}, nil
 }
 
-// Root returns the absolute workspace root directory.
 func (w *Workspace) Root() string { return w.root }
 
-// Info returns the workspace metadata and any current file parse/validation errors.
 func (w *Workspace) Info() Info {
 	w.mu.Lock()
 	defer w.mu.Unlock()
@@ -96,7 +89,6 @@ func (w *Workspace) Info() Info {
 	}
 }
 
-// Files returns the relative paths of all tracked project files, sorted.
 func (w *Workspace) Files() []string {
 	w.mu.Lock()
 	defer w.mu.Unlock()
@@ -108,7 +100,6 @@ func (w *Workspace) Files() []string {
 	return out
 }
 
-// FileOf reports the relative project file and optional promptFile for a project id.
 func (w *Workspace) FileOf(id string) (relPath, promptFile string, ok bool) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
@@ -119,9 +110,6 @@ func (w *Workspace) FileOf(id string) (relPath, promptFile string, ok bool) {
 	return e.RelPath, e.PromptFile, true
 }
 
-// Sync discovers project files under the workspace targets, reads any new or changed
-// files from disk, and upserts them into st. Parse/validation errors are captured in
-// Info().Errors instead of failing the whole workspace.
 func (w *Workspace) Sync(ctx context.Context, st *store.Store) error {
 	w.mu.Lock()
 	defer w.mu.Unlock()
@@ -143,7 +131,6 @@ func (w *Workspace) Sync(ctx context.Context, st *store.Store) error {
 		id := ProjectID(w.root, abs)
 
 		if e := w.entries[id]; e != nil && !w.changedOnDisk(e) && w.errs[rel] == "" {
-			// Ensure project still exists in store (e.g. fresh DB).
 			if _, err := st.Project(ctx, id); err == nil {
 				continue
 			}
@@ -172,7 +159,6 @@ func (w *Workspace) Sync(ctx context.Context, st *store.Store) error {
 		w.byFile[abs] = id
 	}
 
-	// Remove entries whose files disappeared from disk.
 	for abs, id := range w.byFile {
 		if present[abs] {
 			continue
@@ -199,7 +185,6 @@ func (w *Workspace) changedOnDisk(e *Entry) bool {
 	return false
 }
 
-// Save writes an updated project back to its bound file on disk (and promptFile if used).
 func (w *Workspace) Save(p project.Project) error {
 	w.mu.Lock()
 	defer w.mu.Unlock()
@@ -215,8 +200,6 @@ func (w *Workspace) Save(p project.Project) error {
 	return nil
 }
 
-// Create writes a newly created project from the UI to disk inside the workspace and
-// registers it so it stays synced. It assigns the deterministic project ID.
 func (w *Workspace) Create(p *project.Project) (Entry, error) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
@@ -262,8 +245,6 @@ func (w *Workspace) Create(p *project.Project) (Entry, error) {
 	return *e, nil
 }
 
-// Delete removes the bound project file from disk (and its promptFile if no other tracked
-// project shares it).
 func (w *Workspace) Delete(id string) error {
 	w.mu.Lock()
 	defer w.mu.Unlock()
@@ -313,9 +294,6 @@ func (w *Workspace) coveredByDirTarget(fileAbs string) bool {
 	return false
 }
 
-// defaultDir chooses where new UI-created projects are written: if existing tracked files
-// live in a shared folder (like evals/), reuse it; if evals/ exists, use it; otherwise
-// use the first directory target or workspace root.
 func (w *Workspace) defaultDir() string {
 	for _, e := range w.entries {
 		return filepath.Dir(e.FilePath)
@@ -353,7 +331,6 @@ func upsertProject(ctx context.Context, st *store.Store, p project.Project) erro
 	if err != nil {
 		return err
 	}
-	// Preserve TraceID links on cases whose IDs still exist in the file.
 	traceByCase := map[string]string{}
 	for _, c := range existing.Cases {
 		if c.TraceID != "" {

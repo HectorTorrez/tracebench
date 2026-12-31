@@ -21,11 +21,9 @@ import (
 
 const (
 	maxParallel = 8
-	// Running 50 cases 10 times on an agent that always times out takes over 2 hours.
-	maxRunTime = 3 * time.Hour
-	maxRepeats = 10
-	// With accounts, how many runs and forks one person can have at once.
-	maxJobs = 4
+	maxRunTime  = 3 * time.Hour
+	maxRepeats  = 10
+	maxJobs     = 4
 )
 
 var (
@@ -35,14 +33,12 @@ var (
 	errTooLong  = httpError{http.StatusGatewayTimeout, "the run took more than 3 hours, so it was stopped"}
 )
 
-// job is work that waits on a model or an agent. It doesn't depend on the browser that
-// asked for it, because it may have cost money by the time the browser leaves.
 type job struct {
 	user, project string
-	run           bool // a run holds its project; forks don't
+	run           bool
 	cancel        context.CancelCauseFunc
 	done          chan struct{}
-	progress      progress // guarded by jobs.mu
+	progress      progress
 }
 
 type progress struct {
@@ -50,7 +46,7 @@ type progress struct {
 	StartedAt int64  `json:"startedAt"`
 	Done      int    `json:"done"`
 	Total     int    `json:"total"`
-	Repeats   int    `json:"repeats,omitempty"` // times each case runs, all counted in Total
+	Repeats   int    `json:"repeats,omitempty"`
 }
 
 type jobs struct {
@@ -59,7 +55,6 @@ type jobs struct {
 	stopped bool
 }
 
-// start registers a job. The caller must call finish, and use ctx for the work.
 func (s *Server) start(r *http.Request, projectID, text string, run bool) (ctx context.Context, j *job, err error) {
 	j = &job{user: s.ownerID(r), project: projectID, run: run, done: make(chan struct{}),
 		progress: progress{Text: text, StartedAt: time.Now().UnixMilli()}}
@@ -111,7 +106,6 @@ func (s *Server) attemptDone(j *job) {
 	j.progress.Done++
 }
 
-// running is the run in progress of a project, if any.
 func (s *Server) running(user, projectID string) *progress {
 	s.jobs.mu.Lock()
 	defer s.jobs.mu.Unlock()
@@ -124,7 +118,6 @@ func (s *Server) running(user, projectID string) *progress {
 	return nil
 }
 
-// stopJobs cancels the jobs that match and waits for them to end.
 func (s *Server) stopJobs(ctx context.Context, cause error, match func(*job) bool) error {
 	s.jobs.mu.Lock()
 	var found []*job
@@ -147,7 +140,6 @@ func (s *Server) stopJobs(ctx context.Context, cause error, match func(*job) boo
 	return nil
 }
 
-// Stop cancels the work in progress and refuses more, before the store closes.
 func (s *Server) Stop(ctx context.Context) error {
 	s.jobs.mu.Lock()
 	s.jobs.stopped = true
@@ -155,7 +147,6 @@ func (s *Server) Stop(ctx context.Context) error {
 	return s.stopJobs(ctx, errStopping, func(*job) bool { return true })
 }
 
-// runProgress is what a page asks for every second while it waits, so it stays small.
 func (s *Server) runProgress(r *http.Request) (any, error) {
 	if p := s.running(s.ownerID(r), r.PathValue("id")); p != nil {
 		return map[string]any{"running": p}, nil
@@ -175,7 +166,6 @@ func (s *Server) stopRun(r *http.Request) (any, error) {
 	return map[string]bool{"ok": true}, s.stopJobs(r.Context(), errStopped, func(j *job) bool { return j.run && j.user == user && j.project == p.ID })
 }
 
-// because explains an error of a job that was cancelled with the reason for it.
 func because(ctx context.Context, err error) error {
 	if err != nil && ctx.Err() != nil {
 		return context.Cause(ctx)
@@ -183,8 +173,6 @@ func because(ctx context.Context, err error) error {
 	return err
 }
 
-// safely turns a panic into the failure of one case: outside of a request's goroutine it
-// would take the whole server down.
 func safely(run func() (*trace.Trace, error)) (t *trace.Trace, err error) {
 	defer func() {
 		if p := recover(); p != nil {
@@ -195,8 +183,6 @@ func safely(run func() (*trace.Trace, error)) (t *trace.Trace, err error) {
 	return run()
 }
 
-// runCases runs every case the given times, a few at a time. A failure that would hit every case stops the
-// others, so a real model doesn't keep spending on a version that won't be saved.
 func (s *Server) runCases(ctx context.Context, st *store.Store, m agent.Model, p project.Project, prompt string, repeats int, attemptDone func()) ([]*trace.Trace, error) {
 	modelName := m.Name()
 	run := func(ctx context.Context, setup project.Setup) (*trace.Trace, error) {
@@ -251,10 +237,9 @@ func (s *Server) runCases(ctx context.Context, st *store.Store, m agent.Model, p
 	return traces, nil
 }
 
-// runVersions runs the cases once per prompt.
 func (s *Server) runVersions(ctx context.Context, st *store.Store, m agent.Model, p project.Project, prompts []string) ([]store.Run, error) {
 	if !m.Simulated() {
-		return nil, nil // a real model would spend money nobody asked to spend
+		return nil, nil
 	}
 	var runs []store.Run
 	for _, prompt := range prompts {
@@ -282,7 +267,6 @@ func (s *Server) addVersion(r *http.Request) (any, error) {
 	st := s.data(r)
 	ctx, j, err := s.start(r, r.PathValue("id"), in.Text, true)
 	if err != nil {
-		// Someone else's project doesn't exist, whatever else is wrong.
 		_, missing := st.Project(r.Context(), r.PathValue("id"))
 		return nil, cmp.Or(missing, err)
 	}
@@ -291,7 +275,7 @@ func (s *Server) addVersion(r *http.Request) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	text, err := "", error(nil) // an agent may have its own prompt
+	text, err := "", error(nil)
 	if p.AgentURL == "" || !blank(in.Text) {
 		text, err = validPrompt(in.Text)
 	}
@@ -319,7 +303,6 @@ func (s *Server) addVersion(r *http.Request) (any, error) {
 	return v, because(ctx, err)
 }
 
-// reset puts a project made from an example back in its original state.
 func (s *Server) reset(r *http.Request) (any, error) {
 	if err := decode(r, &struct{}{}); err != nil {
 		return nil, err
@@ -392,27 +375,22 @@ func (s *Server) fork(r *http.Request) (any, error) {
 	return t, nil
 }
 
-// forkModel is the model that continues a run: the one the run used, if the user can still
-// use it, so that only the prompt changes. The examples come with simulated runs, which
-// have to work for someone who chose a real model later. A received trace takes the user's.
 func (s *Server) forkModel(r *http.Request, parent *trace.Trace) (agent.Model, error) {
 	if parent.Source != trace.SourceDemo {
 		return s.modelFor(r)
 	}
 	sim := agent.SimModel{}
-	name := cmp.Or(parent.Model, sim.Name()) // as in agent.Fork
+	name := cmp.Or(parent.Model, sim.Name())
 	m, err := s.modelFor(r)
 	if err == nil && m.Name() == name {
 		return m, nil
 	}
 	if name == sim.Name() {
-		return sim, nil // free, whatever happens with the user's
+		return sim, nil
 	}
 	if err != nil {
 		return nil, err
 	}
-	// Another model only if it is paid for in the way the user chose. If not, agent.Fork
-	// explains it.
 	if s.github == nil {
 		s.modelMu.Lock()
 		offered := slices.Contains(s.modelList, name)
@@ -433,10 +411,8 @@ func (s *Server) forkModel(r *http.Request, parent *trace.Trace) (agent.Model, e
 	return m, nil
 }
 
-// pay checks that the user can start a run, counts it and returns the model for it.
 func (s *Server) pay(r *http.Request) (agent.Model, error) { return s.payFor(r, 1) }
 
-// payFor is pay for something that costs as much as several runs.
 func (s *Server) payFor(r *http.Request, runs int) (agent.Model, error) {
 	return s.payForModel(r, runs, "")
 }
@@ -451,10 +427,9 @@ func (s *Server) payForModel(r *http.Request, runs int, requested string) (agent
 	} else if agent.UsesSession(requested) {
 		model = s.computers.model(userOf(r).ID, requested)
 	} else {
-		// In accounts mode, allow choosing among Claude models with the user's saved key.
 		from := s.data(r)
 		if team := teamOf(r); team != nil && team.Model == "" {
-			from = s.personal(r) // the team has no key, so whoever runs pays, as in modelFor
+			from = s.personal(r)
 		}
 		key, kerr := from.ModelKey(r.Context())
 		if kerr != nil {
@@ -481,7 +456,6 @@ func (s *Server) payForModel(r *http.Request, runs int, requested string) (agent
 	return model, s.charge(r, runs)
 }
 
-// charge checks that there is room for more runs and counts them.
 func (s *Server) charge(r *http.Request, runs int) error {
 	if err := s.data(r).Room(r.Context()); err != nil {
 		return err

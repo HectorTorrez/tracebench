@@ -1,5 +1,3 @@
-// Package project defines what a bench is made of: a prompt, tools with test
-// responses, and cases with checks.
 package project
 
 import (
@@ -16,37 +14,32 @@ import (
 )
 
 type Project struct {
-	ID      string `json:"id"`
-	Name    string `json:"name"`
-	Example string `json:"example,omitempty"` // the example it was made from, if any
-	Prompt  string `json:"prompt"`            // the current draft; versions keep their own
-	Tools   []Tool `json:"tools"`
-	Cases   []Case `json:"cases"`
-	// AgentURL is an external agent that runs the cases instead of a model.
+	ID        string `json:"id"`
+	Name      string `json:"name"`
+	Example   string `json:"example,omitempty"`
+	Prompt    string `json:"prompt"`
+	Tools     []Tool `json:"tools"`
+	Cases     []Case `json:"cases"`
 	AgentURL  string `json:"agentUrl,omitempty"`
 	CreatedAt int64  `json:"createdAt"`
-	// Revision goes up each time the definition is saved. Runs leave it alone.
-	Revision int `json:"revision"`
+	Revision  int    `json:"revision"`
 }
 
 type Tool struct {
-	Name        string `json:"name"`
-	Description string `json:"description"`
-	// Effect marks tools that change something, such as sending money.
-	Effect    bool       `json:"effect"`
-	Params    []Param    `json:"params"`
-	Responses []Response `json:"responses"`
+	Name        string     `json:"name"`
+	Description string     `json:"description"`
+	Effect      bool       `json:"effect"`
+	Params      []Param    `json:"params"`
+	Responses   []Response `json:"responses"`
 }
 
 type Param struct {
 	Name        string `json:"name"`
-	Type        string `json:"type"` // string | number | integer | boolean
+	Type        string `json:"type"`
 	Description string `json:"description"`
 	Required    bool   `json:"required"`
 }
 
-// Response is what a tool answers when its arguments match When. A parameter
-// missing from When matches anything.
 type Response struct {
 	When   map[string]string `json:"when"`
 	Result string            `json:"result"`
@@ -54,7 +47,7 @@ type Response struct {
 }
 
 type ChatMessage struct {
-	Role    string `json:"role"` // user | assistant
+	Role    string `json:"role"`
 	Content string `json:"content"`
 }
 
@@ -63,10 +56,9 @@ type Case struct {
 	Title   string        `json:"title"`
 	History []ChatMessage `json:"history,omitempty"`
 	Message string        `json:"message"`
-	Expect  string        `json:"expect"` // a note for people
+	Expect  string        `json:"expect"`
 	Checks  []Check       `json:"checks"`
-	// TraceID is the received trace this case was made from, if any.
-	TraceID string `json:"traceId,omitempty"`
+	TraceID string        `json:"traceId,omitempty"`
 }
 
 const (
@@ -87,25 +79,21 @@ const (
 type Check struct {
 	Kind   string            `json:"kind"`
 	Tool   string            `json:"tool,omitempty"`
-	Before string            `json:"before,omitempty"` // second tool for called_before
+	Before string            `json:"before,omitempty"`
 	Args   map[string]string `json:"args,omitempty"`
-	Text   string            `json:"text,omitempty"` // substring, regex, or judge rubric
-	Max    float64           `json:"max,omitempty"`  // threshold for max_steps, max_latency_ms, max_cost_usd
+	Text   string            `json:"text,omitempty"`
+	Max    float64           `json:"max,omitempty"`
 }
 
-// Setup is everything besides the prompt that decides how a case runs. Each run
-// keeps its own, so editing the project never changes what an old run means.
 type Setup struct {
-	Example string `json:"example,omitempty"`
-	Tools   []Tool `json:"tools"`
-	Case    Case   `json:"case"`
-	// AgentURL is set when an external agent ran the case.
+	Example  string `json:"example,omitempty"`
+	Tools    []Tool `json:"tools"`
+	Case     Case   `json:"case"`
 	AgentURL string `json:"agentUrl,omitempty"`
 }
 
 func (p Project) Setup(c Case) Setup { return Setup{p.Example, p.Tools, c, p.AgentURL} }
 
-// Key identifies the parts of a setup that can change a result.
 func (s Setup) Key() string {
 	parts := []any{s.Tools, s.Case.Message, s.Case.Checks}
 	if len(s.Case.History) > 0 {
@@ -127,7 +115,6 @@ func (s Setup) Tool(name string) (Tool, bool) {
 	return s.Tools[i], true
 }
 
-// Call answers with the first response that matches.
 func (t Tool) Call(args map[string]any) (string, error) {
 	for _, r := range t.Responses {
 		if t.Match(r.When, args) {
@@ -141,12 +128,10 @@ func (t Tool) Call(args map[string]any) (string, error) {
 }
 
 const (
-	// MaxPrompt, like every limit on text, counts characters, as the fields in the page do.
 	MaxPrompt = 128 << 10
 	maxName   = 100
 	maxTools  = 100
-	// MaxCases is how many tests a project can have.
-	MaxCases = 500
+	MaxCases  = 500
 )
 
 var (
@@ -154,11 +139,8 @@ var (
 	types  = []string{"string", "number", "integer", "boolean", "object", "array"}
 )
 
-// ErrLongPrompt is shown as it is.
 var ErrLongPrompt = fmt.Errorf("the prompt is longer than %d characters", MaxPrompt)
 
-// Clean fills in empty lists, drops blank conditions and reports the first problem
-// in words the person editing the project can act on.
 func (p *Project) Clean() error {
 	p.Name, p.Prompt = strings.TrimSpace(p.Name), strings.TrimSpace(p.Prompt)
 	p.Tools, p.Cases = notNil(p.Tools), notNil(p.Cases)
@@ -185,7 +167,7 @@ func (p *Project) Clean() error {
 		}
 	}
 
-	params := map[string]map[string]bool{} // by tool
+	params := map[string]map[string]bool{}
 	for i := range p.Tools {
 		t := &p.Tools[i]
 		t.Params, t.Responses = notNil(t.Params), notNil(t.Responses)
@@ -215,7 +197,6 @@ func (p *Project) Clean() error {
 			}
 			names[a.Name] = true
 		}
-		// An external agent uses its own tools, so nobody asks these for an answer.
 		if len(t.Responses) == 0 && p.AgentURL == "" {
 			return fmt.Errorf("%s needs at least one test response", t.Name)
 		}

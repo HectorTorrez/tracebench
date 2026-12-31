@@ -6,7 +6,6 @@ export type Lang = "es" | "en";
 export let lang: Lang = localStorage.getItem("lang") === "en" ? "en" : "es";
 function tell() {
   document.documentElement.lang = lang;
-  // The server reads it for what it writes itself: the examples and the suggested instructions.
   document.cookie = `lang=${lang}; path=/; max-age=31536000; samesite=lax`;
 }
 tell();
@@ -23,14 +22,10 @@ export function setLang(to: Lang) {
   tell();
   listeners.forEach((changed) => changed());
 }
-/** Draws the component again, with what is inside it, when the language changes. Pages have
- * it already. Memoized components need their own, and texts can't be constants of a module:
- * those are read only once. */
 export const useLang = () => useSyncExternalStore(onLang, () => lang);
 
 const fill = (text: string, values: (string | number | undefined)[]) => text.replace(/\{(\d)\}/g, (_, i) => String(values[Number(i)] ?? ""));
 
-/** The text in the chosen language. {0}, {1}… are replaced by the values. */
 export const tr = (text: Text, ...values: (string | number | undefined)[]) => fill(lang === "es" ? es[text] : text, values);
 
 const NOUNS = {
@@ -48,7 +43,6 @@ const patterns = Object.entries(esServer).map(([en, text]) => ({
   re: new RegExp(`^${en.split(/\{\d\}/).map((s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("([\\s\\S]*?)")}$`),
 }));
 
-/** Translates a message the server wrote in English. An unknown one stays as it is. */
 export function fromServer(message: string): string {
   if (lang === "en") return message;
   for (const { re, text } of patterns) {

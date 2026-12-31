@@ -1,5 +1,3 @@
-// A pretend GitHub for the sign-in tests. Whoever arrives is a new person, unless the test
-// says they press Cancel with the cookie "cancel".
 import { createServer } from "node:http";
 
 let people = 0;

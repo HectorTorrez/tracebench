@@ -117,7 +117,6 @@ func (a App) dev(ctx context.Context, args []string) error {
 		IdleTimeout:       2 * time.Minute,
 	}
 
-	// Background sync keeps IDE changes fresh even between page loads.
 	syncDone := make(chan struct{})
 	go func() {
 		defer close(syncDone)

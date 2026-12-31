@@ -12,6 +12,8 @@ make smoke   # runs the example project file with that binary
 
 `make dev` stops if port 4680 is taken. Use another one with `ADDR=127.0.0.1:4690 make dev`. It keeps its data in `tracebench.db`; set `DB_PATH` to try something without touching it.
 
+To try GitHub accounts, [create an OAuth app](https://github.com/settings/applications/new) with homepage `http://localhost:4681` and callback `http://localhost:4681/auth/callback`. Copy `.env.example` to `.env`, fill it in (`SECRET_KEY` comes from `openssl rand -hex 32`; leave `MODEL` empty, since each person adds their own key) and run `make dev`.
+
 ## Where things are
 
 - `apps/api`: the Go server. `internal/agent` runs the tests, `internal/store` is the database, `internal/otlp` reads traces, `internal/api` is the HTTP API and `internal/cli` the terminal commands.
@@ -23,6 +25,7 @@ make smoke   # runs the example project file with that binary
 
 - Run `make test`. A bug fix comes with a test that failed before it.
 - Existing databases must keep working: a change to the schema needs a migration in `internal/store`.
+- Never add comments to the code. `make test` fails if there is one. Use clear names and tests instead, and explain the why in the commit message.
 - Keep it small. Prefer plain code over a new dependency or setting.
 - Add a line to `CHANGELOG.md` if people using TraceBench will notice the change.
 - Never commit a database, its `.key` file or real traces.

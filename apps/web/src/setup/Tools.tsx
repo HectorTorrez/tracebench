@@ -18,7 +18,6 @@ const types = () => [
   { value: "array", label: tr("JSON list") },
 ];
 
-/** `external` is a project whose agent runs its own tools, so it needs no responses. */
 export function Tools({ tools, external, edit, onRemove }: { tools: ToolDraft[]; external: boolean; edit: Edit; onRemove: (key: string) => void }) {
   const [added, setAdded] = useState("");
   const json = JSON.stringify(tools.map((t) => t.name));

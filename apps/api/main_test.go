@@ -19,7 +19,6 @@ import (
 	"tracebench/internal/api"
 )
 
-// The test binary is also the server, to try how the process starts and stops.
 func TestMain(m *testing.M) {
 	if os.Getenv("TRACEBENCH_TEST_SERVER") == "1" {
 		main()
@@ -36,7 +35,7 @@ func TestCheckSettings(t *testing.T) {
 		gh                  api.GitHub
 		secret, addr, model string
 		allow               bool
-		want                string // empty when it is fine
+		want                string
 	}{
 		"local":               {addr: local, model: "m"},
 		"localhost":           {addr: "localhost:1"},
@@ -79,7 +78,6 @@ func TestPortInUse(t *testing.T) {
 	}
 }
 
-// startServer returns the address and a channel that closes when the process ends.
 func startServer(t *testing.T, db string) (base string, cmd *exec.Cmd, ended chan struct{}) {
 	t.Helper()
 	cmd = serverCommand(t, "ADDR=127.0.0.1:0", "DB_PATH="+db)
@@ -159,7 +157,6 @@ func TestStoppingWaitsForRuns(t *testing.T) {
 	}
 	<-ended
 
-	// The version is there, and a second signal doesn't wait.
 	release = make(chan struct{})
 	defer close(release)
 	base, cmd, ended = startServer(t, db)

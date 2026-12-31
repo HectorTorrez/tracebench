@@ -7,17 +7,12 @@ import { tr } from "./i18n";
 
 const stopped = () => toast(tr("Run stopped. Nothing was saved."), { id: "stopped" });
 
-/**
- * Runs all the tests of a project and says how it went. `shownAt` is another page that shows
- * the result by itself.
- */
 export function useRun(id: string, shownAt?: string) {
   const client = useQueryClient();
   const router = useRouter();
   const running = useBench(id).data?.running;
   const sent = useRunSent(id);
   const run = useRunTests(id, {
-    // Only what ran is saved: text typed meanwhile stays a draft.
     onSaved: (text) => {
       if (drafts.get(id) === text) drafts.delete(id);
     },

@@ -62,7 +62,7 @@ func TestExportErrors(t *testing.T) {
 		contentType, encoding string
 		body                  []byte
 		code                  int
-		answer                string // in the encoding of the request
+		answer                string
 	}{
 		"form":           {"text/plain", "", []byte("{}"), 415, `{"message":"send OTLP as application/x-protobuf or application/json"}`},
 		"unknown coding": {"application/json", "zstd", []byte("{}"), 415, `{"message":"the body can only be compressed with gzip"}`},
@@ -85,7 +85,6 @@ func TestExportErrors(t *testing.T) {
 	}
 }
 
-// OTLP clients drop the data on a 500, and send it again on a 503.
 func TestFailedSaveIsRetryable(t *testing.T) {
 	db, err := store.Open(filepath.Join(t.TempDir(), "test.db"), "")
 	if err != nil {

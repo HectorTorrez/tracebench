@@ -234,7 +234,6 @@ func TestExportLimits(t *testing.T) {
 		return gzipped(`{"resourceSpans":[{"scopeSpans":[{"spans":[` + strings.Repeat(item+",", maxOTLP/len(item)/2) + item + `]}]}]}`)
 	}
 	export(bomb(`{}`), "gzip", 413)
-	// Exports that are too large use up the hour like any other.
 	large := gzipped(strings.Repeat(" ", maxOTLP+1))
 	for range bytesPerHour/maxOTLP - 1 {
 		export(large, "gzip", 413)

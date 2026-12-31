@@ -16,7 +16,6 @@ test("the landing page shows what a limit fixes and breaks, and changes language
   const demo = page.getByRole("region", { name: "The Refund store example" });
   const limit = demo.getByRole("slider");
   const row = (title: string) => demo.getByRole("listitem").filter({ hasText: title });
-  // It raises the limit by itself, and leaves the repair to the visitor.
   await expect(limit).toHaveValue("500");
   await expect(demo.getByRole("status")).toContainText("4 of 8 pass");
   await expect(row("Expensive order")).toContainText("Broken");
@@ -26,7 +25,6 @@ test("the landing page shows what a limit fixes and breaks, and changes language
   await limit.fill("40");
   await expect(row("Simple refund")).toContainText("Fails");
   await expect(row("Expensive order")).toContainText("Passes");
-  // Another language keeps the page as it is.
   await page.evaluate(() => Object.assign(window, { same: true }));
   await page.getByRole("banner").getByRole("button", { name: "Español" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Arreglaste un caso. ¿Cuál rompiste?" })).toBeVisible();
@@ -120,7 +118,6 @@ test("connects a computer with a plan, chooses its model and disconnects it", as
   await expect(page.getByText(`curl -fsSL ${site}/install.sh | sh -s -- ${site}`, { exact: true })).toBeVisible();
   await expect(page.getByText(key)).toBeVisible();
 
-  // What the command says when it starts.
   const alive = await page.request.post("/api/connect/alive", {
     headers: { Authorization: `Bearer ${key}` },
     data: { computer: "pc", name: "laptop", models: ["claude-code/claude-opus-5-6", "codex/gpt-6-luna"], first: true },

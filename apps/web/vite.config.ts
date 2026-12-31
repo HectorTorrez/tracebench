@@ -3,7 +3,6 @@ import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
 
-// ADDR is where the API listens. One that listens everywhere is reached through localhost.
 const addr = process.env.ADDR || "127.0.0.1:4680";
 const server = `http://${addr.replace(/^(0\.0\.0\.0|\[::\])?:/, "127.0.0.1:")}`;
 

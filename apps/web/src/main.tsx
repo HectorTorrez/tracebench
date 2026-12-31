@@ -22,7 +22,6 @@ import { setTheme, useTheme } from "./theme";
 import { Confirm, Hint, Icon, KEYS, Picker, Segments, type Tab, Tip } from "./ui";
 import { tr, lang, onLang, setLang, useLang, type Lang } from "./i18n";
 
-// Only the first page comes with the app. The others arrive when a link to them is pointed at.
 const Palette = lazy(() => import("./Palette"));
 const Landing = lazy(() => import("./landing/Landing").then((m) => ({ default: m.Landing })));
 const SignIn = lazy(() => import("./landing/Landing").then((m) => ({ default: m.SignIn })));
@@ -30,7 +29,6 @@ const SignIn = lazy(() => import("./landing/Landing").then((m) => ({ default: m.
 function Shell() {
   useLang();
   const path = useRouterState({ select: (s) => (s.resolvedLocation ?? s.location).pathname });
-  // Shared links and the landing page open without signing in.
   return path.startsWith("/share/") || path === "/welcome" ? <Outlet /> : <App />;
 }
 
@@ -178,7 +176,6 @@ function App() {
         )}
       </aside>
       <Content />
-      {/* A phone has no room for them on top. */}
       <footer className="foot-prefs"><Language /><ThemePicker /></footer>
       <Refreshing />
       <OutOfDate />
@@ -186,14 +183,12 @@ function App() {
   );
 }
 
-/** What part of a project the page shows, since all of them have the project's name on top. */
 function sectionOf(path: string, tab: string | undefined) {
   if (!path.startsWith("/projects/")) return "";
   if (!path.endsWith("/setup")) return tr("Results");
   return tab === "tools" ? tr("Tools") : tab === "settings" ? tr("Settings") : tr("Tests");
 }
 
-/** The page. Its heading names the browser tab, and gets the focus when a link brings you here. */
 function Content() {
   const path = useRouterState({ select: (s) => (s.resolvedLocation ?? s.location).pathname });
   const tab = useRouterState({ select: (s) => (s.resolvedLocation ?? s.location).search.tab });
@@ -202,12 +197,11 @@ function Content() {
   useEffect(() => {
     const update = () => {
       const h1 = main.current?.querySelector("h1");
-      if (!h1) return; // still loading
+      if (!h1) return;
       const title = [h1.textContent, sectionOf(path, tab), "TraceBench"].filter(Boolean).join(" · ");
       if (document.title !== title) document.title = title;
       if (seen.current === path) return;
       seen.current = path;
-      // A page may have put the focus somewhere better.
       const at = document.activeElement;
       if (at && at !== document.body && !at.closest(".side")) return;
       h1.tabIndex = -1;
@@ -315,14 +309,12 @@ function TeamSwitcher() {
 
 const isTyping = (el: EventTarget | null) => el instanceof HTMLElement && (el.isContentEditable || el.matches("input, textarea, select, [role=combobox]"));
 
-/** Opens the palette, with a click or with the keyboard. */
 function Search({ collapsed }: { collapsed?: boolean }) {
   const [open, setOpen] = useState(false);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "k") {
         e.preventDefault();
-        // On top of another dialog it would take the person away from what they were writing.
         if (!document.querySelector("[role=dialog]:not(.palette), [role=alertdialog]")) setOpen((is) => !is);
       } else if (e.key === "/" && !e.metaKey && !e.ctrlKey && !e.altKey && !isTyping(e.target) && !document.querySelector("[role=dialog], [role=alertdialog]")) {
         e.preventDefault();
@@ -390,7 +382,6 @@ function SideProjects() {
   );
 }
 
-/** The router keeps the pages from drawing with the rest, so each one listens for itself. */
 function translated(Page: ComponentType) {
   return function Translated() {
     useLang();
@@ -445,7 +436,6 @@ const traces = createRoute({
 const account = createRoute({ getParentRoute: () => root, path: "/account", component: page(() => import("./Account"), "AccountPage") });
 const team = createRoute({ getParentRoute: () => root, path: "/team", component: page(() => import("./Team"), "TeamPage") });
 const joinTeam = createRoute({ getParentRoute: () => root, path: "/join/$token", component: page(() => import("./Team"), "JoinTeamPage") });
-/** The landing page for those who are already in, or on a server without accounts. */
 const welcome = createRoute({ getParentRoute: () => root, path: "/welcome", component: page(() => import("./landing/Landing"), "Landing") });
 const share = createRoute({
   getParentRoute: () => root,
@@ -461,7 +451,6 @@ const replay = createRoute({
   component: page(() => import("./Replay"), "ReplayRoute"),
 });
 
-/** The menu stays, so there is always a way out. */
 const Broken = ({ error }: ErrorComponentProps) => <Failed title={tr("Something broke on this page")} error={error instanceof Error ? error : new Error(String(error))} retry={() => void router.invalidate()} />;
 
 const router = createRouter({
@@ -478,8 +467,6 @@ declare module "@tanstack/react-router" {
   }
 }
 
-// Every action that fails says so in a toast, unless the page itself does. The same error
-// twice shows once.
 const client = createClient(({ message }, { meta }) => {
   const text = message.charAt(0).toUpperCase() + message.slice(1);
   const title = meta?.failed;
@@ -497,7 +484,6 @@ function Toasts() {
   );
 }
 
-// On a phone the buttons of a dialog are at the bottom, so toasts go on top.
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <QueryClientProvider client={client}>

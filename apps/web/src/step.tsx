@@ -13,7 +13,6 @@ export function parse<T>(text: string): T | null {
   }
 }
 
-/** JSON with line breaks, or the text as it came. */
 export const pretty = (text: string) => {
   const v = parse<unknown>(text);
   return v !== null && typeof v === "object" ? JSON.stringify(v, null, 2) : text;
@@ -23,10 +22,8 @@ const ICONS: Partial<Record<Span["kind"], IconName>> = { llm: "model", tool: "to
 
 export const StepIcon = ({ span, wrong }: { span: Span; wrong: boolean }) => <Icon name={wrong ? "fail" : ICONS[span.kind] ?? "other"} />;
 
-/** The demo root only wraps the run, so its steps start at the first real one. */
 export const firstStep = (trace: Trace) => (trace.source === "demo" ? 1 : 0);
 
-/** One line that says what a step did. */
 export function describe(s: Span, demo: boolean): ReactNode {
   if (s.kind === "tool") return <>{tr("Ran")} <code>{s.name.replace("execute_tool ", "")}</code></>;
   if (demo && s.kind === "llm") {

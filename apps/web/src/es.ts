@@ -1,6 +1,4 @@
-/** The interface in Spanish, by its English text. The compiler rejects a text missing here. */
 export const es = {
-  // Landing page
   "You fixed one case. Which one did you break?": "Arreglaste un caso. ¿Cuál rompiste?",
   "Change your agent's prompt and TraceBench runs all its tests again. You see what you fixed and what you broke before your customers do.": "Cambia el prompt de tu agente y TraceBench vuelve a pasar todas sus pruebas. Ves qué arreglaste y qué rompiste antes que tus clientes.",
   "The Refund store example": "El ejemplo Tienda de reembolsos",
@@ -48,7 +46,6 @@ export const es = {
   "CLI output": "Salida CLI",
   "PR comment": "Comentario en PR",
 
-  // Sign in and account
   "Find the step where your agent went wrong": "Encuentra el paso en el que falló tu agente",
   "GitHub didn't complete the sign-in. Try again.": "GitHub no completó el inicio de sesión. Inténtalo de nuevo.",
   "Sign in with GitHub": "Entrar con GitHub",
@@ -93,7 +90,6 @@ export const es = {
   "Delete your account with all its projects, traces and keys? This can't be undone.": "¿Borrar tu cuenta con todos sus proyectos, trazas y claves? No se puede deshacer.",
   "Delete my account": "Borrar mi cuenta",
 
-  // Toasts
   "Notifications": "Avisos",
   "Project created": "Proyecto creado",
   "Project deleted": "Proyecto borrado",
@@ -117,7 +113,6 @@ export const es = {
   "The run with your prompt finished": "La ejecución con tu prompt terminó",
   "The run with your prompt had an error": "La ejecución con tu prompt tuvo un error",
 
-  // Navigation
   "Main": "Principal",
   "Projects": "Proyectos",
   "Traces": "Trazas",
@@ -151,7 +146,6 @@ export const es = {
   "{0} min ago": "hace {0} min",
   "{0} h ago": "hace {0} h",
 
-  // Projects
   "New project": "Nuevo proyecto",
   "Changes here are saved to the project files in {0}.": "Los cambios se guardan en los archivos de proyecto de {0}.",
   "Last run {0}": "Última ejecución {0}",
@@ -181,7 +175,6 @@ export const es = {
   "Creating…": "Creando…",
   "Create project": "Crear proyecto",
 
-  // Project header and results
   "Project": "Proyecto",
   "Results": "Resultados",
   "Tests": "Pruebas",
@@ -263,7 +256,6 @@ export const es = {
   "Added:": "Añadido:",
   "Removed:": "Quitado:",
 
-  // Prompt
   "Run your agent": "Ejecuta tu agente",
   "Prompt": "Prompt",
   "Prompt to send with each test (optional)": "Prompt que se envía con cada prueba (opcional)",
@@ -286,7 +278,6 @@ export const es = {
   "Add: {0}": "Añadir: {0}",
   "Add": "Añadir",
 
-  // New test from a trace
   "Create a test from this run": "Crear una prueba con esta ejecución",
   "Reading the trace…": "Leyendo la traza…",
   "A new project": "Un proyecto nuevo",
@@ -304,7 +295,6 @@ export const es = {
   "Open project": "Abrir proyecto",
   "Create test": "Crear prueba",
 
-  // A run
   "Ran": "Ejecutó",
   "Decided to use": "Decidió usar",
   "Asked the model": "Consultó al modelo",
@@ -360,7 +350,6 @@ export const es = {
   "Continue from this step": "Continuar desde este paso",
   "Change the prompt to continue": "Cambia el prompt para continuar",
 
-  // Tests, tools and settings
   "Leave without saving?": "¿Salir sin guardar?",
   "Your last changes couldn't be saved and will be lost.": "No se pudieron guardar tus últimos cambios y se perderán.",
   "Leave": "Salir",
@@ -437,7 +426,6 @@ export const es = {
   "Test removed": "Prueba quitada",
   "Tool removed": "Herramienta quitada",
 
-  // What a project needs to run
   "You can write these tests now, but nothing can run them yet.": "Ya puedes escribir estas pruebas, pero todavía no hay nada que las ejecute.",
   "with": "con",
   "model": "modelo",
@@ -456,7 +444,6 @@ export const es = {
   "Use letters, numbers, _ or -, without spaces.": "Usa letras sin acento, números, _ o -, sin espacios.",
   "This name is already used.": "Este nombre ya se usa.",
 
-  // Traces
   "Send traces from your agent": "Enviar trazas desde tu agente",
   "Set these variables where your agent runs:": "Define estas variables donde corre tu agente:",
   "Protobuf and JSON both work; gRPC doesn't. Turn on content capture in your SDK so the messages come too.": "Sirven Protobuf y JSON, pero no gRPC. Activa la captura de contenido en tu SDK para recibir también los mensajes.",
@@ -495,7 +482,6 @@ export const es = {
   "No errors": "Sin errores",
   "your trace key": "tu clave de trazas",
 
-  // Repeated runs
   "Times to run each test": "Veces que se ejecuta cada prueba",
   "Run {0} ({1}×)": "Ejecutar {0} ({1}×)",
   "runs finished": "ejecuciones terminadas",
@@ -508,7 +494,6 @@ export const es = {
   "Attempts ({0} of {1} passed)": "Intentos ({0} de {1} pasaron)",
   "Attempt {0}: {1}": "Intento {0}: {1}",
 
-  // Local Git-first workspace
   "Local workspace": "Espacio local",
   "Some project files couldn't be read": "Algunos archivos de proyecto no se pudieron leer",
   "No *.tracebench.json files yet": "Todavía no hay archivos *.tracebench.json",
@@ -518,14 +503,12 @@ export const es = {
   "Save to file": "Guardar en archivo",
   "Delete {0} and remove {1} from disk? This can't be undone.": "¿Borrar {0} y eliminar {1} del disco? No se puede deshacer.",
 
-  // Multi-turn & complex params
   "JSON object": "Objeto JSON",
   "JSON list": "Lista JSON",
   "User": "Usuario",
   "Assistant": "Asistente",
   "Includes {0} prior conversation turns from the trace.": "Incluye {0} turnos previos de conversación tomados de la traza.",
 
-  // Advanced evaluators & LLM judge
   "Calls a tool before another": "Usa una herramienta antes que otra",
   "The reply matches a regular expression": "La respuesta coincide con una expresión regular",
   "Maximum steps": "Máximo de pasos",
@@ -539,10 +522,8 @@ export const es = {
   "Grading criteria": "Criterio de evaluación",
   "e.g. Politely declines and cites the 30-day window without inventing policies.": "ej. Rechaza con amabilidad y cita el plazo de 30 días sin inventar políticas.",
 
-  // Multi-model
   "Model to run": "Modelo a ejecutar",
 
-  // Teams, sharing & CI publish
   "Team & CI": "Equipo y CI",
   "CI & Sharing": "CI y enlaces",
   "Workspace": "Espacio de trabajo",
@@ -585,7 +566,6 @@ export const es = {
   "Shared by {0}": "Compartido por {0}",
   "CI run": "Ejecución CI",
 
-  // Finding, moving and sharing things
   "Add {0}": "Añadir {0}",
   "All": "Todas",
   "Anyone with one of these links can see that run or report, without an account.": "Quien tenga uno de estos enlaces puede ver esa ejecución o ese informe, sin cuenta.",
@@ -681,7 +661,6 @@ export const es = {
   "{0} selected": "{0} seleccionadas",
   "{0} to add": "{0} por añadir",
 
-  // Suggested tests
   "Suggest tests": "Sugerir pruebas",
   "A model proposes the tests that are missing. You choose which to add.": "Un modelo propone las pruebas que faltan. Tú eliges cuáles añadir.",
   "Suggest": "Sugerir",
@@ -708,7 +687,6 @@ export const es = {
   "Preferences": "Preferencias",
   "Signing out…": "Cerrando sesión…",
 
-  // How to fix a failure
   "How to fix it": "Cómo solucionarlo",
   "Add it to the prompt": "Añadirla al prompt",
   "The rule is in the prompt": "La regla está en el prompt",
@@ -778,7 +756,6 @@ export const es = {
   "The prompt already says this and the agent didn't follow it. Put it at the beginning and without exceptions, or try a more capable model.": "El prompt ya dice esto y el agente no lo cumplió. Ponlo al principio y sin excepciones, o prueba un modelo más capaz.",
   "Say it in the prompt. Start from this rule and make it more general, so that it works beyond this test:": "Dilo en el prompt. Parte de esta regla y hazla más general, para que sirva más allá de esta prueba:",
 
-  // Using a subscription instead of an API key
   "The simulated model only knows the two examples. To run this project, connect your Claude or ChatGPT plan, without any key, or add an API key in": "El modelo simulado solo conoce los dos ejemplos. Para ejecutar este proyecto, conecta tu plan de Claude o ChatGPT, sin clave de API, o añade una clave de API en",
   "You can also connect your own agent.": "También puedes conectar tu propio agente.",
   "The simulated model only knows the two examples. To run this project, start TraceBench with a real model or connect your own agent.": "El modelo simulado solo conoce los dos ejemplos. Para ejecutar este proyecto, inicia TraceBench con un modelo real o conecta tu propio agente.",
@@ -827,12 +804,7 @@ export const es = {
 
 export type Text = keyof typeof es;
 
-/**
- * What the server writes in English: errors, the results of checks and the notes about a
- * trace. {0}, {1}… match anything. The first match wins, so specific ones go first.
- */
 export const esServer: Record<string, string> = {
-  // Checks, also the ones saved by old versions
   "Calls {0} once with {1}": "Usa {0} una vez con {1}",
   "Calls {0} once": "Usa {0} una vez",
   "Calls {0} with {1}": "Usa {0} con {1}",
@@ -883,7 +855,6 @@ export const esServer: Record<string, string> = {
   "{0} (simulated)": "{0} (simulado)",
   "Received trace": "Traza recibida",
 
-  // Notes about a received trace
   "The conversation had earlier messages. A case holds one, so only the last is here.": "La conversación tenía mensajes anteriores. Una prueba guarda uno, así que aquí está solo el último.",
   "The trace doesn't include the message. Many SDKs leave it out unless you turn on content capture.": "La traza no incluye el mensaje. Muchos SDK lo omiten si no activas la captura de contenido.",
   "The agent's prompt is longer than 8 KB, so it was left out.": "El prompt del agente pasa de 8 KB, así que se omitió.",
@@ -893,7 +864,6 @@ export const esServer: Record<string, string> = {
   "The trace doesn't include the agent's prompt.": "La traza no incluye el prompt del agente.",
   "Some tool calls came without their arguments or their answer. Complete them in the project's tools.": "Algunas llamadas a herramientas llegaron sin sus argumentos o su respuesta. Complétalas en las herramientas del proyecto.",
 
-  // Errors
   "not found": "no existe",
   "sign in first": "inicia sesión primero",
   "something went wrong on the server": "algo falló en el servidor",
@@ -976,7 +946,6 @@ export const esServer: Record<string, string> = {
   "the model stopped for a tool without calling one": "el modelo se detuvo para usar una herramienta sin elegir ninguna",
   "the model stopped early ({0})": "el modelo se detuvo antes de tiempo ({0})",
 
-  // Problems in a project
   "the project needs a name": "el proyecto necesita un nombre",
   "the project name is too long": "el nombre del proyecto es demasiado largo",
   "a project can have up to {0} tools": "un proyecto puede tener hasta {0} herramientas",
@@ -1019,7 +988,6 @@ export const esServer: Record<string, string> = {
   "the token needs a name": "el token necesita un nombre",
   "the token name is too long": "el nombre del token es demasiado largo",
 
-  // Requests
   "before and limit must be positive numbers": "before y limit deben ser números positivos",
   "choose from 1 to 1000 traces": "elige de 1 a 1000 trazas",
   "every trace must belong to a case of the project": "cada traza debe ser de una prueba del proyecto",
@@ -1033,7 +1001,6 @@ export const esServer: Record<string, string> = {
   "the trace could not be saved, try again": "no se pudo guardar la traza, inténtalo de nuevo",
   "this project has no agent of its own": "este proyecto no tiene un agente propio",
 
-  // Suggested tests
   "suggesting tests needs a real model": "para sugerir pruebas hace falta un modelo real",
   "write the agent's prompt first: the suggestions come from its rules": "escribe primero el prompt del agente: las sugerencias salen de sus reglas",
   "the project has no room for more tests": "el proyecto no tiene espacio para más pruebas",

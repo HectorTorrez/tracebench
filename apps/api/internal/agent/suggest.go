@@ -13,22 +13,16 @@ import (
 	"tracebench/internal/project"
 )
 
-// MaxSuggestions is how many tests are suggested at once: few enough to read them all.
 const MaxSuggestions = 8
 
-// ErrSuggestNeedsModel is shown as it is.
 var ErrSuggestNeedsModel = errors.New("suggesting tests needs a real model")
 
-// Suggestion is a test a model proposes. Nobody has approved it yet, so it is never saved here.
 type Suggestion struct {
-	Case project.Case `json:"case"`
-	// Responses are the mock answers the tools are missing to run the case.
+	Case      project.Case        `json:"case"`
 	Responses []SuggestedResponse `json:"responses"`
 	Why       string              `json:"why"`
-	// Rule is the part of the prompt the case covers, word for word.
-	Rule string `json:"rule,omitempty"`
-	// Question is what only a person can settle, when the prompt doesn't say what to expect.
-	Question string `json:"question,omitempty"`
+	Rule      string              `json:"rule,omitempty"`
+	Question  string              `json:"question,omitempty"`
 }
 
 type SuggestedResponse struct {
@@ -68,7 +62,6 @@ const (
 	ownTools    = `The agent runs its own tools for real, so leave "responses" empty, and use only data that appears in the prompt or the current tests, or that is meant not to exist.`
 )
 
-// maxShown keeps a project of hundreds of long tests from filling the request.
 const maxShown = 300
 
 func shorten(s string) string {
@@ -78,8 +71,6 @@ func shorten(s string) string {
 	return s
 }
 
-// Suggest asks a model for up to limit tests that a project is missing. Those that couldn't
-// be saved as they are, or that the project already has, are left out.
 func Suggest(ctx context.Context, m Model, p project.Project, limit int, lang string) ([]Suggestion, error) {
 	if m.Simulated() {
 		return nil, ErrSuggestNeedsModel
@@ -115,7 +106,6 @@ func Suggest(ctx context.Context, m Model, p project.Project, limit int, lang st
 	return readSuggestions(turn.Reply, p, limit)
 }
 
-// loose reads a value that should be text, because models also write 64 or {"ok":true}.
 type loose string
 
 func (l *loose) UnmarshalJSON(b []byte) error {
@@ -174,7 +164,6 @@ func readSuggestions(reply string, p project.Project, limit int) ([]Suggestion, 
 				Error  bool
 			}
 		}
-		// One that isn't right must not take the others with it.
 		if json.Unmarshal(raw, &in) != nil {
 			continue
 		}
@@ -192,7 +181,6 @@ func readSuggestions(reply string, p project.Project, limit int) ([]Suggestion, 
 		}
 
 		s := Suggestion{Responses: []SuggestedResponse{}, Why: strings.TrimSpace(in.Why), Question: strings.TrimSpace(in.Question)}
-		// A rule the prompt doesn't have would look like proof that it does.
 		if rule := same(in.Rule); rule != "" && strings.Contains(prompt, rule) {
 			s.Rule = strings.TrimSpace(in.Rule)
 		}
@@ -205,7 +193,6 @@ func readSuggestions(reply string, p project.Project, limit int) ([]Suggestion, 
 				when := texts(r.When)
 				maps.DeleteFunc(when, func(_, v string) bool { return strings.TrimSpace(v) == "" })
 				i := slices.IndexFunc(tools, func(t project.Tool) bool { return t.Name == r.Tool })
-				// Without conditions it would answer for the tests that already exist too.
 				if i < 0 || len(when) == 0 || slices.ContainsFunc(tools[i].Responses, func(old project.Response) bool { return maps.Equal(old.When, when) }) {
 					continue
 				}
@@ -214,7 +201,6 @@ func readSuggestions(reply string, p project.Project, limit int) ([]Suggestion, 
 				s.Responses = append(s.Responses, SuggestedResponse{r.Tool, res})
 			}
 		}
-		// The same rules as when a person saves it.
 		check := project.Project{Name: "suggested", Tools: tools, Cases: []project.Case{c}, AgentURL: p.AgentURL}
 		if check.Clean() != nil {
 			continue

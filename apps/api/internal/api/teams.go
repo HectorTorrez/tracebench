@@ -32,7 +32,6 @@ func (s *Server) ownerID(r *http.Request) string {
 	return userOf(r).ID
 }
 
-// withOwner makes a request on behalf of an account or a team known by one of its keys.
 func withOwner(r *http.Request, ownerID string) *http.Request {
 	if teamID, isTeam := strings.CutPrefix(ownerID, store.TeamPrefix); isTeam {
 		return withTeam(r, &store.Team{ID: teamID})
@@ -257,7 +256,6 @@ func (s *Server) deleteToken(r *http.Request) (any, error) {
 	return map[string]bool{"ok": true}, nil
 }
 
-// teamError maps team-specific store errors to clean HTTP status codes.
 func teamError(err error) (int, bool) {
 	switch {
 	case errors.Is(err, store.ErrForbidden):
@@ -270,7 +268,6 @@ func teamError(err error) (int, bool) {
 	return 0, false
 }
 
-// namespaceFromBearer resolves an API/CI publish token to its owning store namespace.
 func (s *Server) namespaceFromBearer(ctx context.Context, r *http.Request) (string, error) {
 	raw, hasBearer := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
 	raw = strings.TrimSpace(raw)

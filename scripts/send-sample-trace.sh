@@ -1,11 +1,9 @@
 #!/bin/sh
-# Sends one small agent trace the way an OpenTelemetry exporter would.
 set -eu
 url="${1:-http://127.0.0.1:4680}/v1/traces"
 now=$(date +%s)
 id=$(openssl rand -hex 16)
 at() { printf '%s%03d000000' "$now" "$1"; }
-# The answer, then its status and the address of a redirect on a last line.
 answer=$(curl -sS "$url" -H 'Content-Type: application/json' -w '\n%{http_code} %{redirect_url}' -d @- <<JSON
 {"resourceSpans":[{"scopeSpans":[{"spans":[
  {"traceId":"$id","spanId":"a000000000000001","name":"weather-agent","startTimeUnixNano":"$(at 0)","endTimeUnixNano":"$(at 940)",

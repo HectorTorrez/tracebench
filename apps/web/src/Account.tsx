@@ -23,7 +23,6 @@ export function AccountPage() {
   );
 }
 
-/** Models that run with the person's plan have the program that runs them in their name. */
 const usesPlan = (model: string) => /^(claude-code|codex)\//.test(model);
 const planLabel = (model: string) => {
   const [program, name] = model.split("/");
@@ -34,7 +33,6 @@ function ModelForm({ saved, models }: { saved: string; models: string[] }) {
   const [model, setModel] = useState(saved);
   const [key, setKey] = useState("");
   const { data: computer } = useComputer();
-  // The saved one stays in the list while the computer is away.
   const plans = [...new Set([...(computer?.models ?? []), ...[saved, model].filter(usesPlan)])];
   const needsKey = model !== "" && !usesPlan(model);
   const hasKey = saved !== "" && !usesPlan(saved);

@@ -15,9 +15,7 @@ import { Tests } from "./setup/Tests";
 import { Tools } from "./setup/Tools";
 import { confirm, ProjectHead, type Tab } from "./ui";
 
-/** How long to wait after the last change before saving. */
 const SAVE_DELAY = 800;
-/** How long to wait before trying again when the server doesn't answer. */
 const RETRY_DELAY = 5_000;
 
 export function SetupRoute() {
@@ -28,8 +26,6 @@ export function SetupRoute() {
 
 function SetupPage({ id, tab }: { id: string; tab: Tab }) {
   const bench = useProject(id, { fresh: true });
-  // The form copies the project once, so it must not start from an old cached one. Once it
-  // is open, a refetch that fails must not close it.
   const [opened] = useState(Date.now);
   const fresh = bench.dataUpdatedAt >= opened;
   if (!bench.data || !fresh) {
@@ -50,12 +46,9 @@ function Editor({ project, hasAgentKey, filePath, tab }: { project: Project; has
   const [dirty, setDirty] = useState(false);
   const [external, setExternal] = useState(!!project.agentUrl);
   const [incomplete, setIncomplete] = useState(false);
-  // The project as saved that this draft starts from.
   const revision = useRef(project.revision ?? 0);
-  // Deleting leaves the page on purpose, so it skips the warning about unsaved changes.
   const leaving = useRef(false);
   const form = useRef<HTMLFormElement>(null);
-  // A name that isn't valid stays in its field, so it is only known from the typing.
   const typed = useRef(false);
   const tried = useRef<Draft>(null);
   const now = useRef(draft);
@@ -73,9 +66,8 @@ function Editor({ project, hasAgentKey, filePath, tab }: { project: Project; has
   }, []);
 
   const save = useSaveProject(project.id, {
-    // The prompt is left out: it belongs to the results, and a run may have changed it.
     body: (d: Draft) => ({ ...d, prompt: undefined, revision: revision.current }),
-    quiet: true, // the bar below says it, and stays
+    quiet: true,
     onMutate: (d) => {
       tried.current = d;
       typed.current = false;
@@ -91,7 +83,6 @@ function Editor({ project, hasAgentKey, filePath, tab }: { project: Project; has
   const failure = dirty && !saving ? save.error : null;
   const status = failure instanceof ApiError ? failure.status : 0;
   const conflict = status === 409;
-  // The server may be back in a moment. Anything else fails again until the draft changes.
   const temporary = failure !== null && (status === 0 || status >= 500);
 
   const remove = useDeleteProject(project.id, {
@@ -119,7 +110,6 @@ function Editor({ project, hasAgentKey, filePath, tab }: { project: Project; has
     setDirty(false);
     save.reset();
   };
-  /** After someone else saved: take theirs, or save this draft over it. */
   const resolve = useLatestProject<"theirs" | "mine">(project.id, {
     onSuccess: ({ project: latest }, choice) => {
       if (choice === "theirs") return open(latest);
@@ -128,7 +118,6 @@ function Editor({ project, hasAgentKey, filePath, tab }: { project: Project; has
     },
   });
 
-  // Matching :valid, unlike checkValidity(), doesn't open sections or move the focus while typing.
   const valid = () => form.current?.matches(":valid") ?? true;
   const removing = remove.isPending || remove.isSuccess || reset.isPending || reset.isSuccess;
   useEffect(() => {
@@ -140,7 +129,6 @@ function Editor({ project, hasAgentKey, filePath, tab }: { project: Project; has
     return () => clearTimeout(t);
   }, [draft, dirty, saving, removing, conflict, temporary, mutate]);
 
-  // With nothing to lose here, a change made somewhere else just shows up.
   const { reset: resetSave } = save;
   useEffect(() => {
     if (!dirty && !saving && !typed.current && (project.revision ?? 0) > revision.current) {
@@ -163,7 +151,6 @@ function Editor({ project, hasAgentKey, filePath, tab }: { project: Project; has
     enableBeforeUnload: () => !leaving.current && unsaved(),
   });
 
-  // Undo changes this form, so it goes away with it.
   const undos = useRef(new Set<string | number>());
   useEffect(() => {
     const shown = undos.current;
@@ -196,7 +183,6 @@ function Editor({ project, hasAgentKey, filePath, tab }: { project: Project; has
       onInput={() => {
         typed.current = true;
       }}
-      // The browser can't point at a field in another tab or a closed section, so open it first.
       onInvalidCapture={(e) => {
         const at = (e.target as HTMLElement).closest<HTMLElement>("[data-tab]")?.dataset.tab as Tab | undefined;
         if (at && at !== tab) void navigate({ to: "/projects/$id/setup", params: { id: project.id }, search: { tab: at } });

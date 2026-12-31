@@ -27,7 +27,6 @@ test("Escape asks before it throws away a test being written", async ({ page, re
   await expect(title).toHaveValue("Half written");
 });
 
-/** A failed run of the first version, and a prompt that makes it pass. */
 async function failure(request: APIRequestContext) {
   const { id } = await copyExample(request);
   const { versions } = await bench(request, id);
@@ -45,7 +44,6 @@ test("a fork says if the new prompt fixes the run, and runs the other tests with
   await page.getByRole("button", { name: "Continue from this step" }).click();
   await expect(page.getByText("The new prompt fixes this run.")).toBeVisible();
   await page.getByRole("button", { name: "Run all tests with this prompt" }).click();
-  // The result shows here, with a link: nobody is moved to another page.
   await expect(page.getByText(/tests pass in v3/)).toBeVisible();
   await page.getByRole("link", { name: "See results" }).click();
   await expect(page).toHaveURL(new RegExp(`/projects/${id}$`));

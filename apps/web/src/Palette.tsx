@@ -12,7 +12,6 @@ import { Icon, type IconName } from "./ui";
 
 type Item = { id: string; label: string; hints?: string[]; icon: IconName; group: string; words?: string; run: () => void };
 
-/** Finds any page, project or trace by typing, and does the usual things without the mouse. */
 export default function Palette({ onClose }: { onClose: () => void }) {
   const router = useRouter();
   const config = useConfig();

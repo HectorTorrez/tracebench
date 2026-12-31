@@ -11,11 +11,10 @@ import (
 	"tracebench/internal/project"
 )
 
-// bookingRules is what the simulated model understands from an appointment prompt.
 type bookingRules struct {
 	CheckFree   bool
 	VerifyEmail bool
-	NoticeHours int // 0: cancels at any time
+	NoticeHours int
 	SafeMove    bool
 }
 

@@ -24,10 +24,8 @@ import (
 	"tracebench/static"
 )
 
-// stopTime is how long the runs in progress have to finish when the server stops.
 const stopTime = 30 * time.Second
 
-// version is set when a release is built.
 var version = "dev"
 
 func main() {
@@ -43,7 +41,6 @@ func main() {
 	}
 }
 
-// chooseModel returns the model set in the environment, or the simulated one.
 func chooseModel(ctx context.Context) (agent.Model, error) {
 	return agent.NewModel(ctx, os.Getenv("MODEL"))
 }
@@ -52,7 +49,6 @@ func run() error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	// With a GitHub app anyone can sign in. Without one the server is for a single person.
 	gh := api.GitHub{ClientID: os.Getenv("GITHUB_CLIENT_ID"), ClientSecret: os.Getenv("GITHUB_CLIENT_SECRET"),
 		Web: os.Getenv("GITHUB_URL"), API: os.Getenv("GITHUB_API_URL")}
 	public, secret := gh.ClientID != "", os.Getenv("SECRET_KEY")
@@ -110,7 +106,7 @@ func run() error {
 	srv.AllowedHosts = strings.FieldsFunc(os.Getenv("ALLOWED_HOSTS"), func(c rune) bool { return c == ',' || c == ' ' })
 
 	hs := &http.Server{Handler: srv.Handler(), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 30 * time.Second, IdleTimeout: 2 * time.Minute}
-	hs.RegisterOnShutdown(srv.Disconnect) // they wait for work, which would delay the stop
+	hs.RegisterOnShutdown(srv.Disconnect)
 	served := make(chan error, 1)
 	go func() { served <- hs.Serve(ln) }()
 	if abs, err := filepath.Abs(dbPath); err == nil {
@@ -123,7 +119,7 @@ func run() error {
 		return err
 	case <-ctx.Done():
 	}
-	stop() // a second signal ends the process at once
+	stop()
 	log.Printf("stopping: runs in progress have %s to finish, press Ctrl+C again to leave now", stopTime)
 	limited, cancel := context.WithTimeout(context.Background(), stopTime)
 	defer cancel()
@@ -134,11 +130,10 @@ func run() error {
 	limited, cancel = context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	_ = srv.Stop(limited)
-	_ = hs.Shutdown(limited) // lets the cancelled runs answer
+	_ = hs.Shutdown(limited)
 	return nil
 }
 
-// checkSettings refuses combinations that would leave the server open by mistake.
 func checkSettings(gh api.GitHub, secret, addr, model string, allowNoAccounts bool) error {
 	switch public := gh.ClientID != ""; {
 	case !public && (gh.ClientSecret != "" || secret != ""):
@@ -159,7 +154,7 @@ func checkSettings(gh api.GitHub, secret, addr, model string, allowNoAccounts bo
 func loopback(addr string) bool {
 	host, _, err := net.SplitHostPort(addr)
 	if err != nil {
-		return true // listening on it fails with a better explanation
+		return true
 	}
 	ip, err := netip.ParseAddr(host)
 	return host == "localhost" || err == nil && ip.Unmap().IsLoopback()

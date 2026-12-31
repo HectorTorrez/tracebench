@@ -14,20 +14,13 @@ import (
 )
 
 const (
-	// Without accounts there is one person and their own disk, so this only keeps an agent
-	// that never stops sending from filling it. Traces that tests came from always stay.
 	maxReceivedLocal = 20_000
-	// Decoding an export takes many times its size in memory.
-	maxDecoding = 2
-	// With accounts, the objects and list items of an export. Without a limit, 8 MB of
-	// empty spans take over 1 GB.
-	maxItems = 500_000
+	maxDecoding      = 2
+	maxItems         = 500_000
 )
 
 var errTooLarge = httpError{http.StatusRequestEntityTooLarge, "the export is larger than 8 MB"}
 
-// readExport reads and unpacks the body of an export, charging it to whoever sends it.
-// Few exports are handled at a time, and the caller must call done to let the next one in.
 func (s *Server) readExport(r *http.Request, protobuf bool) (data []byte, done func(), err error) {
 	encoding := strings.ToLower(strings.TrimSpace(r.Header.Get("Content-Encoding")))
 	if encoding != "" && encoding != "identity" && encoding != "gzip" {
@@ -41,7 +34,6 @@ func (s *Server) readExport(r *http.Request, protobuf bool) (data []byte, done f
 	} else if err != nil {
 		return nil, nil, err
 	}
-	// Bodies that are too large count too, or sending them would be free.
 	refuse := func() error {
 		if err := s.spend(r, "bytes", maxOTLP, bytesPerHour); err != nil {
 			return err
@@ -89,7 +81,6 @@ func (s *Server) readExport(r *http.Request, protobuf bool) (data []byte, done f
 	return data, release, nil
 }
 
-// jsonItems counts the objects and list items of a JSON text without decoding it.
 func jsonItems(data []byte) (n int) {
 	for i, text := 0, false; i < len(data); i++ {
 		switch c := data[i]; {
@@ -104,7 +95,6 @@ func jsonItems(data []byte) (n int) {
 	return n
 }
 
-// saveExport stores the traces, and says how many spans it left out and why.
 func (s *Server) saveExport(r *http.Request, traces []*trace.Trace) (rejected int, reason string, err error) {
 	rejected, err = s.data(r).Ingest(r.Context(), traces, s.keep)
 	if rejected > 0 {

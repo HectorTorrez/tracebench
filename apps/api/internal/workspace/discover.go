@@ -10,10 +10,8 @@ import (
 	"strings"
 )
 
-// FileSuffix is the convention for TraceBench project files kept in git.
 const FileSuffix = ".tracebench.json"
 
-// skipDirs are common build/dependency/VCS folders that never contain eval definitions.
 var skipDirs = map[string]bool{
 	".git":         true,
 	".tracebench":  true,
@@ -25,13 +23,10 @@ var skipDirs = map[string]bool{
 	"__pycache__":  true,
 }
 
-// IsProjectFile reports whether name follows the *.tracebench.json naming convention.
 func IsProjectFile(name string) bool {
 	return strings.HasSuffix(strings.ToLower(name), FileSuffix)
 }
 
-// Discover resolves file and directory arguments into a sorted, deduplicated list of
-// project files. When targets is empty, it scans the current directory.
 func Discover(targets ...string) ([]string, error) {
 	if len(targets) == 0 {
 		targets = []string{"."}
@@ -92,8 +87,6 @@ func Discover(targets ...string) ([]string, error) {
 	return out, nil
 }
 
-// ProjectID returns a stable project id for filePath relative to root, so version
-// history in .tracebench/runs.db survives restarts of `tracebench dev`.
 func ProjectID(root, filePath string) string {
 	key := filepath.Clean(filePath)
 	if absRoot, err := filepath.Abs(root); err == nil {
@@ -109,7 +102,6 @@ func ProjectID(root, filePath string) string {
 	return "w_" + hex.EncodeToString(sum[:5])
 }
 
-// RelPath returns filePath relative to root using forward slashes for display.
 func RelPath(root, filePath string) string {
 	absRoot, err1 := filepath.Abs(root)
 	absFile, err2 := filepath.Abs(filePath)

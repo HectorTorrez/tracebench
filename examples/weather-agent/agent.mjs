@@ -1,13 +1,7 @@
-// A small agent with its own tool, separate from TraceBench. It has no dependencies:
-//   node examples/weather-agent/agent.mjs
-// TraceBench sends {"message", "prompt"} and expects {"reply", "toolCalls"}. An agent
-// with a model can add "model", "tokensIn", "tokensOut" and "costUsd". The headers
-// x-tracebench-case and x-tracebench-run say which test this is, and traceparent lets an
-// agent with OpenTelemetry continue the trace.
 import { createServer } from "node:http";
 
 const PORT = Number(process.env.PORT ?? 4700);
-const KEY = process.env.AGENT_KEY; // optional: only answer to whoever has it
+const KEY = process.env.AGENT_KEY;
 
 const rain = { "san salvador": 80, lima: 5, madrid: 20 };
 

@@ -1,11 +1,9 @@
 import type { Case, CheckDef, Param, Project, Response, Suggestion, Tool } from "../api";
 
-// Tools, parameters, responses and checks have no id of their own, so React gets one here.
 export type Keyed<T> = T & { key: string };
 export type ToolDraft = Keyed<Omit<Tool, "params" | "responses">> & { params: Keyed<Param>[]; responses: Keyed<Response>[] };
 export type CaseDraft = Omit<Case, "checks"> & { checks: Keyed<CheckDef>[] };
 export type Draft = Omit<Project, "tools" | "cases"> & { tools: ToolDraft[]; cases: CaseDraft[] };
-/** Changes the draft being edited. */
 export type Edit = (change: (d: Draft) => Draft) => void;
 
 let keys = 0;
@@ -44,19 +42,13 @@ export const editCase = (d: Draft, id: string, change: Partial<CaseDraft>): Draf
 export const editTool = (d: Draft, key: string, change: Partial<ToolDraft>): Draft =>
   ({ ...d, tools: d.tools.map((t) => (t.key === key ? { ...t, ...change } : t)) });
 
-/** Each removal comes with what puts it back, even if the draft changed in between. */
 type Removal = { draft: Draft; undo: (d: Draft) => Draft };
 
-/** Puts a copy of a test right after it. */
 export function copyCase(d: Draft, id: string, copy: CaseDraft): Draft {
   const i = d.cases.findIndex((c) => c.id === id);
   return i < 0 ? d : { ...d, cases: insert(d.cases, i + 1, copy) };
 }
 
-/**
- * Adds suggested tests with the mock responses they need. The first response that matches
- * answers, so a new one goes before any that would answer for it, and never replaces one.
- */
 export function addSuggested(d: Draft, list: Suggestion[]): Draft {
   const covers = (general: Response, r: Response) => Object.entries(general.when).every(([k, v]) => v.trim() === "" || r.when[k] === v);
   let tools = d.tools;
@@ -80,7 +72,6 @@ export function removeCase(d: Draft, id: string): Removal {
   };
 }
 
-/** The checks that use the tool go with it, and come back with it. */
 export function removeTool(d: Draft, key: string): Removal {
   const i = d.tools.findIndex((t) => t.key === key);
   const removed = d.tools[i];
@@ -158,6 +149,5 @@ export function removeParam(d: Draft, key: string, j: number): Draft {
   };
 }
 
-/** What a check needs to know about the tools. */
 export type ToolNames = { name: string; params: string[] }[];
 export const toolNames = (tools: Pick<Tool, "name" | "params">[]): ToolNames => tools.map((t) => ({ name: t.name, params: t.params.map((p) => p.name) }));

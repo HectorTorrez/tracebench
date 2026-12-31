@@ -5,10 +5,8 @@ import { tr } from "../i18n";
 
 export const CODE = "font-mono md:text-[13px]";
 
-/** Looks like the h3 it would be, but follows the page's h1. */
 export const Subhead = ({ children }: { children: ReactNode }) => <h2 className="mt-2.5 text-sm in-[.heading]:mt-0">{children}</h2>;
 
-/** Renames after a pause or when the field is left, because responses and checks refer to the name. */
 export function NameInput({ id, value, taken, onCommit, autoFocus }: { id?: string; value: string; taken: string[]; onCommit: (name: string) => void; autoFocus?: boolean }) {
   const [text, setText] = useState(value);
   const problem = !/^[a-zA-Z0-9_-]{1,64}$/.test(text) ? tr("Use letters, numbers, _ or -, without spaces.") : taken.includes(text) ? tr("This name is already used.") : "";
@@ -44,11 +42,6 @@ export function NameInput({ id, value, taken, onCommit, autoFocus }: { id?: stri
   );
 }
 
-/**
- * A section that new entries start open. Typing in it must not close it. What is inside is drawn
- * the first time it opens, because hundreds of closed forms take a second. Those hold what the
- * server already took, so the form has nothing to check in them.
- */
 export function Item({ startOpen, summary, children }: { startOpen: boolean; summary: ReactNode; children: ReactNode }) {
   const [open, setOpen] = useState(startOpen);
   const seen = useRef(false);

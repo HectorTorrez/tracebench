@@ -1,7 +1,6 @@
 export type Part = { kind: "same" | "del" | "add"; text: string };
 export type Line = { kind: Part["kind"]; parts: Part[] };
 
-/** The shortest way from one list to the other, by longest common subsequence. */
 export function diff(from: string[], to: string[]): Part[] {
   let start = 0;
   while (start < from.length && start < to.length && from[start] === to[start]) start++;
@@ -11,10 +10,8 @@ export function diff(from: string[], to: string[]): Part[] {
   const b = to.slice(start, to.length - end);
   const part = (kind: Part["kind"]) => (text: string): Part => ({ kind, text });
   const around = (middle: Part[]) => [...from.slice(0, start).map(part("same")), ...middle, ...from.slice(from.length - end).map(part("same"))];
-  // The table would be too large to be worth it.
   if (a.length * b.length > 1_000_000) return around([...a.map(part("del")), ...b.map(part("add"))]);
 
-  // common[i][j] is how much a from i and b from j have in common.
   const common = Array.from({ length: a.length + 1 }, () => new Uint16Array(b.length + 1));
   for (let i = a.length - 1; i >= 0; i--) {
     for (let j = b.length - 1; j >= 0; j--) {
@@ -37,7 +34,6 @@ export function diff(from: string[], to: string[]): Part[] {
 const lines = (text: string) => (text === "" ? [] : text.split("\n"));
 const words = (line: string) => line.match(/\s+|[^\s]+/g) ?? [];
 
-/** The lines two texts share and the ones that changed, with the words that differ in each. */
 export function diffLines(from: string, to: string): Line[] {
   const parts = diff(lines(from), lines(to));
   const out: Line[] = [];
@@ -50,7 +46,6 @@ export function diffLines(from: string, to: string): Line[] {
     while (i < parts.length && parts[i]!.kind !== "same") block.push(parts[i++]!);
     const gone = block.filter((p) => p.kind === "del");
     const added = block.filter((p) => p.kind === "add");
-    // A line that was edited appears as one removed and one added: mark what changed inside.
     const pairs = gone.map((g, k) => {
       const other = added[k];
       if (!other) return null;

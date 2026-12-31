@@ -14,27 +14,24 @@ import (
 	"tracebench/internal/trace"
 )
 
-// Draft is what a received trace says about the run, ready to become a case.
 type Draft struct {
 	Title   string                `json:"title"`
 	History []project.ChatMessage `json:"history,omitempty"`
 	Message string                `json:"message"`
-	Prompt  string                `json:"prompt"` // empty when the trace has none
+	Prompt  string                `json:"prompt"`
 	Tools   []project.Tool        `json:"tools"`
-	Notes   []string              `json:"notes"` // what the trace lacked or a case can't hold
+	Notes   []string              `json:"notes"`
 }
 
 const (
 	maxDraftPrompt = project.MaxPrompt
 )
 
-// message covers the shapes instrumentations use: OpenTelemetry's parts, the content of
-// the OpenAI and Anthropic APIs, and the prompts of the Vercel AI SDK.
 type message struct {
 	Role       string          `json:"role"`
 	Content    json.RawMessage `json:"content"`
 	Parts      json.RawMessage `json:"parts"`
-	ToolCallID string          `json:"tool_call_id"` // of an answer
+	ToolCallID string          `json:"tool_call_id"`
 	ToolCalls  []struct {
 		ID        string `json:"id"`
 		Name      string `json:"name"`
@@ -53,7 +50,7 @@ func messages(text string) []message {
 	}
 	var one struct {
 		message
-		System   json.RawMessage // these three are whole API requests and responses
+		System   json.RawMessage
 		Messages []message
 		Choices  []struct{ Message message }
 	}
@@ -73,20 +70,18 @@ func messages(text string) []message {
 	return nil
 }
 
-// call is a tool call found in a trace, with what the tool answered.
 type call struct {
 	id, name string
-	args     map[string]any // nil when unknown
+	args     map[string]any
 	result   string
 	answered bool
 	failed   bool
-	turn     string // the span of the model call that asked for it
+	turn     string
 }
 
-// said is the content of a message.
 type said struct {
 	text    string
-	waiting bool // it ends asking for a tool, so the text isn't a reply
+	waiting bool
 	calls   []call
 	answers []call
 }
@@ -112,7 +107,7 @@ func (m message) read() said {
 			UseID                                 string `json:"tool_use_id"`
 			IsError                               bool   `json:"is_error"`
 		}
-		_ = json.Unmarshal(raw, &list) // an odd field doesn't spoil the rest
+		_ = json.Unmarshal(raw, &list)
 		for _, p := range list {
 			switch p.Type {
 			case "text", "input_text", "output_text", nil:
@@ -127,7 +122,7 @@ func (m message) read() said {
 				out.waiting = true
 			case "tool_call_response", "tool_result", "tool-result":
 				a := call{id: cmp.Or(p.ID, p.UseID, p.ToolCallID), failed: p.IsError}
-				var sdk struct { // version 5 and later of the AI SDK
+				var sdk struct {
 					Type  string
 					Value json.RawMessage
 				}
@@ -159,7 +154,6 @@ func firstOf(values ...any) any {
 	return nil
 }
 
-// plain returns the text of a value: a string, a list of text parts, or else its JSON.
 func plain(raw json.RawMessage) string {
 	var text string
 	if json.Unmarshal(raw, &text) == nil {
@@ -176,7 +170,6 @@ func plain(raw json.RawMessage) string {
 	return string(raw)
 }
 
-// asArgs reads the arguments of a call, which some send as JSON inside a string.
 func asArgs(v any) map[string]any {
 	if s, ok := v.(string); ok {
 		v = nil
@@ -193,11 +186,9 @@ func asArgs(v any) map[string]any {
 	return args
 }
 
-// FromTrace reads the message, prompt and tools out of a received trace.
 func FromTrace(t *trace.Trace) Draft {
 	tools, complete := receivedTools(t.Spans)
 	d := Draft{Tools: tools, Notes: []string{}}
-	// The first model call holds the message as the agent got it.
 	spans := slices.Clone(t.Spans)
 	rank := map[string]int{trace.KindLLM: 0, trace.KindAgent: 1, trace.KindOther: 2}
 	spans = slices.DeleteFunc(spans, func(s trace.Span) bool { return s.Kind == trace.KindTool })
@@ -285,7 +276,6 @@ func FromTrace(t *trace.Trace) Draft {
 	return d
 }
 
-// systemPrompt reads instructions sent as text or as a list of parts.
 func systemPrompt(s string) string {
 	if !json.Valid([]byte(s)) {
 		return s
@@ -295,7 +285,6 @@ func systemPrompt(s string) string {
 
 var reNotName = regexp.MustCompile(`[^a-zA-Z0-9_-]+`)
 
-// cleanName fits a received name to the names a project accepts.
 func cleanName(s string) string {
 	s = reNotName.ReplaceAllString(s, "_")
 	return cmp.Or(s[:min(len(s), 64)], "unnamed")
@@ -305,15 +294,13 @@ func toolName(s trace.Span) string {
 	return cleanName(cmp.Or(s.Attrs["gen_ai.tool.name"], strings.TrimPrefix(s.Name, "execute_tool ")))
 }
 
-// modelCalls lists the tool calls the model asked for, from the messages of its steps.
-// Later steps repeat the earlier calls and add their answers.
 func modelCalls(spans []trace.Span) []call {
 	var out []call
-	seen := map[string]int{}  // some servers reuse ids, so with the name and arguments
-	asked := map[string]int{} // by id, the latest
+	seen := map[string]int{}
+	asked := map[string]int{}
 	for _, kind := range []string{trace.KindLLM, trace.KindAgent} {
 		if len(out) > 0 {
-			break // agent spans repeat the calls of the model
+			break
 		}
 		for _, s := range spans {
 			if s.Kind != kind {
@@ -329,7 +316,7 @@ func modelCalls(spans []trace.Span) []call {
 						continue
 					}
 					if c.id == "" && i < len(input) {
-						continue // can't tell it from the one already here
+						continue
 					}
 					seen[key], asked[c.id] = len(out), len(out)
 					c.name, c.turn = cleanName(c.name), s.ID
@@ -351,9 +338,6 @@ func callKey(name string, args map[string]any) string {
 	return cleanName(name) + " " + string(b)
 }
 
-// toolCalls lists the calls of a trace and whether they come from the tools' own spans,
-// in the order of those. Provider instrumentations send no such spans: then the calls
-// are the ones in the model's messages, which also complete spans without content.
 func toolCalls(spans []trace.Span) (calls []call, own bool) {
 	asked := modelCalls(spans)
 	find := map[string][]int{}
@@ -373,7 +357,6 @@ func toolCalls(spans []trace.Span) (calls []call, own bool) {
 		}
 		return call{}, false
 	}
-	// Claude Code marks a failure on the step inside the tool's.
 	failed := map[string]string{}
 	for _, s := range spans {
 		if s.Name == "claude_code.tool.execution" && s.Status == "error" {
@@ -411,7 +394,6 @@ func toolCalls(spans []trace.Span) (calls []call, own bool) {
 	return calls, true
 }
 
-// descriptions reads the tools that were offered to the model, by name.
 func descriptions(spans []trace.Span) map[string]string {
 	out, last := map[string]string{}, ""
 	for _, s := range spans {
@@ -424,7 +406,7 @@ func descriptions(spans []trace.Span) map[string]string {
 		_ = json.Unmarshal([]byte(text), &list)
 		for _, raw := range list {
 			var quoted string
-			if json.Unmarshal(raw, &quoted) == nil { // the AI SDK sends each one as a string
+			if json.Unmarshal(raw, &quoted) == nil {
 				raw = json.RawMessage(quoted)
 			}
 			type named struct{ Name, Description string }
@@ -441,8 +423,6 @@ func descriptions(spans []trace.Span) map[string]string {
 	return out
 }
 
-// receivedTools rebuilds the tools from their calls: each answer becomes a test
-// response for the same arguments. It reports whether every call had both.
 func receivedTools(spans []trace.Span) (tools []project.Tool, complete bool) {
 	calls, _ := toolCalls(spans)
 	offered := descriptions(spans)
@@ -454,7 +434,7 @@ func receivedTools(spans []trace.Span) (tools []project.Tool, complete bool) {
 	tools, complete = []project.Tool{}, true
 	at := map[string]int{}
 	count := map[string]int{}
-	uses := map[string]int{} // by tool and parameter
+	uses := map[string]int{}
 	responses := map[string][]project.Response{}
 	for _, c := range calls {
 		i, ok := at[c.name]
@@ -510,9 +490,6 @@ func receivedTools(spans []trace.Span) (tools []project.Tool, complete bool) {
 	return tools, complete
 }
 
-// mergeResponses puts each new response before the less specific ones, which would hide
-// it. The first answer to the same arguments stays, because a test response can't
-// change over time.
 func mergeResponses(old, in []project.Response) []project.Response {
 	seen := map[string]bool{}
 	repeated := func(r project.Response) bool {
@@ -537,7 +514,6 @@ func mergeResponses(old, in []project.Response) []project.Response {
 	return append(out, in...)
 }
 
-// AddTools merges the tools of a received trace into a project's own.
 func AddTools(p *project.Project, tools []project.Tool) {
 	at := map[string]int{}
 	for i, t := range p.Tools {
@@ -564,8 +540,6 @@ func AddTools(p *project.Project, tools []project.Tool) {
 	}
 }
 
-// EvaluateReceived scores a received trace with the checks of a case, to show
-// whether they catch what went wrong.
 func EvaluateReceived(s project.Setup, t *trace.Trace) []trace.Check {
 	found, own := toolCalls(t.Spans)
 	var calls []effect
@@ -588,7 +562,6 @@ func EvaluateReceived(s project.Setup, t *trace.Trace) []trace.Check {
 			did(c, c.turn)
 		}
 	}
-	// Some frameworks only put the final answer on the agent span.
 	for _, sp := range t.Spans {
 		if reply == "" && sp.Kind == trace.KindAgent {
 			reply = receivedReply(sp)
@@ -621,8 +594,6 @@ func formatResult(raw json.RawMessage) string {
 	return string(raw)
 }
 
-// forkReceived replays a received OTLP trace up to (not including) the model span spanID
-// (or the first model span if spanID is empty), then lets m continue under prompt.
 func forkReceived(ctx context.Context, m Model, parent *trace.Trace, spanID, prompt string) (*trace.Trace, error) {
 	targetIdx := -1
 	for i, s := range parent.Spans {
@@ -663,7 +634,6 @@ func forkReceived(ctx context.Context, m Model, parent *trace.Trace, spanID, pro
 	return t, nil
 }
 
-// spanPrompt reads the system prompt of a single span, from attributes or its messages.
 func spanPrompt(s trace.Span) string {
 	if p := strings.TrimSpace(systemPrompt(s.Attrs["gen_ai.system_instructions"])); p != "" {
 		return p
@@ -678,8 +648,6 @@ func spanPrompt(s trace.Span) string {
 	return ""
 }
 
-// receivedPrefix extracts the user message and prior tool-calling turns from the target
-// LLM span's input, enriched with timing and usage from earlier spans when present.
 func receivedPrefix(parent *trace.Trace, targetIdx int, origPrompt string) (string, []recorded) {
 	target := parent.Spans[targetIdx]
 	var userMsg string
@@ -807,8 +775,6 @@ func receivedPrefix(parent *trace.Trace, targetIdx int, origPrompt string) (stri
 	return userMsg, prefix
 }
 
-// forkTools starts from receivedTools and adds any tools or parameters declared in
-// gen_ai.tool.definitions so the forked model can call tools the original run didn't.
 func forkTools(spans []trace.Span) []project.Tool {
 	tools, _ := receivedTools(spans)
 	at := map[string]int{}

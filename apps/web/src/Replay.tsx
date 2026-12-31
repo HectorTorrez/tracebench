@@ -23,7 +23,6 @@ import { tr, fromServer, lang } from "./i18n";
 
 type Message = { role: string; name?: string; content: string };
 
-/** Extracts plain text from an OTLP message's content or parts field. */
 function partText(v: unknown): string {
   if (typeof v === "string") return v;
   if (!Array.isArray(v)) return "";
@@ -35,7 +34,6 @@ function partText(v: unknown): string {
     .join("\n");
 }
 
-/** Reads the system prompt carried by a received OTLP span, if any. */
 function spanSystemPrompt(span: Span): string {
   const raw = span.attrs?.["gen_ai.system_instructions"];
   if (raw) {
@@ -76,13 +74,11 @@ function depths(spans: Span[]) {
   const byId = new Map(spans.map((s) => [s.id, s]));
   return new Map(spans.map((s) => {
     let d = 0;
-    // The bound guards against parent cycles in ingested data.
     for (let p = byId.get(s.parentId); p && d < 12; p = byId.get(p.parentId)) d++;
     return [s.id, d];
   }));
 }
 
-/** The step where a run went wrong: the check says it, or else the deepest step with an error. */
 function culpritOf({ checks, spans }: Trace) {
   const blamed = checks.find((c) => !c.pass && c.spanId)?.spanId;
   if (blamed) return blamed;
@@ -90,14 +86,12 @@ function culpritOf({ checks, spans }: Trace) {
   return errors.find((e) => !errors.some((s) => s.parentId === e.id))?.id;
 }
 
-// Below this width the details open inside the list, under their step.
 const oneColumn = matchMedia("(max-width: 1080px)");
 const useOneColumn = () => useSyncExternalStore((changed) => {
   oneColumn.addEventListener("change", changed);
   return () => oneColumn.removeEventListener("change", changed);
 }, () => oneColumn.matches);
 
-/** The run just made here, whose verdict takes the focus when its page opens. */
 let arrived = "";
 
 export function ReplayRoute() {
@@ -107,7 +101,6 @@ export function ReplayRoute() {
 
 function ReplayPage({ id }: { id: string }) {
   const trace = useTrace(id);
-  // A refetch that fails keeps what is on the page.
   if (!trace.data) {
     return trace.error
       ? <Failed title={tr("Couldn't open this trace")} error={trace.error} retry={() => void trace.refetch()} />
@@ -123,7 +116,6 @@ function Replay({ trace }: { trace: Trace }) {
   const last = spans.length - 1;
   const culprit = culpritOf(trace);
   const asked = useSearch({ from: "/traces/$id" }).step;
-  // By id: a step that arrives late must not change which one is selected.
   const [stepId, setStepId] = useState(() => {
     if (spans.some((s) => s.id === asked)) return asked;
     if (trace.forkedFrom) return spans.find((s) => s.kind === "llm" && !s.inherited)?.id;
@@ -161,9 +153,7 @@ function Replay({ trace }: { trace: Trace }) {
   });
 
   const list = useRef<HTMLOListElement>(null);
-  // Where the tapped step was on the screen, so it stays under the finger.
   const tapped = useRef<number | null>(null);
-  // Counts requests to see the step, which can come when it is already the selected one.
   const [wanted, setWanted] = useState(0);
   const shown = useRef(spans.some((s) => s.id === asked) ? "" : `${span?.id} 0`);
   useLayoutEffect(() => {
@@ -176,13 +166,11 @@ function Replay({ trace }: { trace: Trace }) {
     if (!inline) row.scrollIntoView({ block: "nearest" });
     else {
       if (tapped.current !== null) scrollBy(0, row.getBoundingClientRect().top - tapped.current);
-      // Its details need to be on the screen too.
       if (tapped.current === null || row.getBoundingClientRect().bottom > innerHeight * 0.6) row.scrollIntoView({ block: "start" });
     }
     tapped.current = null;
   }, [span?.id, wanted, inline]);
 
-  // The address follows the step, so it can be shared. Not at once: browsers limit how often it changes.
   const moved = useRef(false);
   useEffect(() => {
     if (!moved.current || !span) return;
@@ -229,7 +217,6 @@ function Replay({ trace }: { trace: Trace }) {
     const onKey = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement;
       if (e.metaKey || e.ctrlKey || e.altKey || el.closest("textarea, input, select, button, a, summary, [role=dialog], [role=alertdialog], [role=listbox], [data-sonner-toaster]")) {
-        // Arrows stay useful after clicking a step.
         if (!el.matches(".waterfall button[data-kind]") || !e.key.startsWith("Arrow") || e.metaKey || e.ctrlKey || e.altKey) return;
       }
       if (e.key === "ArrowRight" || e.key === "ArrowDown") go(step + 1);
@@ -266,7 +253,6 @@ function Replay({ trace }: { trace: Trace }) {
           </p>
         </div>
         <div className="actions">
-          {/* The run of a version is one of its results, so it only goes with the project. */}
           {!trace.promptId && (
             <Button type="button" variant="ghost" size="icon" aria-label={tr("Delete this trace")} title={tr("Delete this trace")} disabled={remove.isPending} onClick={async () => {
               if (await confirm({ title: tr("Delete this trace"), text: tr("Its shared link stops working. Tests made from it stay. This can't be undone."), action: tr("Delete"), danger: true })) remove.mutate([trace.id]);
@@ -388,7 +374,6 @@ function Replay({ trace }: { trace: Trace }) {
   );
 }
 
-/** The calls that changed something, up to the selected step. */
 function Effects({ spans, tools }: { spans: Span[]; tools: Tool[] }) {
   const changing = new Set(tools.filter((t) => t.effect).map((t) => t.name));
   const calls = spans.filter((s) => s.kind === "tool" && s.status === "ok" && changing.has(s.name));
@@ -408,7 +393,6 @@ function Effects({ spans, tools }: { spans: Span[]; tools: Tool[] }) {
   );
 }
 
-/** Whether a new prompt fixed the run it was tried on, and how it does in the other tests. */
 function Comparison({ fork }: { fork: Trace }) {
   const original = useTrace(fork.forkedFrom!);
   const id = fork.projectId ?? "";
@@ -429,7 +413,6 @@ function Comparison({ fork }: { fork: Trace }) {
     : !original.data ? now ? tr("This run passes.") : tr("This run fails.")
     : passed(original.data) === now ? now ? tr("Both runs pass.") : tr("The new prompt didn't fix this run.")
     : now ? tr("The new prompt fixes this run.") : tr("The new prompt breaks this run.");
-  // The version made from this prompt, if all the tests already ran with it.
   const text = (fork.promptText ?? "").trim();
   const version = bench?.versions.findLast((v) => v.text === text && current(bench, v).length === bench.project.cases.length);
   const { broke, fixed } = bench && version ? changes(bench, version, bench.versions[bench.versions.indexOf(version) - 1]) : { broke: [], fixed: [] };
@@ -479,7 +462,6 @@ function Inspector({ trace, span, fork }: { trace: Trace; span: Span; fork: Fork
   const messages = demo && span.kind === "llm" ? parse<Message[]>(span.input) : null;
 
   return (
-    // It scrolls on its own beside a long list, so the keyboard has to reach it.
     <section className="inspector panel" aria-label={tr("Selected step")} tabIndex={0}>
       <h2>{describe(span, demo)}</h2>
       {decision ? (
@@ -517,10 +499,6 @@ function Inspector({ trace, span, fork }: { trace: Trace; span: Span; fork: Fork
   );
 }
 
-/**
- * A prompt to try from some step of a run. It belongs to the run, not to the step, so the
- * text stays while the person looks at other steps, or leaves and comes back.
- */
 function useFork(trace: Trace, spanId?: string) {
   const id = `fork:${trace.id}`;
   const router = useRouter();
@@ -544,7 +522,6 @@ function useFork(trace: Trace, spanId?: string) {
         arrived = t.id;
         return router.navigate({ to: "/traces/$id", params: { id: t.id } });
       };
-      // Whoever is still waiting at the step gets the result; anyone else gets a link to it.
       if (looking.current === from.spanId) return open();
       const ok = t.checks.length > 0 ? passed(t) : t.status !== "error";
       const msg = t.checks.length > 0
@@ -571,7 +548,6 @@ function ForkEditor({ trace, fork, prompt }: { trace: Trace; fork: Fork; prompt:
   }, [text !== null]);
   if (text === null) {
     return (
-      // A received trace and a run made here have their main action elsewhere on the page.
       <Button type="button" variant={trace.source === "demo" && !trace.forkedFrom ? "default" : "outline"} className="justify-self-start" onClick={() => {
         opened.current = true;
         setText(prompt);
@@ -579,7 +555,6 @@ function ForkEditor({ trace, fork, prompt }: { trace: Trace; fork: Fork; prompt:
     );
   }
   const changed = text.trim() !== prompt.trim();
-  // A run continues with the model it used, so that only the prompt changes.
   const simulated = trace.source === "demo" && modelOf(trace).endsWith(" (simulated)");
   return (
     <div className="fork" ref={box}>

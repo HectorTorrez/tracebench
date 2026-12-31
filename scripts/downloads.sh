@@ -1,7 +1,4 @@
 #!/bin/sh
-# Builds the commands that a server gives to its people, see DOWNLOADS in the README. The
-# web app must be in place first, which "make build" does.
-# Usage: scripts/downloads.sh VERSION [SOURCE] [OUT]
 set -eu
 
 root="$(cd "$(dirname "$0")/.." && pwd)"

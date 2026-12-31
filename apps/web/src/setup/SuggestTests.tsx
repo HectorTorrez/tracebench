@@ -10,23 +10,17 @@ import { Modal, ModalClose } from "../ui";
 import { checkText } from "./CheckEditor";
 import type { ToolDraft } from "./draft";
 
-/**
- * Tests that a model proposes. Nothing is added until the person chooses it. `saved` is false
- * while the server has an older project than the page, because it reads its own.
- */
 export function SuggestTests({ projectId, tools, external, saved, onAdd, onClose }: {
   projectId: string; tools: ToolDraft[]; external: boolean; saved: boolean; onAdd: (list: Suggestion[]) => void; onClose: () => void;
 }) {
   const config = useConfig();
   const suggest = useSuggestTests(projectId);
   const [left, setLeft] = useState<ReadonlySet<string>>(new Set());
-  // Closing stops the request, which costs money.
   const stop = useRef<AbortController>(null);
   useEffect(() => () => stop.current?.abort(), []);
   const ask = () => {
     stop.current = new AbortController();
     suggest.mutate(stop.current.signal, {
-      // What needs an answer first isn't chosen for them.
       onSuccess: (list) => setLeft(new Set(list.filter((s) => s.question).map((s) => s.case.id))),
     });
   };
@@ -42,7 +36,6 @@ export function SuggestTests({ projectId, tools, external, saved, onAdd, onClose
 
   return (
     <Modal title={tr("Suggest tests")} wide={!!list?.length} onClose={onClose}>
-      {/* Not a form: this opens from inside the project's one. */}
       <div className="form" onInput={(e) => e.stopPropagation()}>
         {!list && <p>{tr("A model proposes the tests that are missing. You choose which to add.")}</p>}
         {config?.simulated ? (

@@ -21,7 +21,6 @@ import (
 	"tracebench/internal/store"
 )
 
-// planned is a model of a plan, which answers what it is told.
 type planned struct {
 	name string
 	next func(context.Context, []agent.Message) (agent.Turn, error)
@@ -99,14 +98,12 @@ func accounts(t *testing.T) (people [2]person) {
 		}
 		people[i] = person{t, hs.URL, session}
 	}
-	// The key is kept in the user's folder.
 	t.Setenv("HOME", t.TempDir())
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	t.Setenv("AppData", t.TempDir())
 	return people
 }
 
-// connects runs the command until stop.
 func connects(t *testing.T, key string, model planned, args ...string) (stop func() (int, string)) {
 	t.Helper()
 	ctx, cancel := context.WithCancel(t.Context())
@@ -186,7 +183,6 @@ func TestConnectRunsOnThePlan(t *testing.T) {
 		t.Errorf("got %d, %s", code, why.Error)
 	}
 
-	// The next time it needs neither the address nor the key.
 	stop = connects(t, "", replies)
 	me.until("connected again", me.connected)
 	me.key()
@@ -195,7 +191,6 @@ func TestConnectRunsOnThePlan(t *testing.T) {
 	}
 	stop()
 
-	// With the old key kept, it asks for the new one.
 	var out bytes.Buffer
 	ctx, cancel := context.WithCancel(t.Context())
 	code := make(chan int, 1)
@@ -227,7 +222,7 @@ func TestConnectStopsWhatNobodyWaitsFor(t *testing.T) {
 		done <- me.call("POST", "/api/projects/"+saved.ID+"/versions", map[string]string{"text": "p2"}, nil)
 	}()
 	<-started
-	stop() // the computer goes away in the middle
+	stop()
 	select {
 	case code := <-done:
 		if code != http.StatusBadGateway {

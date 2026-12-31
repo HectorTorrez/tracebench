@@ -64,7 +64,7 @@ func TestInstaller(t *testing.T) {
 		cmd := exec.Command("sh", append([]string{"-s", "--"}, args...)...)
 		cmd.Stdin = strings.NewReader(get(s.Handler(), "http://localhost/install.sh").Body.String())
 		cmd.Env = append(os.Environ(), "TRACEBENCH_BIN="+bin)
-		detach(cmd) // a terminal, if there is one, would be asked for the key
+		detach(cmd)
 		out, err := cmd.CombinedOutput()
 		return string(out), err
 	}
@@ -80,7 +80,6 @@ func TestInstaller(t *testing.T) {
 			t.Errorf("%v: got %v, %s", args, err, out)
 		}
 	}
-	// A bad download keeps the command that was there, and leaves nothing else.
 	write(command[:len(command)/2])
 	if out, err := install(hs.URL); err == nil {
 		t.Errorf("installed half a file: %s", out)

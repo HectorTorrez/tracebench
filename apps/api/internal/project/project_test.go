@@ -39,7 +39,7 @@ func TestMentions(t *testing.T) {
 		{"id", "I did it", false},
 		{"id", "I have no idea", false},
 		{"id", "Your ID: 5", true},
-		{"refund", "Refunded today", true}, // endings
+		{"refund", "Refunded today", true},
 		{"reembols", "Ya se reembolsó", true},
 		{"no refund", "There are no\nrefunds", true},
 		{"no refund", "I know refunds", false},
@@ -74,14 +74,14 @@ func TestMatch(t *testing.T) {
 		{"n", "later", `"Later"`, true},
 		{"s", "64.0", `64`, true},
 		{"s", "007", `"7"`, false},
-		{"s", "1.10", `"1.1"`, false}, // a version, not an amount
+		{"s", "1.10", `"1.1"`, false},
 		{"s", " ana ", `"Ana"`, true},
 		{"s", "José", `"Jose"`, true},
 		{"s", "1042", `"#1042"`, false},
 		{"s", "True", `true`, true},
 		{"s", "null", `null`, true},
 		{"s", `["a", "b"]`, `["a","b"]`, true},
-		{"s", "[a b]", `["a","b"]`, true}, // what matched before
+		{"s", "[a b]", `["a","b"]`, true},
 	} {
 		var got any
 		d := json.NewDecoder(strings.NewReader(c.got))
@@ -152,7 +152,6 @@ func TestClean(t *testing.T) {
 	if err := p.Clean(); err != nil {
 		t.Errorf("an external agent needs no test responses: %v", err)
 	}
-	// Saved projects can have a condition that isn't a number, and must stay editable.
 	p = valid()
 	p.Cases[0].Checks[0].Args = map[string]string{"n": "a lot"}
 	if err := p.Clean(); err != nil {

@@ -10,7 +10,6 @@ function Programs({ value, onChange }: { value: Program; onChange: (program: Pro
   return <Segments label={tr("Your plan")} value={value} onChange={onChange} options={[{ value: "claude", label: "Claude" }, { value: "codex", label: "ChatGPT" }]} />;
 }
 
-/** A plan needs no key, but it does need the program signed in to it. */
 export function SignedIn({ program }: { program: Program }) {
   const codex = program === "codex";
   return (
@@ -23,7 +22,6 @@ export function SignedIn({ program }: { program: Program }) {
   );
 }
 
-/** Starts TraceBench again with the plan as its model. Only for a server without accounts. */
 export function ModelWithPlan() {
   const [program, setProgram] = useState<Program>("claude");
   const command = useConfig()?.workspace ? "tracebench dev" : "make start";
@@ -44,7 +42,6 @@ export function ModelWithPlan() {
   );
 }
 
-/** How to start an agent of your own that uses a plan, and what goes in each field. */
 export function AgentWithPlan() {
   const [program, setProgram] = useState<Program>("claude");
   const accounts = useConfig()?.accounts;

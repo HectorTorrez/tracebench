@@ -5,15 +5,12 @@ import type { After } from "./client";
 import { keys } from "./keys";
 import { isActiveTeam, sync } from "./sync";
 
-/** It only changes with the writes below, which refresh it. */
 const configQuery = queryOptions({ queryKey: keys.config, queryFn: api.config, staleTime: Infinity });
 export const useConfigQuery = () => useQuery(configQuery);
 export const useConfig = () => useConfigQuery().data;
 
-/** How often to look for changes in the project files on disk, with `tracebench dev`. */
 export const FILES_POLL = 2_500;
 
-/** Live file status when running `tracebench dev` in a Git workspace. */
 export const useProjectFiles = (enabled: boolean) =>
   useQuery({ queryKey: keys.files, queryFn: api.workspace, enabled, refetchInterval: enabled ? FILES_POLL : false });
 
@@ -29,10 +26,8 @@ export function useSaveModel({ onSuccess }: { onSuccess: After<unknown> }) {
   });
 }
 
-/** Keys are shown once, so they stay in the mutation and never go to the cache. */
 export const useNewTraceKey = () => useMutation({ mutationFn: api.newTraceKey, gcTime: 0 });
 
-/** It connects and leaves from a terminal, so the page has to ask. */
 export const useComputer = () => useQuery({ queryKey: keys.computer, queryFn: api.computer, refetchInterval: 3_000 });
 
 export function useNewConnectKey() {
@@ -45,7 +40,6 @@ export function useDisconnectComputer() {
   return useMutation({ mutationFn: api.disconnectComputer, onSuccess: () => client.invalidateQueries({ queryKey: keys.computer }) });
 }
 
-// Both load the app again, which empties the cache.
 const leave = { onSuccess: () => location.assign("/") };
 export const useLogout = () => useMutation({ mutationFn: api.logout, ...leave });
 export const useDeleteAccount = () => useMutation({ mutationFn: api.deleteAccount, ...leave });
@@ -55,12 +49,10 @@ export function useTeams() {
   return useQuery({
     queryKey: keys.teams,
     queryFn: api.teams,
-    // The config has their names, so only the members are missing.
     placeholderData: config?.teams?.length ? { teams: config.teams, activeTeamId: config.activeTeam?.id } : undefined,
   });
 }
 
-/** The new team is the active one. */
 export function useCreateTeam({ onSuccess }: { onSuccess: After<Team> }) {
   const client = useQueryClient();
   return useMutation({
@@ -72,7 +64,6 @@ export function useCreateTeam({ onSuccess }: { onSuccess: After<Team> }) {
   });
 }
 
-/** An empty id is the personal workspace. */
 export function useSwitchTeam({ onSuccess }: { onSuccess?: After<unknown> } = {}) {
   const client = useQueryClient();
   return useMutation({
@@ -95,11 +86,9 @@ export function useJoinTeam({ onSuccess }: { onSuccess: After<Team> }) {
   });
 }
 
-/** It changes nothing that is shown, so there is nothing to refresh. */
 export const useInviteToTeam = ({ onSuccess }: { onSuccess: After<{ url: string }, string> }) =>
   useMutation({ mutationFn: api.createTeamInvite, onSuccess: (res, teamId) => void onSuccess(res, teamId) });
 
-/** Whoever leaves the active team goes back to the personal workspace. */
 export function useRemoveMember({ onSuccess }: { onSuccess: After<unknown> }) {
   const client = useQueryClient();
   return useMutation({

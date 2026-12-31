@@ -14,8 +14,6 @@ import (
 
 const maxTryMessage = 4_000
 
-// tryAgent sends one message to a project's agent, as saved, and returns what it answered.
-// Nothing is stored, so a wrong URL or key is found before running every case.
 func (s *Server) tryAgent(r *http.Request) (any, error) {
 	var in struct{ Message string }
 	if err := decode(r, &in); err != nil {

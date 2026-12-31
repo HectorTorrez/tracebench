@@ -85,7 +85,7 @@ func TestOpenRefusesWhatItCantRead(t *testing.T) {
 
 func TestDatabaseIsPrivate(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "test.db")
-	must(t, os.WriteFile(path, nil, 0o644)) // from before
+	must(t, os.WriteFile(path, nil, 0o644))
 	s := open(t, path)
 	_, err := s.AddProject(t.Context(), project.Project{ID: "p"})
 	must(t, err)
@@ -100,7 +100,6 @@ func TestDatabaseIsPrivate(t *testing.T) {
 	}
 }
 
-// The tables as version 2 made them, with the tools inside every run.
 func TestUpgradeMovesTheToolsOutOfTheRuns(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "old.db")
 	var inserts strings.Builder
@@ -228,20 +227,18 @@ func TestBatchesAddUp(t *testing.T) {
 	check(1, 10, "span b", 100)
 	s.ingest(t, Limits{}, export("t", failed))
 	check(2, 20, "span b", 700.5)
-	s.ingest(t, Limits{}, export("t", failed)) // a retry
+	s.ingest(t, Limits{}, export("t", failed))
 	check(2, 20, "span b", 700.5)
 	s.ingest(t, Limits{}, export("t", span("a", "", 1000, 1800)))
 	check(3, 30, "span a", 900.5)
 	if tr, _ := s.Trace(t.Context(), "t"); tr.Status != "error" || tr.CreatedAt != 1000 {
 		t.Errorf("got %s at %d", tr.Status, tr.CreatedAt)
 	}
-	// A span that changed: what it had said before no longer counts.
 	s.ingest(t, Limits{}, export("t", span("c", "a", 1500, 1600)))
 	check(3, 30, "span a", 800)
 	if tr, _ := s.Trace(t.Context(), "t"); tr.Status != "ok" {
 		t.Errorf("got %s", tr.Status)
 	}
-	// A trace saved by an earlier version, without what is needed to extend it.
 	_, err := s.db.Exec(`UPDATE traces SET data = json_remove(data, '$.head', '$.firstMs', '$.lastMs')`)
 	must(t, err)
 	s.ingest(t, Limits{}, export("t", span("d", "a", 1900, 2000)))
@@ -278,7 +275,6 @@ func TestReceivedTracesHaveLimits(t *testing.T) {
 		t.Errorf("got %+v %v", tr, err)
 	}
 
-	// The oldest go first, except the ones that cases came from.
 	_, err := s.AddProject(t.Context(), project.Project{ID: "p", Cases: []project.Case{{ID: "c", TraceID: "t"}}})
 	must(t, err)
 	for i := range 6 {

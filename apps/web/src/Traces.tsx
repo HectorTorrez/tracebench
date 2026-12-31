@@ -41,12 +41,11 @@ function Traces({ received }: { received: boolean }) {
     replace: true,
     resetScroll: false,
   });
-  // The field answers at once and the search follows, so it isn't one request for each letter.
   const [search, setSearch] = useState(q);
   const sent = useRef(q);
   useEffect(() => {
     if (q === sent.current) return;
-    sent.current = q; // it came from the address, such as with the Back button
+    sent.current = q;
     setSearch(q);
   }, [q]);
   useEffect(() => {
@@ -173,7 +172,6 @@ function Result({ t }: { t: TraceSummary }) {
 
 function Connect({ onClose }: { onClose: () => void }) {
   const accounts = useConfig()?.accounts;
-  // Not the list of the page, which may be filtered.
   const { data: list } = useArrivingTraces();
   const [before, setBefore] = useState<ReadonlySet<string>>();
   if (list && !before) setBefore(new Set(list.map((t) => t.id)));

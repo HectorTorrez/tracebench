@@ -1,4 +1,3 @@
-// Runs before the page draws, so it never flashes in the other theme.
 (function () {
   var dark = matchMedia("(prefers-color-scheme: dark)");
   function apply() {

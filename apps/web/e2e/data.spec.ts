@@ -59,7 +59,6 @@ test("a deleted trace goes at once, and comes back if the server refuses", async
   await expect(rows).toHaveCount(2);
   await page.getByRole("checkbox", { name: `Select ${mark}-one` }).click();
   await page.getByRole("region", { name: "Selected traces" }).getByRole("button", { name: "Delete" }).click();
-  // The list refreshes on its own meanwhile, which must not bring it back.
   const refreshed = page.waitForResponse((r) => r.url().includes("/api/traces?"));
   await page.getByRole("alertdialog").getByRole("button", { name: "Delete" }).click();
   await expect(rows).toHaveCount(1);
@@ -97,5 +96,5 @@ test("a deleted project leaves the menu and the list", async ({ page, request })
   await expect(page.getByRole("heading", { level: 1, name: "Projects" })).toBeVisible();
   await expect(page.getByRole("link", { name: new RegExp(name) })).toHaveCount(0);
   await expect.poll(() => asked).toContain("/api/projects");
-  expect(asked).not.toContain(`/api/projects/${id}`); // it isn't there anymore
+  expect(asked).not.toContain(`/api/projects/${id}`);
 });

@@ -16,7 +16,6 @@ type step struct {
 	err  error
 }
 
-// scripted answers with its steps in order, repeating the last one.
 type scripted struct {
 	steps []step
 	n     int
@@ -35,7 +34,6 @@ func calls(name string, args map[string]any) step {
 }
 func says(text string) step { return step{turn: Turn{Decision: Decision{Reply: text}}} }
 
-// store has a refund tool that knows two orders, and one that does nothing.
 func store(checks ...project.Check) project.Setup {
 	return project.Setup{Tools: []project.Tool{
 		{Name: "refund", Effect: true, Params: []project.Param{{Name: "id", Type: "string"}, {Name: "amount", Type: "number"}},
@@ -68,7 +66,6 @@ func TestRunsThatDontFinishNeverPass(t *testing.T) {
 			t.Errorf("the failed turn was paid too: %d tokens", tr.TokensIn)
 		}
 	}
-	// What already went wrong keeps its own explanation.
 	tr, _ := Run(t.Context(), &scripted{steps: []step{calls("refund", map[string]any{"id": "1042"}), {err: CaseError{"too long"}}}}, "p", never)
 	if c := tr.Checks[0]; c.Got != "called with id 1042" || c.SpanID != modelSpans(tr)[0].ID {
 		t.Errorf("got %+v", c)
@@ -136,7 +133,7 @@ func TestCalledOnceForEachOrder(t *testing.T) {
 		{[]project.Check{once("1042"), once("1057")}, []step{a, b}, true},
 		{[]project.Check{once("1042"), once("1057")}, []step{a, b, a}, false},
 		{[]project.Check{once("1042"), once("1057")}, []step{a}, false},
-		{[]project.Check{once("1042")}, []step{a, b}, false}, // nobody asked for the other
+		{[]project.Check{once("1042")}, []step{a, b}, false},
 		{[]project.Check{once("1042"), {Kind: project.Called, Tool: "refund"}}, []step{a, b}, false},
 	} {
 		tr, err := Run(t.Context(), &scripted{steps: append(tc.calls, says("ok"))}, "p", store(tc.checks...))

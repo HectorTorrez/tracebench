@@ -23,8 +23,6 @@ var (
 	judgeCache = map[string]Model{}
 )
 
-// resolveJudge returns the model that should grade LLM-as-a-judge checks:
-// JUDGE_MODEL env var if set, otherwise fallback when it is a real model.
 func resolveJudge(ctx context.Context, fallback Model) (Model, error) {
 	if name := strings.TrimSpace(os.Getenv("JUDGE_MODEL")); name != "" {
 		judgeMu.Lock()
@@ -48,7 +46,6 @@ func resolveJudge(ctx context.Context, fallback Model) (Model, error) {
 	return nil, nil
 }
 
-// evaluateJudges runs any LLM-as-a-judge checks on t using JUDGE_MODEL or fallback.
 func evaluateJudges(ctx context.Context, fallback Model, setup project.Setup, t *trace.Trace) {
 	hasJudge := false
 	for _, k := range setup.Case.Checks {
@@ -176,7 +173,6 @@ func parseJudgeVerdict(raw string) (bool, string) {
 	return *verdict.Pass, reason
 }
 
-// jsonObject finds the object in an answer that may have a Markdown fence or text around it.
 func jsonObject(text string) string {
 	if start, end := strings.IndexByte(text, '{'), strings.LastIndexByte(text, '}'); start >= 0 && end > start {
 		return text[start : end+1]

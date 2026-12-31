@@ -56,7 +56,6 @@ test("what was deleted leaves the cache", async () => {
 });
 
 test("another workspace never shows the data of the one before", async () => {
-  // One is on screen, and the server is slow to answer for the new workspace.
   let answer = (_: string[]) => {};
   const open = new QueryObserver<string[]>(client, { queryKey: all.p1!, queryFn: () => new Promise((resolve) => (answer = resolve)), staleTime: Infinity });
   const close = open.subscribe(() => {});
@@ -77,7 +76,7 @@ test("deleted things leave the lists before they refresh", () => {
   client.setQueryData(all.pages!, { pages: [[{ id: "t1" }, { id: "t2" }], [{ id: "t3" }]], pageParams: [undefined, 5] });
   forget.traces(client, ["t1", "t3"]);
   expect(client.getQueryData(all.pages!)).toEqual({ pages: [[{ id: "t2" }], []], pageParams: [undefined, 5] });
-  expect(client.getQueryData(all.found!)).toEqual([]); // not in pages, so left alone
+  expect(client.getQueryData(all.found!)).toEqual([]);
 });
 
 test("knows which team is active", () => {

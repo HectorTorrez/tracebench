@@ -1,6 +1,5 @@
 import { beforeEach, expect, test, vi } from "vitest";
 
-/** The language is read once, when the module loads. */
 async function load(lang: string) {
   vi.resetModules();
   vi.stubGlobal("localStorage", { getItem: () => lang });

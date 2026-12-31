@@ -20,12 +20,9 @@ import (
 	"tracebench/internal/trace"
 )
 
-// schemaVersion goes up with every change to the tables or to what they hold.
 const schemaVersion = 6
 
 const (
-	// In a write-ahead log, "normal" can't corrupt the database: a power cut can only lose the
-	// last moments.
 	pragmas    = "_pragma=busy_timeout(5000)&_pragma=foreign_keys(1)&_pragma=journal_mode(WAL)&_pragma=synchronous(NORMAL)&_pragma=cache_size(-16384)&_pragma=temp_store(MEMORY)"
 	maxReaders = 8
 )
@@ -37,7 +34,6 @@ func init() {
 	})
 }
 
-// plain is a text to search without minding capitals or accents.
 func plain(text string) string {
 	var b strings.Builder
 	for _, r := range norm.NFD.String(strings.TrimSpace(text)) {
@@ -48,8 +44,6 @@ func plain(text string) string {
 	return b.String()
 }
 
-// addProjects upgrades a database from before projects existed, when everything
-// belonged to the refund store.
 const addProjects = `
 ALTER TABLE prompts RENAME TO old_prompts;
 CREATE TABLE prompts (
@@ -65,20 +59,14 @@ DROP TABLE old_prompts;
 ALTER TABLE traces ADD COLUMN project_id TEXT NOT NULL DEFAULT '';
 UPDATE traces SET project_id = 'refunds', data = json_set(data, '$.projectId', 'refunds') WHERE source = 'demo';`
 
-// Open encrypts the secrets it stores with secretKey, or with a key file next to the
-// database when it is empty.
 func Open(path, secretKey string) (*Store, error) {
 	if err := createPrivate(path); err != nil {
 		return nil, err
 	}
-	// Writes take the lock from the start: a transaction that reads first and writes later
-	// fails at once if another process wrote in between, however long the timeout is.
 	db, err := sql.Open("sqlite", path+"?_txlock=immediate&"+pragmas)
 	if err != nil {
 		return nil, err
 	}
-	// SQLite has a single writer; one connection avoids lock errors entirely. With a write-ahead
-	// log, reads don't wait for it, so they have connections of their own.
 	db.SetMaxOpenConns(1)
 	reads, err := sql.Open("sqlite", path+"?_pragma=query_only(1)&"+pragmas)
 	if err != nil {
@@ -102,8 +90,6 @@ func Open(path, secretKey string) (*Store, error) {
 	return s, nil
 }
 
-// createPrivate makes sure that only the server's user can read the database, which has
-// prompts and traces in clear. SQLite gives its other files the same mode.
 func createPrivate(path string) error {
 	if dir := filepath.Dir(path); dir != "." {
 		if _, err := os.Stat(dir); errors.Is(err, fs.ErrNotExist) {
@@ -116,7 +102,7 @@ func createPrivate(path string) error {
 	}
 	f.Close()
 	for _, name := range []string{path, path + "-wal", path + "-shm"} {
-		_ = os.Chmod(name, 0o600) // not possible for a file of another user, and no reason to stop
+		_ = os.Chmod(name, 0o600)
 	}
 	return nil
 }
@@ -138,7 +124,7 @@ func migrate(tx *sql.Tx) error {
 		}
 	}
 	for _, c := range []struct{ table, column, kind string }{
-		{"projects", "user_id", `TEXT NOT NULL DEFAULT ''`}, // data from before accounts belongs to the user ""
+		{"projects", "user_id", `TEXT NOT NULL DEFAULT ''`},
 		{"traces", "user_id", `TEXT NOT NULL DEFAULT ''`},
 		{"traces", "tools", `TEXT NOT NULL DEFAULT ''`},
 		{"traces", "bytes", `INTEGER NOT NULL DEFAULT 0`},
@@ -182,7 +168,6 @@ func migrate(tx *sql.Tx) error {
 	return err
 }
 
-// fillScores copies the score of the runs saved before it had columns of its own.
 func fillScores(tx *sql.Tx) error {
 	rows, err := tx.Query(`SELECT id, project_id, json_remove(data, '$.setup') FROM traces WHERE source = 'demo'`)
 	if err != nil {
@@ -218,7 +203,6 @@ func fillScores(tx *sql.Tx) error {
 	return err
 }
 
-// splitToolsets takes the tools out of the runs saved with a whole copy of them.
 func splitToolsets(tx *sql.Tx) error {
 	rows, err := tx.Query(`SELECT id, project_id FROM traces WHERE tools = '' AND json_type(data, '$.setup.tools') = 'array'
 		AND project_id IN (SELECT id FROM projects)`)

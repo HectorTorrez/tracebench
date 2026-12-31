@@ -14,8 +14,6 @@ const fileVersion = workspace.FileVersion
 
 type file = workspace.File
 
-// load reads a project file. Anything unexpected is an error: a check with a typo in
-// its name must not go unnoticed.
 func load(path, agentURL string) (project.Project, error) {
 	loaded, err := workspace.Read(path, workspace.ReadOptions{AgentURL: agentURL, RequireCases: true})
 	if err != nil {

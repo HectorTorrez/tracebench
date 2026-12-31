@@ -64,7 +64,6 @@ func TestTeamsInvitesSharesAndCIPublish(t *testing.T) {
 	aliceCookie := &http.Cookie{Name: sessionCookie, Value: aliceTok}
 	bobCookie := &http.Cookie{Name: sessionCookie, Value: bobTok}
 
-	// Alice creates a shared team workspace.
 	res := apiReq(t, h, "POST", "/api/teams", map[string]string{"name": "Platform AI"}, nil, aliceCookie)
 	if res.Code != http.StatusOK {
 		t.Fatalf("create team failed: %d %s", res.Code, res.Body.String())
@@ -75,7 +74,6 @@ func TestTeamsInvitesSharesAndCIPublish(t *testing.T) {
 	}
 	teamHeader := map[string]string{"X-Tracebench-Team": team.ID}
 
-	// Alice generates an invite link and Bob joins.
 	res = apiReq(t, h, "POST", "/api/teams/"+team.ID+"/invites", struct{}{}, nil, aliceCookie)
 	if res.Code != http.StatusOK {
 		t.Fatalf("create invite failed: %d %s", res.Code, res.Body.String())
@@ -91,19 +89,16 @@ func TestTeamsInvitesSharesAndCIPublish(t *testing.T) {
 		t.Fatalf("bob join failed: %d %s", res.Code, res.Body.String())
 	}
 
-	// Bob (member) cannot create invites or delete the team.
 	if res = apiReq(t, h, "POST", "/api/teams/"+team.ID+"/invites", struct{}{}, nil, bobCookie); res.Code != http.StatusForbidden {
 		t.Fatalf("expected 403 for member invite, got %d", res.Code)
 	}
 	if res = apiReq(t, h, "DELETE", "/api/teams/"+team.ID, struct{}{}, nil, bobCookie); res.Code != http.StatusForbidden {
 		t.Fatalf("expected 403 for member delete, got %d", res.Code)
 	}
-	// Alice (sole owner) cannot leave without deleting the team.
 	if res = apiReq(t, h, "DELETE", "/api/teams/"+team.ID+"/members/gh:1", struct{}{}, nil, aliceCookie); res.Code != http.StatusConflict {
 		t.Fatalf("expected 409 for last owner leave, got %d %s", res.Code, res.Body.String())
 	}
 
-	// Alice creates a team-scoped CI publish token.
 	res = apiReq(t, h, "POST", "/api/tokens", map[string]string{"name": "GitHub Actions"}, teamHeader, aliceCookie)
 	if res.Code != http.StatusOK {
 		t.Fatalf("create token failed: %d %s", res.Code, res.Body.String())
@@ -117,7 +112,6 @@ func TestTeamsInvitesSharesAndCIPublish(t *testing.T) {
 		t.Fatalf("unexpected CI token: %q", tokResp.Secret)
 	}
 
-	// CI publishes a run with metadata and createShare=true into the team workspace.
 	pubBody := publishRequest{
 		Project: project.Project{
 			Name:   "Support Bot",
@@ -140,7 +134,6 @@ func TestTeamsInvitesSharesAndCIPublish(t *testing.T) {
 		Meta:        &store.RunMeta{Branch: "feat/prompt-v2", Commit: "abcdef12", PR: "42", Author: "alice", Source: "ci"},
 		CreateShare: true,
 	}
-	// Unauthenticated publish must fail in accounts mode.
 	if res = apiReq(t, h, "POST", "/api/ci/publish", pubBody, nil); res.Code != http.StatusUnauthorized {
 		t.Fatalf("expected 401 without token, got %d", res.Code)
 	}
@@ -158,7 +151,6 @@ func TestTeamsInvitesSharesAndCIPublish(t *testing.T) {
 		t.Fatalf("unexpected publish output: %+v", pubOut)
 	}
 
-	// Bob sees the team project when using the team workspace, but NOT in his personal workspace.
 	res = apiReq(t, h, "GET", "/api/projects", nil, teamHeader, bobCookie)
 	if res.Code != http.StatusOK || !strings.Contains(res.Body.String(), "Support Bot") {
 		t.Fatalf("bob should see team project: %d %s", res.Code, res.Body.String())
@@ -168,7 +160,6 @@ func TestTeamsInvitesSharesAndCIPublish(t *testing.T) {
 		t.Fatalf("bob's personal workspace must stay isolated: %d %s", res.Code, res.Body.String())
 	}
 
-	// Public visitor (no cookies!) can view the shared version report and its runs.
 	res = apiReq(t, h, "GET", "/api/share/"+pubOut.ShareToken, nil, nil)
 	if res.Code != http.StatusOK {
 		t.Fatalf("public share failed: %d %s", res.Code, res.Body.String())
@@ -193,7 +184,6 @@ func TestTeamsInvitesSharesAndCIPublish(t *testing.T) {
 		t.Fatalf("the only link should be the one that was made: %s", res.Body.String())
 	}
 
-	// A run of a case that the project doesn't have would never show up.
 	bad := pubBody
 	bad.Traces = []*trace.Trace{{CaseID: "other"}}
 	if res = apiReq(t, h, "POST", "/api/ci/publish", bad, map[string]string{"Authorization": "Bearer " + tokResp.Secret}); res.Code != http.StatusBadRequest {
@@ -205,7 +195,6 @@ func TestTeamsInvitesSharesAndCIPublish(t *testing.T) {
 		t.Fatalf("expected 400 for an insecure agent, got %d", res.Code)
 	}
 
-	// Revoking the share link hides it from public access.
 	if res = apiReq(t, h, "DELETE", "/api/shares/"+pubOut.ShareToken, struct{}{}, teamHeader, aliceCookie); res.Code != http.StatusOK {
 		t.Fatalf("delete share failed: %d %s", res.Code, res.Body.String())
 	}
@@ -216,7 +205,6 @@ func TestTeamsInvitesSharesAndCIPublish(t *testing.T) {
 		t.Fatalf("the runs of a revoked version must 404 too, got %d", res.Code)
 	}
 
-	// With the team active, the account page is still about the person.
 	if res = apiReq(t, h, "POST", "/api/account/trace-key", struct{}{}, teamHeader, bobCookie); res.Code != http.StatusOK {
 		t.Fatalf("a personal trace key with a team active: %d %s", res.Code, res.Body.String())
 	}

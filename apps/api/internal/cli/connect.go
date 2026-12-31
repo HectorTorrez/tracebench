@@ -42,7 +42,6 @@ const (
 	connectAnswer = 20 << 20
 )
 
-// connection is what is kept to connect again.
 type connection struct {
 	URL string `json:"url"`
 	Key string `json:"key"`
@@ -66,7 +65,7 @@ func (a App) connect(ctx context.Context, args []string) error {
 	file, fileErr := connectionFile()
 	if fileErr == nil {
 		if data, err := os.ReadFile(file); err == nil {
-			_ = json.Unmarshal(data, &saved) // a broken file is like none
+			_ = json.Unmarshal(data, &saved)
 		}
 	}
 	if len(rest) == 1 {
@@ -138,7 +137,6 @@ func (a App) connect(ctx context.Context, args []string) error {
 	return w.run(ctx)
 }
 
-// connectURL refuses to send the key and the prompts in clear over a network.
 func connectURL(raw string) (string, error) {
 	u, err := url.Parse(raw)
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || u.User != nil {
@@ -158,14 +156,12 @@ func saveConnection(file string, c connection) error {
 	if err != nil {
 		return err
 	}
-	// The mode only counts for a new file, so one that was there is replaced.
 	if err := os.Remove(file); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
 	return os.WriteFile(file, data, 0o600)
 }
 
-// worker takes model turns for a server.
 type worker struct {
 	connection
 	app      App
@@ -174,7 +170,7 @@ type worker struct {
 	models   map[string]agent.Model
 
 	mu    sync.Mutex
-	turns map[string]context.CancelFunc // in progress
+	turns map[string]context.CancelFunc
 	print sync.Mutex
 }
 
@@ -200,7 +196,7 @@ func (w *worker) post(ctx context.Context, path string, in, out any) error {
 	if err != nil {
 		var u *url.Error
 		if errors.As(err, &u) {
-			err = u.Err // the address is already known
+			err = u.Err
 		}
 		return err
 	}
@@ -218,14 +214,11 @@ func (w *worker) post(ctx context.Context, path string, in, out any) error {
 	return nil
 }
 
-// final tells whether trying again is useless: the key was replaced or another computer
-// took over.
 func final(err error) bool {
 	var r refused
 	return errors.As(err, &r) && (r.code == http.StatusUnauthorized || r.code == http.StatusConflict)
 }
 
-// alive tells the server that this computer is here, and stops the turns it gave up on.
 func (w *worker) alive(ctx context.Context, first bool) error {
 	w.mu.Lock()
 	var mine []string
@@ -233,7 +226,7 @@ func (w *worker) alive(ctx context.Context, first bool) error {
 		mine = append(mine, id)
 	}
 	w.mu.Unlock()
-	ctx, cancel := context.WithTimeout(ctx, aliveEvery) // before the server takes it for gone
+	ctx, cancel := context.WithTimeout(ctx, aliveEvery)
 	defer cancel()
 	var out struct{ Pending []string }
 	if err := w.post(ctx, "/api/connect/alive", map[string]any{"computer": w.id, "name": w.name, "models": agent.SessionNames(w.models), "first": first}, &out); err != nil {
@@ -308,11 +301,10 @@ func pause(ctx context.Context, d time.Duration) {
 	}
 }
 
-// next waits for a turn, takes it and sends the answer.
 func (w *worker) next(ctx context.Context) {
 	var in struct{ Turn *agent.TurnRequest }
 	if err := w.post(ctx, "/api/connect/next", map[string]string{"computer": w.id}, &in); err != nil {
-		pause(ctx, 3*time.Second) // alive says what is wrong
+		pause(ctx, 3*time.Second)
 		return
 	}
 	if in.Turn == nil {
@@ -331,7 +323,7 @@ func (w *worker) next(ctx context.Context) {
 	start := time.Now()
 	answer := in.Turn.Take(turn, w.models)
 	if turn.Err() != nil {
-		return // nobody waits for it
+		return
 	}
 	w.say("%s · %.1f s · %s", in.Turn.Model, time.Since(start).Seconds(), cmp.Or(answer.Error, "ok"))
 	for try := range 3 {

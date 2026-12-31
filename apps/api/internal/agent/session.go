@@ -9,14 +9,10 @@ import (
 	"tracebench/internal/project"
 )
 
-// UsesSession tells whether a model runs with the plan of whoever is signed in on a machine,
-// not with an API key.
 func UsesSession(name string) bool {
 	return strings.HasPrefix(name, claudeCodePrefix) || strings.HasPrefix(name, codexPrefix)
 }
 
-// Sessions finds the models that this machine can use with its own plans, by name, and why
-// the others can't be used.
 func Sessions(ctx context.Context) (models map[string]Model, problems []error) {
 	models = map[string]Model{}
 	if m, err := NewClaudeCode(ctx, ""); err != nil {
@@ -40,7 +36,6 @@ func Sessions(ctx context.Context) (models map[string]Model, problems []error) {
 	return models, problems
 }
 
-// TurnRequest is a model turn that another machine must take.
 type TurnRequest struct {
 	ID       string         `json:"id"`
 	Model    string         `json:"model"`
@@ -48,12 +43,11 @@ type TurnRequest struct {
 	Messages []Message      `json:"messages"`
 }
 
-// TurnAnswer is what came out of a TurnRequest.
 type TurnAnswer struct {
 	ID    string `json:"id"`
 	Turn  Turn   `json:"turn"`
 	Error string `json:"error,omitempty"`
-	Kind  string `json:"kind,omitempty"` // of the error
+	Kind  string `json:"kind,omitempty"`
 }
 
 const (
@@ -61,7 +55,6 @@ const (
 	kindUnavailable = "unavailable"
 )
 
-// Take runs the turn on one of the models of this machine.
 func (r TurnRequest) Take(ctx context.Context, models map[string]Model) TurnAnswer {
 	out := TurnAnswer{ID: r.ID}
 	m := models[r.Model]
@@ -81,7 +74,6 @@ func (r TurnRequest) Take(ctx context.Context, models map[string]Model) TurnAnsw
 	return out
 }
 
-// Result is what Next returned on the other machine.
 func (a TurnAnswer) Result() (Turn, error) {
 	switch {
 	case a.Error == "":
@@ -92,10 +84,8 @@ func (a TurnAnswer) Result() (Turn, error) {
 	return Turn{}, Unavailable(a.Error)
 }
 
-// Unavailable is a failure of a model that may not last.
 func Unavailable(msg string) error { return unavailable{ModelError{msg}} }
 
-// SessionNames sorts the names of the models found.
 func SessionNames(models map[string]Model) []string {
 	names := make([]string, 0, len(models))
 	for name := range models {

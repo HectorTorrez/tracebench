@@ -18,7 +18,6 @@ import (
 	"tracebench/internal/store"
 )
 
-// gate is a model that waits until the test lets it answer, and can fail single cases.
 type gate struct {
 	agent.SimModel
 	entered chan struct{}
@@ -45,7 +44,6 @@ func (g *gate) Next(ctx context.Context, s project.Setup, msgs []agent.Message) 
 	}
 }
 
-// gated is a server whose examples are ready and whose next run waits on the gate.
 func gated(t *testing.T) (*Server, http.Handler, *gate) {
 	t.Helper()
 	st, err := store.Open(filepath.Join(t.TempDir(), "test.db"), "")
@@ -103,7 +101,6 @@ func TestARunOutlivesTheBrowser(t *testing.T) {
 			t.Errorf("%s: got %+v", path, a)
 		}
 	}
-	// Editing meanwhile is fine, and the run changes nothing but the prompt.
 	p := b.Project
 	p.Name, p.Prompt = "Renamed", ""
 	do(t, h, "PUT", refunds, body(t, p), 200, &p)
@@ -118,7 +115,7 @@ func TestARunOutlivesTheBrowser(t *testing.T) {
 
 func TestStoppingARun(t *testing.T) {
 	_, h, g := gated(t)
-	do(t, h, "DELETE", refunds+"/run", `{}`, 200, nil) // nothing to stop
+	do(t, h, "DELETE", refunds+"/run", `{}`, 200, nil)
 	do(t, h, "DELETE", "/api/projects/nope/run", `{}`, 404, nil)
 	done := background(h, "POST", refunds+"/versions", `{"text":"p"}`)
 	<-g.entered
@@ -155,7 +152,7 @@ func TestOneBadCaseDoesntLoseTheOthers(t *testing.T) {
 			return agent.CaseError{Msg: "the model stopped early"}
 		case "status":
 			var empty []string
-			_ = empty[len(c.ID)] // a bug
+			_ = empty[len(c.ID)]
 		}
 		return nil
 	}
@@ -193,7 +190,7 @@ func TestStaleSavesAreRefused(t *testing.T) {
 	second.Revision = 0
 	do(t, h, "PUT", refunds, body(t, second), 200, nil)
 	do(t, h, "POST", refunds+"/reset", `{}`, 200, nil)
-	do(t, h, "PUT", refunds, body(t, first), 409, nil) // a reset is a change too
+	do(t, h, "PUT", refunds, body(t, first), 409, nil)
 }
 
 func TestADeletedProjectStaysDeleted(t *testing.T) {

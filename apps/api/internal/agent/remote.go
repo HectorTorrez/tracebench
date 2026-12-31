@@ -29,33 +29,25 @@ const (
 	maxCalls      = 200
 )
 
-// Remote runs cases on an agent that lives somewhere else.
 type Remote struct {
 	client  *http.Client
 	timeout time.Duration
 }
 
-// NewRemote returns a client for external agents. With publicOnly it refuses private
-// addresses, so visitors can't use the server to reach its own network.
 func NewRemote(publicOnly bool) *Remote {
 	dialer := &net.Dialer{Timeout: 10 * time.Second}
 	if publicOnly {
-		// Control sees the address after DNS, so a name can't hide a private one.
 		dialer.Control = func(_, address string, _ syscall.RawConn) error { return checkPublic(address) }
 	}
 	return &Remote{timeout: remoteTimeout, client: &http.Client{
-		// No proxy: it would connect on our behalf and skip the check above.
 		Transport: &http.Transport{DialContext: dialer.DialContext, TLSHandshakeTimeout: 10 * time.Second,
 			MaxIdleConnsPerHost: 8, IdleConnTimeout: 30 * time.Second},
-		// A redirect could carry the key to another host.
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}}
 }
 
 var errPrivate = errors.New("this address is not public")
 
-// Ranges that Go counts as global but don't lead to the public internet, or that
-// can wrap a private IPv4 address.
 var notPublic = func() (out []netip.Prefix) {
 	for _, s := range []string{"0.0.0.0/8", "100.64.0.0/10", "192.0.0.0/24", "198.18.0.0/15", "240.0.0.0/4",
 		"::/96", "64:ff9b::/96", "64:ff9b:1::/48", "2001::/32", "2002::/16", "fec0::/10"} {
@@ -93,9 +85,6 @@ type remoteAnswer struct {
 	costUSD   *float64
 }
 
-// Run sends one case to the agent at setup.AgentURL and records what it says it did. An
-// agent that fails on the case is a result worth showing, unlike one that can't be
-// reached at all.
 func (r *Remote) Run(ctx context.Context, key, prompt string, setup project.Setup) (*trace.Trace, error) {
 	u, err := url.Parse(setup.AgentURL)
 	if err != nil {
@@ -104,8 +93,6 @@ func (r *Remote) Run(ctx context.Context, key, prompt string, setup project.Setu
 	c := setup.Case
 	t := newTrace(prompt, setup, "agent at "+u.Host)
 	worked := answered(ctx)
-	// The agent's own trace gets an id apart from the run's, so exporting it here never
-	// touches the run.
 	agentTrace, parent := NewID(16), NewID(8)
 	began := time.Now()
 	payload := map[string]any{"message": c.Message, "prompt": prompt}
@@ -140,8 +127,6 @@ func (r *Remote) Run(ctx context.Context, key, prompt string, setup project.Setu
 	}
 	var spans []trace.Span
 	var calls []effect
-	// Steps are stored by start time, so each one starts a little after the last even
-	// when the agent doesn't report how long they took.
 	const step = 0.001
 	clock := step
 	for _, in := range answer.calls {
@@ -165,7 +150,6 @@ func (r *Remote) Run(ctx context.Context, key, prompt string, setup project.Setu
 	})
 	evaluateJudges(ctx, nil, setup, t)
 	t.Summarize()
-	// Summarize adds up model calls, and here the agent gives one total.
 	t.TokensIn, t.TokensOut, t.CostUSD, t.CostUnknown = root.TokensIn, root.TokensOut, root.CostUSD, root.CostUnknown
 	return t, nil
 }
@@ -174,8 +158,6 @@ func (r *Remote) ask(ctx context.Context, agentURL, key string, body any, header
 	var none remoteAnswer
 	limited, cancel := context.WithTimeout(ctx, r.timeout)
 	defer cancel()
-	// After connecting, a failure is about this case: the agent is there. A connection
-	// kept from an earlier request proves nothing, the agent may be gone since.
 	var connected atomic.Bool
 	limited = httptrace.WithClientTrace(limited, &httptrace.ClientTrace{GotConn: func(c httptrace.GotConnInfo) { connected.Store(!c.Reused) }})
 	req, err := http.NewRequestWithContext(limited, http.MethodPost, agentURL, strings.NewReader(toJSON(body)))
@@ -231,9 +213,6 @@ func wrongStatus(code int) error {
 	return ModelError{fmt.Sprintf("your agent answered %d instead of 200", code)}
 }
 
-// readAnswer accepts tool calls as the README describes them and as OpenAI's API writes
-// them. Anything else is an error that names the field, because a call that is silently
-// lost would look like one that never happened.
 func readAnswer(data []byte) (remoteAnswer, error) {
 	var out remoteAnswer
 	var in struct {
@@ -301,7 +280,7 @@ func readCall(at string, raw json.RawMessage) (c remoteCall, err error) {
 	if err != nil {
 		return c, err
 	}
-	call, inside := fields, at // where the name and the arguments are
+	call, inside := fields, at
 	if f, ok := fields["function"]; ok {
 		inside = at + ".function"
 		if call, err = object(inside, f); err != nil {

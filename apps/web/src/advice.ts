@@ -1,10 +1,8 @@
 import { type Check, type CheckDef, modelOf, passed, type Span, type Trace } from "./api";
 import { tr } from "./i18n";
 
-/** One way to fix a failure. `code` is for a terminal or the agent, `rule` for its prompt. */
 export type Advice = { text: string; code?: string; rule?: string };
 
-/** What an agent has to answer, at its shortest. */
 const ANSWER = `{
   "reply": "…",
   "toolCalls": [
@@ -18,7 +16,6 @@ const signIn = (codex: boolean): Advice => codex
 
 const inTerminal = (): Advice => ({ text: tr("Look at the terminal where your agent runs: the whole error is there.") });
 
-/** Causes that show up in the error of any program that calls a model. */
 function fromModel(reason: string): Advice[] {
   const codex = /codex/i.test(reason);
   if (/ENOENT|command not found|not on this machine/i.test(reason)) {
@@ -43,7 +40,6 @@ function fromModel(reason: string): Advice[] {
   return [];
 }
 
-/** How to fix a run that couldn't happen. `reason` is what the server says, in English. */
 export function adviseError(reason: string, accounts = false): Advice[] {
   if (/^couldn't reach your agent/.test(reason)) {
     return [
@@ -103,7 +99,6 @@ export function adviseError(reason: string, accounts = false): Advice[] {
   return [];
 }
 
-/** What the agent should have done for this check, to say it in the prompt. */
 function instruction(k: CheckDef): string {
   switch (k.kind) {
     case "called": return tr("use {0}", k.tool);
@@ -118,7 +113,6 @@ function instruction(k: CheckDef): string {
   }
 }
 
-/** What to look at for one failed check, apart from the prompt. */
 function adviseCheck(k: CheckDef, { got }: Check, trace: Trace): Advice[] {
   const external = !!trace.setup?.agentUrl;
   const effect = trace.setup?.tools.find((t) => t.name === k.tool)?.effect;
@@ -164,8 +158,6 @@ function adviseStep(span: Span): Advice[] {
   ];
 }
 
-/** How to fix a run of a real agent or model. One that went well has nothing to fix, and
- * the simulated model has its own suggestions in the editor. */
 export function adviseTrace(trace: Trace, accounts = false): Advice[] {
   const demo = trace.source === "demo";
   if (demo && modelOf(trace).endsWith(" (simulated)")) return [];
@@ -173,7 +165,6 @@ export function adviseTrace(trace: Trace, accounts = false): Advice[] {
   const errors = trace.spans.filter((s) => s.status === "error");
   const generic: Advice = { text: tr("Open the step marked in red and read its error. Fix it and run it again.") };
   const last = trace.spans.at(-1);
-  // The run ended without an answer, so its checks say nothing about the agent's decisions.
   if (demo && last?.name === "reply" && last.status === "error") {
     const list = adviseError(last.output, accounts);
     return list.length > 0 ? list : [generic];
@@ -192,7 +183,6 @@ export function adviseTrace(trace: Trace, accounts = false): Advice[] {
   }
   for (const { check, def } of failing) out.push(...adviseCheck(def, check, trace));
   if (failing.length === 0) {
-    // The deepest error is the cause; the ones above only pass it on.
     const cause = errors.find((e) => !errors.some((s) => s.parentId === e.id));
     if (cause) out.push(...adviseStep(cause));
   }

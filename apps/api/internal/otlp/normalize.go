@@ -11,7 +11,6 @@ import (
 	"tracebench/internal/trace"
 )
 
-// maxTokens keeps sums far from overflowing. No real call comes near it.
 const maxTokens = 1e12
 
 type attrs map[string]string
@@ -25,12 +24,10 @@ func (a attrs) first(keys ...string) string {
 	return ""
 }
 
-// fields are what the app reads from a span, whoever sent it. Each format fills in
-// what the ones before it left empty.
 type fields struct {
 	kind          string
 	input, output string
-	system        string // the agent's prompt, when it isn't in the messages
+	system        string
 	model         string
 	tokensIn      int
 	tokensOut     int
@@ -38,7 +35,7 @@ type fields struct {
 	error         string
 
 	tool, toolText, callID string
-	definitions            string // of the tools offered to the model, as a JSON array
+	definitions            string
 }
 
 func convert(in span) trace.Span {
@@ -82,7 +79,6 @@ func convert(in span) trace.Span {
 		}
 	}
 
-	// The rest of the app looks these up by their OpenTelemetry names.
 	for k, v := range map[string]string{
 		"service.name":               in.service,
 		"gen_ai.system_instructions": f.system,
@@ -103,7 +99,6 @@ func convert(in span) trace.Span {
 	return s
 }
 
-// message and part follow OpenTelemetry's schema for gen_ai.input.messages.
 type message struct {
 	Role  string `json:"role"`
 	Parts []any  `json:"parts"`
@@ -127,7 +122,6 @@ func conversation(list []message) string {
 	return text(list)
 }
 
-// decoded keeps JSON as it is and quotes anything else.
 func decoded(s string) any {
 	if json.Valid([]byte(s)) {
 		return json.RawMessage(s)
@@ -135,7 +129,6 @@ func decoded(s string) any {
 	return s
 }
 
-// unquote undoes a text that was itself sent as JSON.
 func unquote(s string) string {
 	var inner string
 	if json.Unmarshal([]byte(s), &inner) == nil {
@@ -152,8 +145,6 @@ func count(s string) int {
 	return int(min(max(n, 0), maxTokens))
 }
 
-// readEvents moves the content that some formats put in span events to the attributes
-// or fields. It returns the text of Claude Code's tool.output.
 func readEvents(in span, a attrs, f *fields) (output string) {
 	var input, reply []message
 	for _, e := range in.events {
@@ -187,7 +178,6 @@ func readEvents(in span, a attrs, f *fields) (output string) {
 		f.input, f.output = conversation(input), conversation(reply)
 		return output
 	}
-	// On a tool's own span these are its arguments and its answer.
 	for _, x := range []struct {
 		list []message
 		to   *string
@@ -200,8 +190,6 @@ func readEvents(in span, a attrs, f *fields) (output string) {
 	return output
 }
 
-// eventMessage reads the older message events, whose body arrives as attributes or as
-// JSON in gen_ai.event.content.
 func eventMessage(role string, body attrs) message {
 	m := message{Role: role}
 	var inner map[string]any
@@ -212,7 +200,7 @@ func eventMessage(role string, body attrs) message {
 		}
 	}
 	content := body["content"]
-	if v := body["message"]; v != "" { // gen_ai.choice
+	if v := body["message"]; v != "" {
 		var choice map[string]any
 		if json.Unmarshal([]byte(v), &choice) == nil {
 			content = text(choice["content"])
@@ -242,8 +230,6 @@ func eventMessage(role string, body attrs) message {
 	return m
 }
 
-// genAI reads the OpenTelemetry conventions, current and older.
-// https://github.com/open-telemetry/semantic-conventions-genai
 func genAI(a attrs, f *fields) {
 	switch a["gen_ai.operation.name"] {
 	case "chat", "text_completion", "generate_content", "realtime_inference":
@@ -252,7 +238,7 @@ func genAI(a attrs, f *fields) {
 		f.kind = trace.KindTool
 	case "invoke_agent", "create_agent", "invoke_workflow", "invoke_runner":
 		f.kind = trace.KindAgent
-	case "embeddings", "retrieval", "rerank", "agent_step": // some name a model
+	case "embeddings", "retrieval", "rerank", "agent_step":
 		f.kind = trace.KindOther
 	}
 	f.tool, f.toolText, f.callID = a["gen_ai.tool.name"], a["gen_ai.tool.description"], a["gen_ai.tool.call.id"]
@@ -263,13 +249,10 @@ func genAI(a attrs, f *fields) {
 	f.tokensOut = count(a.first("gen_ai.usage.output_tokens", "gen_ai.usage.completion_tokens"))
 }
 
-// openInference reads Arize's conventions, which flatten lists into the keys.
-// https://github.com/Arize-ai/openinference/tree/main/spec
 func openInference(a attrs, f *fields) {
 	kind := strings.ToUpper(a["openinference.span.kind"])
 	switch kind {
 	case "":
-		// input.value on its own is still worth showing.
 	case "LLM":
 		f.kind = cmp.Or(f.kind, trace.KindLLM)
 		f.input = cmp.Or(f.input, conversation(flatMessages(a, "llm.input_messages")), flatText(a, "llm.prompts", "prompt.text", "user"))
@@ -305,9 +288,6 @@ func openInference(a attrs, f *fields) {
 	}
 }
 
-// vercel reads the ai.* attributes of the AI SDK up to version 6, and of version 7
-// with LegacyOpenTelemetry. By default version 7 sends gen_ai.* only.
-// https://github.com/vercel/ai/blob/main/packages/otel/src/legacy-open-telemetry.ts
 func vercel(a attrs, f *fields) {
 	op := a["ai.operationId"]
 	switch {
@@ -322,7 +302,7 @@ func vercel(a attrs, f *fields) {
 	case strings.HasSuffix(op, ".doGenerate"), strings.HasSuffix(op, ".doStream"):
 		f.kind = trace.KindLLM
 	case op == "ai.generateText", op == "ai.streamText", op == "ai.generateObject", op == "ai.streamObject":
-		f.kind = trace.KindAgent // repeats the tokens of the calls inside it
+		f.kind = trace.KindAgent
 	default:
 		f.kind = trace.KindOther
 		return
@@ -345,7 +325,7 @@ func vercel(a attrs, f *fields) {
 		}
 		var calls []struct {
 			ToolCallID, ToolName string
-			Input, Args          any // input since version 5
+			Input, Args          any
 		}
 		_ = json.Unmarshal([]byte(a["ai.response.toolCalls"]), &calls)
 		for _, c := range calls {
@@ -365,9 +345,6 @@ func vercel(a attrs, f *fields) {
 	f.tokensOut = cmp.Or(f.tokensOut, count(a.first("ai.usage.outputTokens", "ai.usage.completionTokens")))
 }
 
-// openLLMetry reads Traceloop's decorators and the indexed prompts it sent before it
-// moved to gen_ai.input.messages.
-// https://github.com/traceloop/openllmetry/tree/0.40.0/packages
 func openLLMetry(a attrs, f *fields) {
 	switch a["traceloop.span.kind"] {
 	case "workflow", "agent":
@@ -404,8 +381,6 @@ func openLLMetry(a attrs, f *fields) {
 	}
 }
 
-// unwrapInput takes the arguments of a tool out of what Traceloop puts around them:
-// {"args","kwargs"} in its decorators, {"input_str","inputs",…} for LangChain.
 func unwrapInput(s string) string {
 	var in struct {
 		Args     []json.RawMessage
@@ -428,7 +403,7 @@ func unwrapInput(s string) string {
 	case len(in.Args) == 1 && len(in.Kwargs) == 0 && in.Args[0][0] == '{':
 		return string(in.Args[0])
 	}
-	return text(in.Args) // values without names
+	return text(in.Args)
 }
 
 func unwrapOutput(s string) string {
@@ -439,9 +414,6 @@ func unwrapOutput(s string) string {
 	return s
 }
 
-// claudeCode reads the spans of Claude Code and the Claude Agent SDK. Most content is
-// off by default, and the full prompt and conversation are never in them.
-// https://code.claude.com/docs/en/monitoring-usage#traces-beta
 func claudeCode(name, output string, a attrs, f *fields) {
 	name, ok := strings.CutPrefix(name, "claude_code.")
 	if !ok {
@@ -455,12 +427,11 @@ func claudeCode(name, output string, a attrs, f *fields) {
 		}
 	case "llm_request":
 		f.kind = trace.KindLLM
-		if c := a["new_context"]; c != "" { // mixes messages with tool results, so it isn't the user's
+		if c := a["new_context"]; c != "" {
 			f.input = conversation([]message{{Role: "context", Parts: []any{part{Type: "text", Content: c}}}})
 		}
 		f.output = a["response.model_output"]
 		f.system, f.model = a["user_system_prompt"], cmp.Or(f.model, a["model"])
-		// Unlike gen_ai.usage.input_tokens, input_tokens leaves out the cached ones.
 		f.tokensIn = min(count(a["input_tokens"])+count(a["cache_read_tokens"])+count(a["cache_creation_tokens"]), maxTokens)
 		f.tokensOut = count(a["output_tokens"])
 	case "tool":
@@ -487,7 +458,6 @@ func claudeCode(name, output string, a attrs, f *fields) {
 	}
 }
 
-// indexed splits "prefix.0.x", "prefix.0.y", "prefix.1.x"… into one map per index.
 func indexed(a attrs, prefix string) []attrs {
 	items := map[int]attrs{}
 	for k, v := range a {
@@ -512,8 +482,6 @@ func indexed(a attrs, prefix string) []attrs {
 	return out
 }
 
-// flatMessages rebuilds the messages of OpenInference and of older OpenLLMetry, which
-// differ in the names they give the same keys.
 func flatMessages(a attrs, prefix string) []message {
 	var out []message
 	for _, in := range indexed(a, prefix) {
@@ -562,7 +530,6 @@ func flatMessages(a attrs, prefix string) []message {
 	return out
 }
 
-// flatText rebuilds the prompts or answers of the older completions APIs.
 func flatText(a attrs, prefix, key, role string) string {
 	var out []message
 	for _, in := range indexed(a, prefix) {

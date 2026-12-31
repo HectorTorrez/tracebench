@@ -56,7 +56,6 @@ test("another language keeps the page and what was being written", async ({ page
   await expect(page).toHaveTitle("Bilingual · Resultados · TraceBench");
   await expect(page.locator("html")).toHaveAttribute("lang", "es");
   await expect(prompt).toHaveValue("Half a sentence");
-  // The tests and tools are memoized, and have texts of their own.
   await page.getByRole("navigation", { name: "Proyecto", exact: true }).getByRole("link", { name: "Herramientas" }).click();
   await page.getByText("lookup_order", { exact: true }).first().click();
   await expect(page.getByRole("combobox").filter({ hasText: "Texto" }).first()).toBeVisible();

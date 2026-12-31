@@ -21,8 +21,6 @@ type publishRequest struct {
 	CreateShare bool            `json:"createShare,omitempty"`
 }
 
-// publishCI saves a CLI/CI run (project definition, prompt version, all case traces, and
-// Git/PR metadata) into the target workspace, creating or updating the project by name.
 func (s *Server) publishCI(r *http.Request) (any, error) {
 	ownerID, err := s.namespaceFromBearer(r.Context(), r)
 	if err != nil {
@@ -53,7 +51,6 @@ func (s *Server) publishCI(r *http.Request) (any, error) {
 		}
 	}
 
-	// The token stands for its owner, with the same limits as in the browser.
 	r = withOwner(r, ownerID)
 	st := s.data(r)
 	if err := st.Room(r.Context()); err != nil {
@@ -95,7 +92,6 @@ func (s *Server) publishCI(r *http.Request) (any, error) {
 		}
 	}
 
-	// Give every published trace a fresh server ID and normalize project linkage.
 	now := time.Now().UnixMilli()
 	passedByCase := map[string]bool{}
 	for _, t := range in.Traces {

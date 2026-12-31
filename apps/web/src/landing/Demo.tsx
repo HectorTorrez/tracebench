@@ -9,9 +9,6 @@ const MACHINE = 480;
 const MIN = 20;
 const MAX = 600;
 
-/** What the example's tests do with the simulated model when version 2 of its prompt has this
- * limit: `tracebench test` gives the same. Only two of them depend on it. `at` is how far to
- * the right its bar starts, from 0 to 1, like the steps of a trace. */
 const tests = () => [
   { title: tr("Simple refund"), at: 0, passes: (limit: number) => limit >= ANA },
   { title: tr("Outside the refund window"), at: 0.2, passes: () => true },
@@ -26,12 +23,10 @@ const tests = () => [
 const calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 const share = (value: number) => (value - MIN) / (MAX - MIN);
 
-/** One line of the example's prompt and what it does to its tests. A broken test is a broken bar. */
 export function Demo() {
   const [limit, setLimit] = useState(() => (calm() ? CARELESS : BEFORE));
   const intro = useRef(0);
 
-  // It raises the limit once, fixes one test and breaks another. Repairing that is for the visitor.
   useEffect(() => {
     if (calm()) return;
     let start = 0;
@@ -51,7 +46,6 @@ export function Demo() {
     };
   }, []);
 
-  // Whoever touches the limit takes over, even before it starts.
   const takeOver = () => {
     cancelAnimationFrame(intro.current);
     intro.current = -1;

@@ -15,7 +15,6 @@ import (
 
 const resultsVersion = 1
 
-// results is what --json writes and --baseline reads.
 type results struct {
 	Version  int             `json:"version"`
 	Projects []projectResult `json:"projects"`
@@ -32,28 +31,22 @@ type projectResult struct {
 }
 
 type caseResult struct {
-	ID    string `json:"id"`
-	Title string `json:"title"`
-	Pass  bool   `json:"pass"` // every attempt did
-	// Results saved before tests could repeat don't have these: Attempts is 0.
-	Attempts       int  `json:"attempts"`
-	AttemptsPassed int  `json:"attemptsPassed"`
-	Unstable       bool `json:"unstable,omitempty"` // only some attempts passed
-	// Regressed is only known with a baseline: the test fails, and it passed there or
-	// is new.
-	Regressed *bool `json:"regressed,omitempty"`
-	// What all the attempts took together.
-	DurationMs  float64 `json:"durationMs"`
-	TokensIn    int     `json:"tokensIn"`
-	TokensOut   int     `json:"tokensOut"`
-	CostUSD     float64 `json:"costUsd"`
-	CostUnknown bool    `json:"costUnknown,omitempty"` // CostUSD leaves something out
-	// The first attempt that failed, or else the first.
-	TraceID string        `json:"traceId"`
-	Checks  []checkResult `json:"checks"`
+	ID             string        `json:"id"`
+	Title          string        `json:"title"`
+	Pass           bool          `json:"pass"`
+	Attempts       int           `json:"attempts"`
+	AttemptsPassed int           `json:"attemptsPassed"`
+	Unstable       bool          `json:"unstable,omitempty"`
+	Regressed      *bool         `json:"regressed,omitempty"`
+	DurationMs     float64       `json:"durationMs"`
+	TokensIn       int           `json:"tokensIn"`
+	TokensOut      int           `json:"tokensOut"`
+	CostUSD        float64       `json:"costUsd"`
+	CostUnknown    bool          `json:"costUnknown,omitempty"`
+	TraceID        string        `json:"traceId"`
+	Checks         []checkResult `json:"checks"`
 }
 
-// attempts says how the attempts went, or nothing when there was only one.
 func (c caseResult) attempts() string {
 	if c.Attempts < 2 {
 		return ""
@@ -110,8 +103,6 @@ func readBaseline(path string) (*results, error) {
 	return &b, nil
 }
 
-// compare marks what regressed. Only tests that passed every attempt in the baseline, or
-// aren't in it, can. The notes say what makes the comparison less obvious; they never change it.
 func (r *projectResult) compare(base *results, filtered bool) (notes []string) {
 	if base == nil {
 		return nil
@@ -126,7 +117,6 @@ func (r *projectResult) compare(base *results, filtered bool) (notes []string) {
 		for _, c := range b.Cases {
 			before[c.ID] = c
 		}
-		// An agent's name is its address, which changes with each deployment.
 		if b.Model != r.Model && !(isAgent(b.Model) && isAgent(r.Model)) {
 			notes = append(notes, fmt.Sprintf("the baseline used %s and this run %s, so a difference may come from the model", b.Model, r.Model))
 		}
@@ -154,7 +144,6 @@ func (r *projectResult) compare(base *results, filtered bool) (notes []string) {
 	if filtered {
 		return notes
 	}
-	// What is left was removed, or renamed if a new test has its title.
 	for _, b := range base.Projects {
 		if b.Project != r.Project {
 			continue
@@ -177,7 +166,6 @@ func (r *projectResult) compare(base *results, filtered bool) (notes []string) {
 
 func isAgent(model string) bool { return strings.HasPrefix(model, "agent at ") }
 
-// fails reports whether the test should fail the build.
 func (c caseResult) fails() bool {
 	if c.Regressed != nil {
 		return *c.Regressed
@@ -283,8 +271,6 @@ func printModelComparison(w io.Writer, projectName string, runs []projectResult)
 	}
 }
 
-// oneLine keeps text written by an agent from adding lines or terminal codes to the
-// output, which CI systems may read as commands.
 func oneLine(s string) string {
 	return strings.Join(strings.FieldsFunc(s, unicode.IsControl), " ")
 }

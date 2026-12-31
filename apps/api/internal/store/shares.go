@@ -16,7 +16,7 @@ const (
 
 type Share struct {
 	Token     string `json:"token"`
-	Kind      string `json:"kind"` // trace | version
+	Kind      string `json:"kind"`
 	TargetID  string `json:"targetId"`
 	OwnerID   string `json:"-"`
 	ProjectID string `json:"projectId,omitempty"`
@@ -30,8 +30,6 @@ func randomShareToken() string {
 	return base64.RawURLEncoding.EncodeToString(b)
 }
 
-// CreateShare returns an existing share link for (kind, targetID) in the current namespace
-// or creates a new one.
 func (s *Store) CreateShare(ctx context.Context, kind, targetID, projectID, createdBy string) (Share, error) {
 	if kind != ShareTrace && kind != ShareVersion {
 		return Share{}, errors.New("share kind must be trace or version")
@@ -45,7 +43,6 @@ func (s *Store) CreateShare(ctx context.Context, kind, targetID, projectID, crea
 		CreatedAt: time.Now().UnixMilli(),
 		CreatedBy: createdBy,
 	}
-	// Asked for twice at once, it is still one link.
 	err := s.tx(ctx, func(tx *sql.Tx) error {
 		var existing Share
 		err := tx.QueryRowContext(ctx, `SELECT token, kind, target_id, owner_id, project_id, created_at, created_by
@@ -66,14 +63,12 @@ func (s *Store) CreateShare(ctx context.Context, kind, targetID, projectID, crea
 	return sh, err
 }
 
-// SharedItem is a link with what it leads to, for the list where links are revoked.
 type SharedItem struct {
 	Share
-	Name    string `json:"name"`              // of the run, or of the project of a version
-	Version int    `json:"version,omitempty"` // its number
+	Name    string `json:"name"`
+	Version int    `json:"version,omitempty"`
 }
 
-// Shares lists the links that still lead somewhere, newest first.
 func (s *Store) Shares(ctx context.Context) ([]SharedItem, error) {
 	rows, err := s.reads.QueryContext(ctx, `SELECT h.token, h.kind, h.target_id, h.project_id, h.created_at, h.created_by,
 			COALESCE(json_extract(t.data, '$.name'), json_extract(p.data, '$.name'), ''), COALESCE(v.n, 0)
@@ -97,7 +92,6 @@ func (s *Store) Shares(ctx context.Context) ([]SharedItem, error) {
 	return out, rows.Err()
 }
 
-// ShareByToken resolves a public share token regardless of the caller's namespace.
 func (s *Store) ShareByToken(ctx context.Context, token string) (Share, error) {
 	var sh Share
 	err := s.reads.QueryRowContext(ctx, `SELECT token, kind, target_id, owner_id, project_id, created_at, created_by
@@ -109,7 +103,6 @@ func (s *Store) ShareByToken(ctx context.Context, token string) (Share, error) {
 	return sh, err
 }
 
-// DeleteShare revokes a share link belonging to the current namespace.
 func (s *Store) DeleteShare(ctx context.Context, token string) error {
 	return changed(s.db.ExecContext(ctx, `DELETE FROM shares WHERE token = ? AND owner_id = ?`, token, s.user))
 }

@@ -22,6 +22,8 @@ docker build -t tracebench .
 docker run -p 4680:4680 -e ALLOW_NO_ACCOUNTS=1 -v tracebench-data:/data tracebench
 ```
 
+This has no accounts, so whoever reaches the port can read every trace and spend your credits. To keep it to your own computer, publish the port with `-p 127.0.0.1:4680:4680`. Back up `/data`: it has the database and the key that decrypts its saved secrets.
+
 ## A one-minute tour
 
 1. Open **Refund store**. Version 2 of its prompt fixed three tests and broke **Simple refund**.

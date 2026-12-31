@@ -1,7 +1,6 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 
-/* public/theme.js says which one, from the person's choice or the system's. */
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
 @theme inline {
@@ -39,7 +38,6 @@
   --raised: light-dark(#ffffff, #17191e);
   --soft: light-dark(#f2f2ef, #1e2027);
   --hover: light-dark(#e7e7e2, #252830);
-  /* What you changed or picked. */
   --brand-bg: light-dark(#e8effe, #1e2942);
   --border: light-dark(#e3e3de, #262932);
   --border-subtle: light-dark(#ecece8, #1f222a);
@@ -57,11 +55,10 @@
   --tool: light-dark(#8a6110, #dcb25c);
   --tool-bg: light-dark(#fbf2dc, #332915);
   --radius: 8px;
-  --menu: 57px; /* the height of the menu on a phone */
+  --menu: 57px;
   --shadow-xs: light-dark(0 1px 2px rgb(15 16 18 / 5%), 0 1px 2px rgb(0 0 0 / 28%));
   --shadow-card: light-dark(0 1px 2px rgb(15 16 18 / 4%), 0 1px 3px rgb(15 16 18 / 3%)), light-dark(0 0 0 0 transparent, inset 0 1px 0 rgb(255 255 255 / 3%));
   --float: 0 0 0 1px var(--border), 0 16px 48px light-dark(rgb(15 16 18 / 14%), rgb(0 0 0 / 60%));
-  /* What the shadcn components use */
   --background: var(--bg); --foreground: var(--ink);
   --card: var(--raised); --card-foreground: var(--ink);
   --popover: var(--raised); --popover-foreground: var(--ink);
@@ -73,7 +70,6 @@
 
 :root[data-theme="dark"] { color-scheme: dark; }
 
-/* Less motion keeps the fades and drops what moves or grows. */
 @media (prefers-reduced-motion: reduce) {
   [data-state] {
     --tw-enter-scale: 1 !important; --tw-exit-scale: 1 !important;
@@ -123,7 +119,6 @@ summary { color: var(--muted-foreground); font-size: 14px; cursor: pointer; }
 }
 
 @layer components {
-/* Shell */
 .shell {
   --side-w: 248px;
   display: grid;
@@ -229,7 +224,6 @@ summary { color: var(--muted-foreground); font-size: 14px; cursor: pointer; }
 .prefs .language [data-slot="select-trigger"] { background: var(--raised); border-color: var(--border); height: 32px; font-size: 12.5px; }
 .foot-prefs { display: none; }
 
-/* User account trigger & popover */
 .user-trigger {
   display: flex; align-items: center; gap: 9px; width: 100%;
   min-height: 44px; padding: 6px 8px; border: 1px solid transparent; border-radius: 9px;
@@ -279,7 +273,6 @@ summary { color: var(--muted-foreground); font-size: 14px; cursor: pointer; }
 .user-popover-danger:hover { background: var(--bad-bg); color: var(--bad); }
 .user-popover-danger:hover .icon { color: var(--bad); }
 
-/* Collapsed sidebar (desktop icon rail) */
 .shell[data-collapsed] .side { padding: 12px 8px; align-items: center; gap: 10px; }
 .shell[data-collapsed] .side-head { flex-direction: column; gap: 8px; padding: 0; }
 .shell[data-collapsed] .brand { padding: 4px; gap: 0; }
@@ -324,7 +317,6 @@ details.share-panel { display: block; }
 main { width: 100%; max-width: 1280px; margin-inline: auto; padding: 32px 44px 80px; }
 main.alone { margin-inline: auto; max-width: 720px; }
 
-/* Page tops */
 .page-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 16px 24px; margin-bottom: 24px; }
 .page-head p:not(.crumb), .project-head > p:not(.crumb) { margin-top: 4px; font-size: 14.5px; color: var(--muted-foreground); }
 .crumb { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 12px; margin-bottom: 6px; font-size: 13.5px; color: var(--muted-foreground); }
@@ -358,12 +350,10 @@ main.alone { margin-inline: auto; max-width: 720px; }
 .score { display: flex; align-items: flex-end; gap: 3px; width: 100%; max-width: 320px; }
 .score i { flex: 1; height: 8px; border-radius: 2px; background: var(--border); }
 .score [data-state="pass"] { background: var(--ok-solid); }
-/* Shorter too, so it reads without telling the colours apart. */
 .score [data-state="fail"] { height: 4px; background: var(--bad-solid); }
 
 .score[data-many] { gap: 2px; }
 
-/* One of a few options */
 .segments { display: inline-flex; flex: none; gap: 2px; padding: 2px; border-radius: var(--radius); background: var(--soft); }
 .side .segments, .foot-prefs .segments { background: var(--hover); }
 .segments button { display: inline-flex; align-items: center; gap: 6px; min-height: 28px; padding: 0 10px; border: 0; border-radius: 6px; background: none; color: var(--muted-foreground); font: inherit; font-size: 13px; font-weight: 550; white-space: nowrap; }
@@ -373,7 +363,6 @@ main.alone { margin-inline: auto; max-width: 720px; }
 .segments .icon { width: 15px; height: 15px; }
 .segments button:has(.icon) { padding: 0 7px; }
 
-/* A page on its way */
 .loading { display: grid; gap: 12px; padding: 4px 0; animation: appear 200ms 250ms both; }
 .loading i { display: block; height: 52px; border-radius: var(--radius); background: var(--soft); animation: breathe 1.6s ease-in-out infinite; }
 .loading .title { width: min(280px, 60%); height: 30px; }
@@ -384,7 +373,6 @@ main.alone { margin-inline: auto; max-width: 720px; }
 @keyframes appear { from { opacity: 0; } }
 @keyframes breathe { 50% { opacity: 0.55; } }
 
-/* The palette */
 .palette-shade { position: fixed; inset: 0; z-index: 50; background: rgb(0 0 0 / 36%); backdrop-filter: blur(3px); }
 .palette { position: fixed; top: 12vh; left: 50%; z-index: 51; display: flex; flex-direction: column; width: min(620px, calc(100vw - 24px)); max-height: min(520px, 76dvh); transform: translateX(-50%); border-radius: 14px; background: var(--raised); box-shadow: var(--float); overflow: hidden; outline: none; }
 .palette-search { display: flex; align-items: center; gap: 12px; padding: 0 18px; border-bottom: 1px solid var(--border); color: var(--muted-foreground); }
@@ -399,7 +387,6 @@ main.alone { margin-inline: auto; max-width: 720px; }
 .palette-list [role="option"] small { flex: none; margin-left: auto; color: var(--muted-foreground); font-size: 13px; font-variant-numeric: tabular-nums; }
 .palette-list [aria-selected="true"] { background: var(--hover); }
 
-/* How the tests did, version by version */
 .trend-area svg path { fill: none; stroke: var(--ink); stroke-width: 2; stroke-linejoin: miter; }
 .trend { display: grid; gap: 8px; }
 .trend figcaption, .trend-ends { color: var(--muted-foreground); font-size: 13px; }
@@ -412,7 +399,6 @@ main.alone { margin-inline: auto; max-width: 720px; }
 .trend-area svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
 .trend-area button { position: absolute; left: var(--x); inset-block: -10px; width: max(var(--w), 12px); padding: 0; border: 0; background: none; transform: translateX(-50%); }
 .trend-area button i { position: absolute; left: 50%; bottom: calc(10px + (100% - 20px) * var(--y)); width: 8px; height: 8px; background: var(--ink); transform: translate(-50%, 50%); }
-/* The ends stay inside the chart. */
 .trend-area button[data-edge] { width: calc(max(var(--w), 12px) / 2); transform: none; }
 .trend-area button[data-edge="end"] { transform: translateX(-100%); }
 .trend-area button[data-edge="start"] i { left: 0; }
@@ -423,7 +409,6 @@ main.alone { margin-inline: auto; max-width: 720px; }
 .trend-area button:is(:hover, :focus-visible) span { visibility: visible; }
 .trend-ends { display: flex; justify-content: space-between; margin: 0 8px 0 48px; }
 
-/* Dialogs and forms */
 .form p { overflow-wrap: anywhere; }
 .form > .segments { flex-wrap: wrap; justify-self: start; }
 .form > .segments button { flex: none; }
@@ -447,7 +432,6 @@ legend { margin-bottom: 10px; font-weight: 600; }
 .choice span span { color: var(--muted-foreground); font-size: 14px; }
 
 
-/* Projects */
 .guide {
   display: grid; gap: 8px; padding: 28px 30px; margin-bottom: 24px;
   border: 1px solid var(--border); border-radius: 14px;
@@ -471,7 +455,6 @@ legend { margin-bottom: 10px; font-weight: 600; }
 .projects .icon { color: var(--muted-foreground); transition: transform 150ms var(--ease-out), color 150ms ease; }
 .projects a:hover .icon { color: var(--ink); transform: translateX(2px); }
 
-/* Results */
 .summary {
   display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); margin-bottom: 24px;
   border: 1px solid var(--border); border-radius: 14px; background: var(--raised);
@@ -532,7 +515,6 @@ legend { margin-bottom: 10px; font-weight: 600; }
 .cell.none { color: var(--muted-foreground); font-weight: 400; }
 @media (hover: hover) and (pointer: fine) { a.cell:hover { box-shadow: 0 0 0 2px currentColor; } }
 
-/* Two versions side by side */
 .versus { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px; }
 .versus section { display: grid; gap: 8px; justify-items: start; align-content: start; }
 .in-editor { display: flex; align-items: center; gap: 6px; min-height: 32px; }
@@ -555,7 +537,6 @@ legend { margin-bottom: 10px; font-weight: 600; }
 .diff mark { color: inherit; font-weight: 500; border-radius: 2px; text-decoration: underline; text-underline-offset: 3px; background: none; }
 .diff [data-kind="del"] mark { text-decoration: line-through; }
 
-/* Prompt editor */
 .editor { display: grid; gap: 12px; }
 .run-bar { display: flex; gap: 8px; align-items: stretch; }
 .run-bar > button:first-child { flex: 1; }
@@ -574,7 +555,6 @@ legend { margin-bottom: 10px; font-weight: 600; }
 .rules li[data-on="true"] { color: var(--ink); }
 .rules .icon { width: 15px; height: 15px; color: var(--ok); }
 
-/* Setup and account */
 .setup { width: 100%; }
 .setup section { display: grid; gap: 14px; }
 .setup section > p { color: var(--muted-foreground); }
@@ -612,7 +592,6 @@ legend { margin-bottom: 10px; font-weight: 600; }
 .status-pill[data-on="true"]::before { background: var(--ok-solid); }
 .setup fieldset { display: grid; gap: 10px; }
 .items { border: 1px solid var(--border); border-radius: 12px; background: var(--raised); box-shadow: var(--shadow-card); overflow: hidden; }
-/* One pixel up, so the first one shown has no line under the border of the list. */
 .item { margin-top: -1px; border-top: 1px solid var(--border); }
 .item summary { display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 8px 16px; color: var(--ink); font-size: 15px; list-style: none; }
 .item summary::-webkit-details-marker { display: none; }
@@ -635,7 +614,6 @@ details > pre { margin: 10px 0; }
 .project-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 24px; }
 .save { position: sticky; bottom: 0; z-index: 2; display: flex; align-items: center; gap: 16px; margin-top: 28px; padding: 14px 0; border-top: 1px solid var(--border); background: var(--bg); }
 
-/* A run */
 .compare { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; padding: 16px 20px; margin-bottom: 20px; border-radius: 12px; background: var(--bad-bg); }
 .compare[data-ok="true"] { background: var(--ok-bg); }
 .compare > div { flex: 1 1 260px; overflow-wrap: anywhere; }
@@ -652,7 +630,6 @@ details > pre { margin: 10px 0; }
 .steps > li > :is(.copy, blockquote) { width: 100%; min-width: 0; }
 .fixes { display: grid; gap: 14px; margin-bottom: 28px; padding: 18px 20px 20px; border: 1px solid var(--border); border-radius: 12px; background: var(--raised); }
 :is(.panel, .field, .fork) .fixes { margin-bottom: 0; }
-/* In a side panel it is one more part of it, and commands need the whole width. */
 .panel .fixes { padding: 16px 0 0; border-width: 1px 0 0; border-radius: 0; }
 .panel .fixes .copy { grid-template-columns: minmax(0, 1fr); }
 .panel .fixes .copy button { justify-self: start; }
@@ -705,7 +682,6 @@ blockquote { padding: 12px 16px; border-radius: 12px; background: var(--soft); w
 .msg pre { margin-top: 4px; }
 .fork { display: grid; gap: 12px; }
 
-/* Traces */
 .find .segments + * { margin-left: 0; }
 .find [data-slot="select-trigger"] { width: auto; max-width: 240px; }
 .find > p { margin-left: auto; }
@@ -737,7 +713,6 @@ blockquote { padding: 12px 16px; border-radius: 12px; background: var(--soft); w
 .list td:first-child a { font-weight: 550; }
 .list td small { display: none; color: var(--muted-foreground); font-size: 13px; }
 .list a:not(:hover) { text-decoration: none; }
-/* The whole row opens it, and what else can be clicked stays on top. */
 tr:has(.row-link) { position: relative; }
 .row-link::after { content: ""; position: absolute; inset: 0; }
 tr:has(.row-link) :is([data-slot="checkbox"], [data-slot="button"]) { position: relative; z-index: 1; }
@@ -753,7 +728,6 @@ tr:has(.row-link) :is([data-slot="checkbox"], [data-slot="button"]) { position: 
 }
 @media (max-width: 1080px) {
   .bench, .replay { grid-template-columns: minmax(0, 1fr); }
-  /* The details open under their step, so the controls stay at hand. */
   .replay > .panel > header { position: sticky; top: 0; z-index: 1; margin-inline: -9px; padding: 8px 17px; border-radius: 12px 10px 0 0; background: var(--raised); }
   .replay > .panel:first-child { padding-top: 0; }
   .waterfall { overflow-anchor: none; }
@@ -780,7 +754,6 @@ tr:has(.row-link) :is([data-slot="checkbox"], [data-slot="button"]) { position: 
   .foot-prefs { display: flex; justify-content: space-between; margin: 0 16px; padding: 16px 0 28px; border-top: 1px solid var(--border); }
   .foot-prefs .language { flex: none; }
   main { padding: 20px 16px 56px; }
-  /* Below the menu, which stays on top. */
   .replay > .panel > header { top: var(--menu); }
   .waterfall button[data-kind] { scroll-margin-top: calc(var(--menu) + 56px); }
   .summary { grid-template-columns: minmax(0, 1fr); }
@@ -811,5 +784,4 @@ tr:has(.row-link) :is([data-slot="checkbox"], [data-slot="button"]) { position: 
   .waterfall button[data-kind] { grid-template-columns: 28px minmax(0, 1fr) 58px; }
   .track { display: none; }
 }
-
 }

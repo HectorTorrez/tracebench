@@ -47,7 +47,6 @@ type fakeRequest struct {
 	ToolChoice map[string]any `json:"tool_choice"`
 }
 
-// fakeClaude answers like the Messages API and keeps the requests it received.
 func fakeClaude(t *testing.T, answer func(turn int) (status int, body string)) (*Claude, *[]fakeRequest) {
 	t.Helper()
 	var got []fakeRequest
@@ -119,7 +118,6 @@ func TestClaudeRun(t *testing.T) {
 	if last.System[0].Text != "Be kind." || len(last.Tools) != 5 || !last.Tools[0].Strict || len(last.Messages) != 5 {
 		t.Fatalf("got %+v", last)
 	}
-	// Thinking goes back untouched, even when empty, and results answer their call.
 	for i, sig := range map[int]string{1: "sig1", 3: "sig2"} {
 		turn, result := last.Messages[i].Content, last.Messages[i+1].Content[0]
 		if turn[0].Type != "thinking" || turn[0].Signature != sig || result.ToolUseID != turn[1].ID {
@@ -237,7 +235,7 @@ func TestPersonalKeyIgnoresTheServersCredentials(t *testing.T) {
 	if _, err := NewClaude(t.Context(), "claude-opus-5-6", append(withKey("personal"), option.WithBaseURL(srv.URL))...); err != nil {
 		t.Fatal(err)
 	}
-	sent := got.Get("X-Api-Key") + got.Get("Authorization") // the SDK chooses the header
+	sent := got.Get("X-Api-Key") + got.Get("Authorization")
 	if !strings.Contains(sent, "personal") || strings.Contains(sent, "server") {
 		t.Fatalf("got %q", sent)
 	}
@@ -254,7 +252,6 @@ func TestClaudeStopsThatFailOneCase(t *testing.T) {
 			t.Errorf("%s: got %+v", stop, tr)
 		}
 	}
-	// Two calls at once, or arguments that aren't an object.
 	for _, content := range []string{thinkLookup + "," + refund, `{"type":"tool_use","id":"t","name":"lookup_order","input":[1]}`} {
 		m, _ := fakeClaude(t, func(int) (int, string) { return reply("tool_use", content) })
 		if tr, err := Run(t.Context(), m, "p", setup(t, project.Refunds, "late")); err != nil || tr.Passed() {

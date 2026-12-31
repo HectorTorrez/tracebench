@@ -12,7 +12,6 @@ import (
 )
 
 const (
-	// TeamPrefix namespaces a team's projects, traces, and secrets inside the user_id column.
 	TeamPrefix = "team:"
 
 	RoleOwner  = "owner"
@@ -32,7 +31,7 @@ type Team struct {
 	ID        string       `json:"id"`
 	Name      string       `json:"name"`
 	Slug      string       `json:"slug"`
-	Role      string       `json:"role"` // current user's role
+	Role      string       `json:"role"`
 	Model     string       `json:"model,omitempty"`
 	CreatedAt int64        `json:"createdAt"`
 	Members   []TeamMember `json:"members,omitempty"`
@@ -45,7 +44,6 @@ type TeamMember struct {
 	JoinedAt int64  `json:"joinedAt"`
 }
 
-// TeamOwnerID returns the Store.As(...) namespace for a team.
 func TeamOwnerID(teamID string) string { return TeamPrefix + teamID }
 
 func randomHex(n int) string {
@@ -66,7 +64,6 @@ func slugify(name string) string {
 	return s + "-" + randomHex(2)
 }
 
-// CreateTeam creates a shared team workspace and adds creator as its owner.
 func (s *Store) CreateTeam(ctx context.Context, name string, creator User) (Team, error) {
 	name = strings.TrimSpace(name)
 	if name == "" {
@@ -101,7 +98,6 @@ func (s *Store) CreateTeam(ctx context.Context, name string, creator User) (Team
 	return team, err
 }
 
-// Teams lists every team userID belongs to, with its members.
 func (s *Store) Teams(ctx context.Context, userID string) ([]Team, error) {
 	rows, err := s.reads.QueryContext(ctx, `SELECT t.id, t.name, t.slug, t.model, t.created_at, m.role
 		FROM teams t JOIN team_members m ON m.team_id = t.id
@@ -148,7 +144,6 @@ func (s *Store) teamMembers(ctx context.Context, teamID string) ([]TeamMember, e
 	return out, rows.Err()
 }
 
-// TeamForMember returns the team if userID is a member, or ErrNotFound.
 func (s *Store) TeamForMember(ctx context.Context, teamID, userID string) (Team, error) {
 	var t Team
 	err := s.reads.QueryRowContext(ctx, `SELECT t.id, t.name, t.slug, t.model, t.created_at, m.role
@@ -164,7 +159,6 @@ func (s *Store) TeamForMember(ctx context.Context, teamID, userID string) (Team,
 	return t, err
 }
 
-// NewTeamInvite creates a 7-day invite token for a team. Only owners can invite.
 func (s *Store) NewTeamInvite(ctx context.Context, teamID, actorID string) (string, error) {
 	t, err := s.TeamForMember(ctx, teamID, actorID)
 	if err != nil {
@@ -184,7 +178,6 @@ func (s *Store) NewTeamInvite(ctx context.Context, teamID, actorID string) (stri
 	return token, err
 }
 
-// JoinTeam adds user to the team named by an invite token.
 func (s *Store) JoinTeam(ctx context.Context, token string, u User) (Team, error) {
 	now := time.Now().UnixMilli()
 	var teamID string
@@ -206,7 +199,6 @@ func (s *Store) JoinTeam(ctx context.Context, token string, u User) (Team, error
 	return s.TeamForMember(ctx, teamID, u.ID)
 }
 
-// RemoveTeamMember removes targetID from teamID. Owners can remove anyone; members can leave.
 func (s *Store) RemoveTeamMember(ctx context.Context, teamID, actorID, targetID string) error {
 	t, err := s.TeamForMember(ctx, teamID, actorID)
 	if err != nil {
@@ -236,7 +228,6 @@ func (s *Store) RemoveTeamMember(ctx context.Context, teamID, actorID, targetID 
 	})
 }
 
-// DeleteTeam removes a team and all its projects, traces, secrets, and tokens. Owner only.
 func (s *Store) DeleteTeam(ctx context.Context, teamID, actorID string) error {
 	t, err := s.TeamForMember(ctx, teamID, actorID)
 	if err != nil {
@@ -265,8 +256,6 @@ func deleteTeam(ctx context.Context, tx *sql.Tx, teamID string) error {
 	return changed(tx.ExecContext(ctx, `DELETE FROM teams WHERE id = ?`, teamID))
 }
 
-// leaveTeams takes a person who deletes their account out of their teams. A team left
-// without owners goes to whoever joined first, and one left without people is deleted.
 func leaveTeams(ctx context.Context, tx *sql.Tx, userID string) error {
 	rows, err := tx.QueryContext(ctx, `SELECT team_id FROM team_members WHERE user_id = ?`, userID)
 	if err != nil {
@@ -306,7 +295,6 @@ func leaveTeams(ctx context.Context, tx *sql.Tx, userID string) error {
 	return nil
 }
 
-// SetTeamModel sets the shared Anthropic model and encrypted API key for a team.
 func (s *Store) SetTeamModel(ctx context.Context, teamID, model, key string) error {
 	teamStore := s.As(TeamOwnerID(teamID))
 	return teamStore.tx(ctx, func(tx *sql.Tx) error {
@@ -317,13 +305,11 @@ func (s *Store) SetTeamModel(ctx context.Context, teamID, model, key string) err
 	})
 }
 
-// NewTeamTraceKey generates a new OTLP trace key scoped to a team.
 func (s *Store) NewTeamTraceKey(ctx context.Context, teamID string) (string, error) {
 	key := "tb_" + rand.Text()
 	return key, changed(s.db.ExecContext(ctx, `UPDATE teams SET trace_key = ? WHERE id = ?`, hash(key), teamID))
 }
 
-// OwnerByTraceKey resolves an OTLP trace key to either a personal user ID or a team namespace.
 func (s *Store) OwnerByTraceKey(ctx context.Context, key string) (ownerID string, err error) {
 	u, err := s.UserByTraceKey(ctx, key)
 	if err == nil {

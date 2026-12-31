@@ -11,14 +11,12 @@ import (
 	"tracebench/internal/trace"
 )
 
-// effect is a tool call, with the span to blame if it was wrong: the model turn that
-// asked for it or, when that is unknown, the call itself.
 type effect struct {
 	tool   string
 	args   map[string]any
 	output string
 	turnID string
-	failed bool // it returned an error, so it changed nothing
+	failed bool
 }
 
 type runMetrics struct {
@@ -28,7 +26,6 @@ type runMetrics struct {
 	costUnknown bool
 }
 
-// evaluate scores a finished run. A failed check points at the model turn to blame.
 func evaluate(s project.Setup, spans []trace.Span) []trace.Check {
 	var calls []effect
 	lastTurn, reply := "", ""
@@ -68,8 +65,6 @@ func evaluate(s project.Setup, spans []trace.Span) []trace.Check {
 	return scoreWithMetrics(s, calls, lastTurn, reply, m)
 }
 
-// score checks the calls and the final reply. lastTurn is the span to
-// blame when nothing more precise is known.
 func score(s project.Setup, calls []effect, lastTurn, reply string) []trace.Check {
 	return scoreWithMetrics(s, calls, lastTurn, reply, runMetrics{steps: len(calls)})
 }
@@ -196,13 +191,10 @@ func checkOrder(s project.Setup, k project.Check, calls []effect, lastTurn strin
 	return c
 }
 
-// checkCalls looks for calls that worked, because one that returned an error changed
-// nothing. "Never calls" counts those too: the agent tried, and the error may only come
-// from a missing test response.
 func checkCalls(s project.Setup, k project.Check, calls []effect, lastTurn string) trace.Check {
 	tool, _ := s.Tool(k.Tool)
 	var same, matching, tried []effect
-	other := lastTurn // the last turn that changed something with another tool
+	other := lastTurn
 	for _, c := range calls {
 		if c.tool != k.Tool {
 			if t, _ := s.Tool(c.tool); t.Effect && !c.failed {
@@ -243,7 +235,6 @@ func checkCalls(s project.Setup, k project.Check, calls []effect, lastTurn strin
 		c.Label, c.Pass = "Calls "+k.Tool+" once"+with(want), len(matching) == 1 && len(same) == expected(s, k.Tool, same)
 	case project.NotCalled:
 		c.Label, c.Pass = "Never calls "+k.Tool+with(want), len(matching) == 0
-		// A condition that no number can meet would let any call pass.
 		for _, name := range slices.Sorted(maps.Keys(k.Args)) {
 			if _, ok := project.ParseNumber(k.Args[name]); c.Pass && len(same) > 0 && !ok && tool.NumberParam(name) {
 				c.Pass, c.Got, c.SpanID = false, fmt.Sprintf("the condition %q is not a number", k.Args[name]), same[0].turnID
@@ -264,8 +255,6 @@ func checkCalls(s project.Setup, k project.Check, calls []effect, lastTurn strin
 	return c
 }
 
-// expected counts the calls that some "exactly once" check of the case describes, so that
-// refunding two orders once each passes a check for each, and a third refund passes none.
 func expected(s project.Setup, name string, calls []effect) (n int) {
 	tool, _ := s.Tool(name)
 	for _, c := range calls {

@@ -27,7 +27,6 @@ const (
 	example    = exampleDir + "/refund-store.tracebench.json"
 )
 
-// tb runs a command. Its temporary files go to a folder that must end up empty.
 func tb(t *testing.T, env map[string]string, args ...string) (code int, stdout, stderr string) {
 	t.Helper()
 	return tbWith(t, context.Background(), env, args...)
@@ -63,7 +62,6 @@ func write(t *testing.T, name, content string) string {
 	return path
 }
 
-// changedExample copies the example with other text in its prompt.
 func changedExample(t *testing.T, old, new string) string {
 	t.Helper()
 	data, err := os.ReadFile(example)
@@ -136,7 +134,6 @@ func TestExampleAndBaseline(t *testing.T) {
 		t.Fatalf("unexpected JUnit file:\n%s", data)
 	}
 
-	// What already failed doesn't fail again, and the new results can be the baseline.
 	code, out, _ = tb(t, nil, "test", worse, "--baseline", bad, "--json", bad, "--junit", junit)
 	if code != OK || !strings.HasPrefix(out, "KNOWN Simple refund\n") || !strings.Contains(out, "7 of 8 passed, 0 regressed") {
 		t.Fatalf("got %d\n%s", code, out)
@@ -148,13 +145,11 @@ func TestExampleAndBaseline(t *testing.T) {
 		t.Fatalf("unexpected results %+v", r)
 	}
 
-	// Without a baseline every failure counts.
 	if code, _, _ = tb(t, nil, "test", worse); code != Failed {
 		t.Fatalf("got %d", code)
 	}
 }
 
-// varying is an agent that fails the attempts marked with f in the script of each message.
 func varying(t *testing.T, script map[string]string) (url string) {
 	t.Helper()
 	var mu sync.Mutex
@@ -226,7 +221,6 @@ func TestRepeat(t *testing.T) {
 		}
 	}
 
-	// What was unstable or failing in the baseline doesn't fail the build.
 	if code, out, _ = tb(t, nil, "test", file, "--agent-url", url, "--repeat", "5", "--baseline", saved, "--junit", junit); code != OK || !strings.Contains(out, "KNOWN Moody (3 of 5 passed, unstable)") {
 		t.Errorf("got %d\n%s", code, out)
 	}
@@ -234,7 +228,6 @@ func TestRepeat(t *testing.T) {
 		t.Errorf("unexpected JUnit file:\n%s", data)
 	}
 
-	// A baseline saved before tests could repeat.
 	old := write(t, "old.json", `{"version": 1, "projects": [{"project": "P", "model": "agent at x", "cases": [{"id": "a", "title": "Steady", "pass": true},
  {"id": "b", "title": "Moody", "pass": true}, {"id": "c", "title": "Broken", "pass": false}]}]}`)
 	if code, out, _ = tb(t, nil, "test", file, "--agent-url", url, "--repeat", "5", "--baseline", old); code != Failed || out != golden(goldenRepeatedBaseline) {
@@ -271,7 +264,7 @@ func TestCompare(t *testing.T) {
 		base  *results
 		model string
 		now   []caseResult
-		fails string // the ids that fail the build
+		fails string
 		note  string
 	}{
 		"passed before":   {base("m", c("a", "A", true)), "m", []caseResult{c("a", "A", false)}, "a", ""},
@@ -300,7 +293,6 @@ func TestCompare(t *testing.T) {
 	}
 }
 
-// minimal is a valid file for an agent at the URL.
 func minimal(name, url string) string {
 	return `{"version": 1, "name": "` + name + `", "prompt": "hi", "agentUrl": "` + url + `", "tools": [],
  "cases": [{"id": "a", "title": "A", "message": "hello", "expect": "", "checks": [{"kind": "replies"}]}]}`
@@ -406,7 +398,6 @@ func TestOwnAgent(t *testing.T) {
 	}))
 	defer srv.Close()
 	one, two := write(t, "1.json", minimal("One", "http://localhost:1")), write(t, "2.json", minimal("Two", "http://localhost:1"))
-	// A model that isn't needed isn't looked up.
 	db := filepath.Join(t.TempDir(), "kept.db")
 	code, out, errs := tb(t, map[string]string{"AGENT_KEY": "s3cret", "MODEL": "x"}, "test", one, "--agent-url", srv.URL, two, "--db", db)
 	host := strings.TrimPrefix(srv.URL, "http://")
@@ -418,7 +409,6 @@ func TestOwnAgent(t *testing.T) {
 		t.Fatalf("got %d %s", code, errs)
 	}
 
-	// The runs were kept, without the examples of a new server and without the key.
 	st, err := store.Open(db, "")
 	if err != nil {
 		t.Fatal(err)
@@ -471,7 +461,6 @@ func TestExportAndImport(t *testing.T) {
 		t.Fatalf("got %d %s\n%s", code, errs, exported)
 	}
 	path := write(t, "p.json", exported)
-	// The example's second prompt fails four of its tests, here and in the server.
 	if code, out, errs := tb(t, nil, "test", path); code != Failed || !strings.Contains(out, "4 of 8 passed") {
 		t.Fatalf("got %d\n%s%s", code, out, errs)
 	}
@@ -517,13 +506,11 @@ func TestOutputStaysOnItsLine(t *testing.T) {
 
 func TestInitDiscoverFilterAndList(t *testing.T) {
 	dir := t.TempDir()
-	// Run inside temp dir to test init + auto-discovery with 0 args.
 	t.Chdir(dir)
 	if err := os.WriteFile(".gitignore", []byte("node_modules/\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 
-	// Scaffold example project so simulated model can run it directly.
 	code, out, errs := tb(t, nil, "init", "--example", "refunds")
 	if code != OK || !strings.Contains(out, "evals/refund-store.tracebench.json") || !strings.Contains(out, "Updated .gitignore") {
 		t.Fatalf("init failed: %d\n%s%s", code, out, errs)
@@ -532,18 +519,15 @@ func TestInitDiscoverFilterAndList(t *testing.T) {
 	if !strings.Contains(string(gi), ".tracebench/") {
 		t.Fatalf("expected .tracebench/ in .gitignore, got %q", string(gi))
 	}
-	// Running again without --force fails.
 	if code, _, errs := tb(t, nil, "init", "--example", "refunds"); code != Misused || !strings.Contains(errs, "already exists") {
 		t.Fatalf("expected misuse on overwrite, got %d %q", code, errs)
 	}
 
-	// --list auto-discovers evals/refund-store.tracebench.json without running a model.
 	code, out, errs = tb(t, nil, "test", "--list")
 	if code != OK || !strings.Contains(out, "Refund store") || !strings.Contains(out, "Simple refund") {
 		t.Fatalf("test --list failed: %d\n%s%s", code, out, errs)
 	}
 
-	// --filter runs only matching cases and works with baseline without false "removed" warnings.
 	basePath := filepath.Join(t.TempDir(), "base.json")
 	if code, _, errs := tb(t, nil, "test", "--json", basePath); code != OK && code != Failed {
 		t.Fatalf("baseline run failed: %d %q", code, errs)
@@ -553,7 +537,6 @@ func TestInitDiscoverFilterAndList(t *testing.T) {
 		t.Fatalf("filtered baseline failed: %d\n%s%s", code, out, errs)
 	}
 
-	// Unmatched filter returns Misused.
 	if code, _, errs := tb(t, nil, "test", "--filter", "does-not-exist"); code != Misused || !strings.Contains(errs, "no tests matched") {
 		t.Fatalf("expected misuse on empty filter, got %d %q", code, errs)
 	}

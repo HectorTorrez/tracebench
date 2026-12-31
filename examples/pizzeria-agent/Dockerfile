@@ -1,7 +1,3 @@
-# El agente de la pizzería en un servidor. Se construye desde esta carpeta:
-#   docker build -t pizzeria-agent examples/pizzeria-agent
-#   docker run -p 127.0.0.1:4710:4710 -e AGENT_KEY=... pizzeria-agent
-#   node agent.mjs connect http://localhost:4710   # el modelo, en tu computadora
 FROM node:24-slim
 RUN npm install --global @anthropic-ai/claude-code@2.1.358 && claude --version
 WORKDIR /app

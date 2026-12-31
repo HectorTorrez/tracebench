@@ -2,7 +2,6 @@ import { Link } from "@tanstack/react-router";
 import { Button } from "@/components/ui/button";
 import { tr } from "./i18n";
 
-/** A screen that couldn't open. */
 export function Failed({ title, error, retry }: { title: string; error: Error; retry: () => void }) {
   return (
     <div className="grid justify-items-start gap-3 py-8" role="alert">

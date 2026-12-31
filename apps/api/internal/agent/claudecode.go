@@ -20,20 +20,14 @@ import (
 const (
 	claudeCodePrefix = "claude-code/"
 	sessionTimeout   = 5 * time.Minute
-	// Each turn is a process of its own, and the cases of a version start together.
-	sessionAtOnce = 4
+	sessionAtOnce    = 4
 )
 
-// ClaudeCode asks the Claude Code installed on this machine, with the session its user
-// already has, so it needs no API key. It gets no tools, settings or memory of its own:
-// only text goes in and out, and TraceBench answers the tools as with any other model.
 type ClaudeCode struct {
 	bin, model string
 	slots      chan struct{}
 }
 
-// NewClaudeCode checks that Claude Code is installed and has a session, which is free. A
-// wrong model is reported when it is used.
 func NewClaudeCode(ctx context.Context, model string) (*ClaudeCode, error) {
 	bin, err := exec.LookPath("claude")
 	if err != nil {
@@ -58,9 +52,8 @@ func (m *ClaudeCode) Simulated() bool { return false }
 
 func (m *ClaudeCode) command(ctx context.Context, args ...string) *exec.Cmd {
 	cmd := exec.CommandContext(ctx, m.bin, args...)
-	cmd.Dir = os.TempDir() // away from any project's CLAUDE.md
+	cmd.Dir = os.TempDir()
 	cmd.WaitDelay = 5 * time.Second
-	// With a key in the environment, Claude Code would charge it instead of using the session.
 	cmd.Env = slices.DeleteFunc(os.Environ(), func(v string) bool { return strings.HasPrefix(v, "ANTHROPIC_API_KEY=") })
 	return cmd
 }
@@ -77,7 +70,6 @@ func (m *ClaudeCode) Next(ctx context.Context, setup project.Setup, msgs []Messa
 		return Turn{}, ctx.Err()
 	}
 
-	// In a file, because a long prompt doesn't fit in an argument on Linux.
 	dir, err := os.MkdirTemp("", "tracebench-")
 	if err != nil {
 		return Turn{}, err
@@ -116,7 +108,6 @@ func (m *ClaudeCode) Next(ctx context.Context, setup project.Setup, msgs []Messa
 			Out        int `json:"output_tokens"`
 		}
 	}
-	// It explains its own failures in the JSON, even when it exits with an error.
 	if json.Unmarshal(data, &answer) != nil {
 		return Turn{}, unavailable{ModelError{fmt.Sprintf("Claude Code didn't answer: %s", cmp.Or(excerpt(stderr.Bytes()), fmt.Sprint(err)))}}
 	}

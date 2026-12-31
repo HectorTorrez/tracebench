@@ -11,8 +11,6 @@ import (
 	"tracebench/internal/project"
 )
 
-// fakeClaudeCode puts a claude command in the PATH that answers with each of the results in
-// turn, and keeps what it was asked.
 func fakeClaudeCode(t *testing.T, answers ...string) (dir string) {
 	t.Helper()
 	if runtime.GOOS == "windows" {
@@ -79,7 +77,6 @@ func TestClaudeCodeRun(t *testing.T) {
 }
 
 func TestClaudeCodeWithoutTools(t *testing.T) {
-	// Suggestions and the judge ask for JSON of their own, which must arrive untouched.
 	dir := fakeClaudeCode(t, claudeSays(`{"reply":"mine","tests":[]}`))
 	m, err := NewClaudeCode(t.Context(), "opus")
 	if err != nil {

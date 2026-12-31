@@ -7,7 +7,6 @@ const read = (): Theme => {
   return t === "light" || t === "dark" ? t : "system";
 };
 
-/** public/theme.js applies it to the page. */
 export function setTheme(to: Theme) {
   if (to === "system") localStorage.removeItem("theme");
   else localStorage.setItem("theme", to);

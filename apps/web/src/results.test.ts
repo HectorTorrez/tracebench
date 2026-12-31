@@ -1,7 +1,6 @@
 import { expect, test, vi } from "vitest";
 import type { Bench, CaseStats, TraceSummary, Version } from "./api";
 
-// The language is read when the module loads.
 vi.stubGlobal("localStorage", { getItem: () => "en" });
 vi.stubGlobal("document", { documentElement: {} });
 const { compareOutcome, isUnstable, outcome, repeatsOf, unstable, versionTotals } = await import("./results");

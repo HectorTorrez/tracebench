@@ -15,7 +15,7 @@ type attributes []struct {
 type anyValue struct {
 	String *string     `json:"stringValue"`
 	Bool   *bool       `json:"boolValue"`
-	Int    json.Number `json:"intValue"` // string or number, both are valid
+	Int    json.Number `json:"intValue"`
 	Double any         `json:"doubleValue"`
 	Bytes  *string     `json:"bytesValue"`
 	Array  *struct {
@@ -63,7 +63,7 @@ func readJSON(body []byte, add func(string, func() (span, error))) error {
 		ResourceSpans []struct {
 			Resource   json.RawMessage `json:"resource"`
 			ScopeSpans []struct {
-				Spans []json.RawMessage `json:"spans"` // read one by one, so a bad one stays alone
+				Spans []json.RawMessage `json:"spans"`
 			} `json:"scopeSpans"`
 		} `json:"resourceSpans"`
 	}
@@ -123,13 +123,11 @@ func parseJSON(raw json.RawMessage) (span, error) {
 	for _, e := range in.Events {
 		out.events = append(out.events, event{e.Name, e.Attributes.plain()})
 	}
-	// The JSON encoding uses the enum number; some exporters send its name.
 	code := fmt.Sprint(in.Status.Code)
 	out.failed = code == "2" || code == "STATUS_CODE_ERROR"
 	return out, nil
 }
 
-// text returns a string as it is and anything else as JSON.
 func text(v any) string {
 	switch v := v.(type) {
 	case nil:

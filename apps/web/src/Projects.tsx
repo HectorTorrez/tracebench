@@ -14,11 +14,9 @@ import { Loading } from "./Loading";
 import { matches } from "./text";
 import { tr, plural } from "./i18n";
 
-/** From how many projects a search is worth its place. */
 const MANY = 8;
 const GUIDE = "tracebench-guide-hidden";
 
-/** Opens a failed test of an example, which is where a prompt can be tried. */
 function useExample() {
   const router = useRouter();
   return useOpenExample({
@@ -36,11 +34,9 @@ export function ProjectsPage() {
   const isWorkspace = !!config?.workspace;
   const projects = useProjects();
   const ws = useProjectFiles(isWorkspace);
-  // In the address, so the palette can open it from any page.
   const adding = useSearch({ from: "/" }).create === true;
   const router = useRouter();
   const setAdding = (on: boolean) => {
-    // Creating a project leaves this page, and the dialog closing after that must not come back to it.
     if (router.state.location.pathname === "/") void router.navigate({ to: "/", search: on ? { create: true } : {}, replace: true, resetScroll: false });
   };
   const [search, setSearch] = useState("");
@@ -170,7 +166,6 @@ function NewProject({ onClose }: { onClose: () => void }) {
       const go = () => p.example
         ? router.navigate({ to: "/projects/$id", params: { id: p.id } })
         : router.navigate({ to: "/projects/$id/setup", params: { id: p.id }, search: { tab: "cases" } });
-      // Someone who closed this or left is doing something else.
       const waiting = open.current;
       toast.success(tr("Project created"), { description: p.name, action: waiting ? undefined : { label: tr("Open it"), onClick: () => void go() } });
       if (waiting) await go();

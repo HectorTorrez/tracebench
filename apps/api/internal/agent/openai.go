@@ -23,28 +23,22 @@ import (
 )
 
 const (
-	openAIPrefix = "openai/"
-	openAIURL    = "https://api.openai.com/v1"
-	// Models on a laptop can take minutes.
+	openAIPrefix    = "openai/"
+	openAIURL       = "https://api.openai.com/v1"
 	openAITimeout   = 10 * time.Minute
 	openAIRetries   = 4
 	maxRetryAfter   = time.Minute
 	maxOpenAIAnswer = 16 << 20
 )
 
-// OpenAI talks to any server with OpenAI's Chat Completions API, such as OpenAI itself,
-// Ollama, OpenRouter or vLLM.
 type OpenAI struct {
 	client           *http.Client
 	base, key, model string
 	host             string
-	wait             time.Duration // before the first retry
-	// Some models reject parallel_tool_calls instead of ignoring it.
-	noParallel atomic.Bool
+	wait             time.Duration
+	noParallel       atomic.Bool
 }
 
-// NewModel returns the model for a MODEL setting: empty is the simulated one. Credentials
-// come from the environment, and wrong ones fail here.
 func NewModel(ctx context.Context, name string) (Model, error) {
 	if name == "" {
 		return SimModel{}, nil
@@ -65,8 +59,6 @@ func NewModel(ctx context.Context, name string) (Model, error) {
 	return NewClaude(ctx, name)
 }
 
-// NewOpenAI checks that the server answers and takes the key, which is free. A local
-// server may need no key.
 func NewOpenAI(ctx context.Context, model, base, key string) (*OpenAI, error) {
 	base = strings.TrimRight(cmp.Or(base, openAIURL), "/")
 	u, err := url.Parse(base)
@@ -79,8 +71,6 @@ func NewOpenAI(ctx context.Context, model, base, key string) (*OpenAI, error) {
 	m := &OpenAI{client: &http.Client{Timeout: openAITimeout}, base: base, key: key, model: model, host: u.Host, wait: time.Second / 2}
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
-	// Not every server lists its models, or lists all of them, so only the key counts here.
-	// A wrong model is reported when it is used.
 	if _, err := m.send(ctx, http.MethodGet, "/models", nil); err != nil {
 		var status httpStatus
 		if !errors.As(err, &status) || status.code == 401 || status.code == 403 {
@@ -90,7 +80,6 @@ func NewOpenAI(ctx context.Context, model, base, key string) (*OpenAI, error) {
 	return m, nil
 }
 
-// Name says where the model runs, because the same name elsewhere can be another model.
 func (m *OpenAI) Name() string {
 	if m.base == openAIURL {
 		return openAIPrefix + m.model
@@ -110,8 +99,7 @@ type openAICall struct {
 	ID       string `json:"id"`
 	Type     string `json:"type"`
 	Function struct {
-		Name string `json:"name"`
-		// A JSON object inside a string, although some servers send the object itself.
+		Name      string          `json:"name"`
 		Arguments json.RawMessage `json:"arguments"`
 	} `json:"function"`
 }
@@ -128,7 +116,6 @@ type openAIAnswer struct {
 		Cost *float64 `json:"cost"`
 		BYOK bool     `json:"is_byok"`
 	} `json:"usage"`
-	// Some gateways answer 200 with an error inside.
 	Error json.RawMessage `json:"error"`
 }
 
@@ -137,7 +124,6 @@ func (m *OpenAI) Next(ctx context.Context, setup project.Setup, msgs []Message) 
 	if len(setup.Tools) > 0 {
 		body["tools"] = openAITools(setup.Tools)
 		if !m.noParallel.Load() {
-			// A Decision holds one call, so every step of a run can be replayed and forked.
 			body["parallel_tool_calls"] = false
 		}
 	}
@@ -165,8 +151,6 @@ func (m *OpenAI) Next(ctx context.Context, setup project.Setup, msgs []Message) 
 	}
 	t := Turn{Model: cmp.Or(answer.Model, m.model), LatencyMs: float64(time.Since(start).Microseconds()) / 1000,
 		TokensIn: answer.Usage.In, TokensOut: answer.Usage.Out, CostUnknown: true}
-	// OpenRouter says what it charged, in dollars. Elsewhere nobody does, and with a key of
-	// your own from another provider, that provider charges apart.
 	if c := answer.Usage.Cost; c != nil && !answer.Usage.BYOK && (m.host == "openrouter.ai" || strings.HasSuffix(m.host, ".openrouter.ai")) {
 		t.CostUSD, t.CostUnknown = *c, false
 	}
@@ -177,8 +161,8 @@ func (t *Turn) readChoice(raw json.RawMessage, finish string) error {
 	var msg struct {
 		Content   json.RawMessage
 		Refusal   string
-		Reasoning json.RawMessage // OpenRouter and Ollama
-		Deep      json.RawMessage `json:"reasoning_content"` // DeepSeek and vLLM
+		Reasoning json.RawMessage
+		Deep      json.RawMessage `json:"reasoning_content"`
 		ToolCalls []openAICall    `json:"tool_calls"`
 	}
 	if json.Unmarshal(raw, &msg) != nil {
@@ -205,8 +189,6 @@ func (t *Turn) readChoice(raw json.RawMessage, finish string) error {
 		}
 		return CaseError{fmt.Sprintf("the model stopped early (%s)", finish)}
 	case len(msg.ToolCalls) > 1:
-		// parallel_tool_calls is off, but some servers ignore it. Running only the first call
-		// would hide the others from the checks.
 		return CaseError{severalCalls}
 	case len(msg.ToolCalls) == 1:
 		f := msg.ToolCalls[0].Function
@@ -225,13 +207,10 @@ func (t *Turn) readChoice(raw json.RawMessage, finish string) error {
 		t.Reply = text
 	}
 	t.Thought = strings.Join(thought, "\n\n")
-	// Reasoning models expect their own fields back, so the message returns as it came.
 	t.native = raw
 	return nil
 }
 
-// callArgs reads the arguments of a call: an object, or the same inside a string. A call
-// without arguments may have neither.
 func callArgs(raw json.RawMessage) (map[string]any, bool) {
 	var text string
 	if json.Unmarshal(raw, &text) == nil {
@@ -242,7 +221,7 @@ func callArgs(raw json.RawMessage) (map[string]any, bool) {
 		return args, true
 	}
 	err := decode(string(raw), &args)
-	if args == nil { // null
+	if args == nil {
 		args = map[string]any{}
 	}
 	return args, err == nil
@@ -255,7 +234,7 @@ func openAIMessages(msgs []Message) []any {
 		switch m.Role {
 		case "tool":
 			text := m.Content
-			if m.Error { // there is no field for this
+			if m.Error {
 				text = strings.TrimSpace("Error: " + text)
 			}
 			out = append(out, openAIMessage{Role: "tool", Content: &text, ToolCallID: callID})
@@ -271,10 +250,9 @@ func openAIMessages(msgs []Message) []any {
 				out = append(out, native)
 				continue
 			}
-			// Either an inherited fork tool call, or a plain assistant turn from multi-turn history.
 			var d Decision
 			if decode(m.Content, &d) == nil && d.Call != nil {
-				callID = fmt.Sprintf("replay%03d", i) // nine letters and digits, which Mistral demands
+				callID = fmt.Sprintf("replay%03d", i)
 				call := openAICall{ID: callID, Type: "function"}
 				call.Function.Name = d.Call.Name
 				args := "{}"
@@ -310,16 +288,14 @@ func openAITools(tools []project.Tool) []any {
 	return out
 }
 
-// httpStatus is an answer that isn't a success.
 type httpStatus struct {
 	code int
-	msg  string // what the server says
-	kind string // its code for the error
+	msg  string
+	kind string
 }
 
 func (e httpStatus) Error() string { return fmt.Sprintf("%d: %s", e.code, e.msg) }
 
-// openAIError reads the error of a response and, when it has one, its status code.
 func openAIError(data json.RawMessage) (msg string, code int) {
 	var e struct {
 		Message string
@@ -335,7 +311,6 @@ func openAIError(data json.RawMessage) (msg string, code int) {
 	return e.Message, code
 }
 
-// send makes a request and tries again when that can help.
 func (m *OpenAI) send(ctx context.Context, method, path string, body any) ([]byte, error) {
 	for try := 0; ; try++ {
 		data, wait, err := m.once(ctx, method, path, body)
@@ -345,7 +320,7 @@ func (m *OpenAI) send(ctx context.Context, method, path string, body any) ([]byt
 		var status httpStatus
 		var timeout net.Error
 		if errors.Is(err, syscall.ECONNREFUSED) || errors.As(err, &timeout) && timeout.Timeout() {
-			return nil, err // nothing is running there, or it would take as long again
+			return nil, err
 		}
 		if errors.As(err, &status) && (status.code != 408 && status.code != 409 && status.code != 429 && status.code < 500 ||
 			status.kind == "insufficient_quota") || try == openAIRetries || wait > maxRetryAfter {
@@ -353,7 +328,7 @@ func (m *OpenAI) send(ctx context.Context, method, path string, body any) ([]byt
 		}
 		if wait == 0 {
 			wait = m.wait << try
-			wait += rand.N(wait/4 + 1) // the cases of a version start together
+			wait += rand.N(wait/4 + 1)
 		}
 		select {
 		case <-ctx.Done():
@@ -389,8 +364,8 @@ func (m *OpenAI) once(ctx context.Context, method, path string, body any) (data 
 	e := httpStatus{code: res.StatusCode}
 	var in struct {
 		Error   json.RawMessage
-		Message string // vLLM
-		Detail  string // FastAPI
+		Message string
+		Detail  string
 	}
 	_ = json.Unmarshal(data, &in)
 	e.msg, _ = openAIError(in.Error)
@@ -401,7 +376,6 @@ func (m *OpenAI) once(ctx context.Context, method, path string, body any) (data 
 	return nil, retryAfter(res.Header.Get("Retry-After")), e
 }
 
-// retryAfter reads both forms of the header: seconds and a date.
 func retryAfter(v string) time.Duration {
 	if s, err := strconv.ParseFloat(v, 64); err == nil && s > 0 && s < 1e6 {
 		return time.Duration(s * float64(time.Second))
@@ -412,7 +386,6 @@ func retryAfter(v string) time.Duration {
 	return 0
 }
 
-// explain turns a failed request into an error that is useful to show.
 func (m *OpenAI) explain(err error) error {
 	if errors.Is(err, context.Canceled) {
 		return err
@@ -421,7 +394,7 @@ func (m *OpenAI) explain(err error) error {
 	if !errors.As(err, &e) {
 		var ue *url.Error
 		if errors.As(err, &ue) {
-			err = ue.Err // the rest repeats the address
+			err = ue.Err
 		}
 		return unavailable{ModelError{fmt.Sprintf("couldn't reach the model at %s: %v", m.host, err)}}
 	}

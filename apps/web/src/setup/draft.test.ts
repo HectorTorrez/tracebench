@@ -24,7 +24,7 @@ test("renaming a tool renames it in its checks, and only there", () => {
   const next = renameTool(d, d.tools[0]!.key, "pay_back");
   expect(next.tools.map((t) => t.name)).toEqual(["pay_back", "lookup"]);
   expect(next.cases.map((c) => c.checks.map((k) => k.tool))).toEqual([["pay_back", undefined, "lookup"], ["pay_back"], [undefined]]);
-  expect(next.cases[2]).toBe(d.cases[2]); // untouched, so its row isn't drawn again
+  expect(next.cases[2]).toBe(d.cases[2]);
 });
 
 test("renaming a parameter updates the responses and checks of its tool only", () => {
@@ -56,7 +56,6 @@ test("removing a tool takes its checks, and undo puts both back in their place",
 test("undo keeps what changed after the removal", () => {
   const d = draft();
   const { draft: next, undo } = removeTool(d, d.tools[0]!.key);
-  // Meanwhile another tool took the name and a test went away.
   const later = removeCase(renameTool(next, next.tools[0]!.key, "refund"), "b").draft;
   const back = undo(later);
   expect(back.tools.map((t) => t.name)).toEqual(["refund_2", "refund"]);
@@ -79,7 +78,6 @@ test("suggested tests bring their responses, without changing what the others ge
     responses: [{ tool: "refund", when: { amount }, result, error: false }], why: "",
   });
   const next = addSuggested(d, [suggested("90", "new"), suggested("64", "other"), suggested("90", "late")]);
-  // Before the one that answers anything, and the ones there stay as they were.
   expect(tool(next, "refund").responses.map((r) => [r.when, r.result])).toEqual([[{ amount: "64" }, "ok"], [{ amount: "90" }, "new"], [{}, "no"]]);
   expect(tool(next, "lookup")).toBe(tool(d, "lookup"));
   expect(new Set(next.cases.map((c) => c.id)).size).toBe(6);

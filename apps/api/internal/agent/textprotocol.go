@@ -6,9 +6,6 @@ import (
 	"strings"
 )
 
-// The command-line agents people already have, such as Claude Code and Codex, take text and
-// give text. This is how TraceBench's own tools go through them.
-
 const textProtocol = `
 
 You have these tools, as JSON:
@@ -19,8 +16,6 @@ Always answer with a single JSON object and nothing else:
 - to reply to the user: {"reply": "..."}
 Use one tool at a time. Its result comes in the next message.`
 
-// readProtocol turns the JSON that textProtocol asks for into a decision. Text
-// without it is what the model says to the user.
 func (t *Turn) readProtocol() error {
 	var in struct {
 		Tool  string          `json:"tool"`
@@ -32,7 +27,6 @@ func (t *Turn) readProtocol() error {
 		return nil
 	}
 	if err := decode(t.Reply[from:to+1], &in); err != nil {
-		// Two objects are two calls. Running one would hide the other from the checks.
 		if strings.HasPrefix(t.Reply[from:], `{"tool"`) {
 			return CaseError{"the model asked for a tool in a way TraceBench can't read"}
 		}
@@ -52,8 +46,6 @@ func (t *Turn) readProtocol() error {
 	return nil
 }
 
-// conversationText writes the conversation as one text, with earlier decisions in the same
-// format the model must answer in.
 func conversationText(msgs []Message, tools bool) string {
 	if len(msgs) == 1 && !tools {
 		return msgs[0].Content

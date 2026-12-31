@@ -105,7 +105,6 @@ func TestRemoteFailures(t *testing.T) {
 		srv.Close()
 	}
 
-	// An agent that goes away loses only the cases that come after.
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte(`{"reply":"ok"}`)) }))
 	ctx, r := WithBatch(t.Context()), NewRemote(false)
 	if _, err := r.Run(ctx, "", "p", remoteSetup(srv.URL)); err != nil {

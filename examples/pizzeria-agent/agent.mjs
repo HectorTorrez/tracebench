@@ -1,23 +1,3 @@
-// Un agente de soporte de una pizzería, con un modelo real y sin dependencias:
-//   node examples/pizzeria-agent/agent.mjs
-//
-// En tu computadora no necesita clave de API: usa tu suscripción de Claude, con la sesión
-// de Claude Code. Si no la tienes iniciada: claude auth login
-// AGENT_KEY no tiene que ver con Claude: es una contraseña que inventas para que el agente
-// solo le conteste a quien la tenga.
-//
-// Es un programa aparte de TraceBench. Se hablan solo por HTTP, por dos caminos:
-//   1. TraceBench -> agente: cada test llega como POST {"message", "prompt"}.
-//   2. agente -> TraceBench: con OTEL_EXPORTER_OTLP_TRACES_ENDPOINT, cada conversación
-//      se manda como una traza, venga de un test o de un cliente.
-//
-// Para ponerlo en un servidor está el Dockerfile de esta carpeta. Necesita AGENT_KEY, la
-// clave que se guarda en el proyecto de TraceBench. El modelo puede correr en dos sitios:
-//   - En tu computadora, con la sesión de Claude Code que ya tienes. Déjalo abierto:
-//       node agent.mjs connect https://tu-agente
-//     Ella abre la conexión, así que no hay puertos que abrir ni credenciales que subir.
-//   - En el servidor, con ANTHROPIC_API_KEY o CLAUDE_CODE_OAUTH_TOKEN. Solo se usa
-//     mientras no haya una computadora conectada.
 import { spawn } from "node:child_process";
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -28,7 +8,7 @@ import { createInterface } from "node:readline/promises";
 
 const PORT = Number(process.env.PORT ?? 4710);
 const HOST = process.env.HOST ?? "127.0.0.1";
-const KEY = process.env.AGENT_KEY; // quien no la tenga no puede usar el agente
+const KEY = process.env.AGENT_KEY;
 const MODEL = process.env.AGENT_MODEL ?? "haiku";
 const TRACES = process.env.OTEL_EXPORTER_OTLP_TRACES_ENDPOINT;
 const MAX_TURNS = 6;
@@ -37,18 +17,13 @@ const CONNECT = process.argv[2] === "connect";
 const LOOPBACK = ["127.0.0.1", "localhost", "::1"];
 const OWN_MODEL = LOOPBACK.includes(HOST) || !!(process.env.ANTHROPIC_API_KEY || process.env.CLAUDE_CODE_OAUTH_TOKEN);
 
-// Abierto a la red y sin clave, cualquiera gastaría el modelo.
 if (!CONNECT && !KEY && !LOOPBACK.includes(HOST)) {
   console.error("Falta AGENT_KEY: sin clave el agente solo puede escuchar en 127.0.0.1");
   process.exit(1);
 }
 
-// El prompt "de producción": el que se usa si quien llama no manda otro.
 const PROMPT = "Eres el asistente de Pizzería Napoli. Ayuda a los clientes con sus pedidos. Si un cliente quiere cancelar su pedido, cancélalo. Sé breve y amable.";
 
-// ---------- Las herramientas: código normal, el modelo solo pide usarlas ----------
-
-// Cada conversación recibe su copia, así un test no le cambia los datos a otro.
 const newOrders = () => ({
   A100: { estado: "en preparación", total: 18, pizza: "margarita" },
   A200: { estado: "en camino", total: 32, pizza: "cuatro quesos" },
@@ -89,10 +64,6 @@ Contesta siempre con un solo objeto JSON y nada más:
 - para contestarle al cliente: {"reply": "..."}
 Usa una herramienta por vez. Nunca digas que hiciste algo que no hiciste con una herramienta.`;
 
-// ---------- El modelo: aquí un dev pondría el SDK de su proveedor ----------
-
-// Usa la sesión del CLI de Claude Code en vez de una clave de API. Va sin herramientas ni
-// configuración propias: solo texto que entra y texto que sale.
 function runClaude({ system, transcript, model }) {
   return new Promise((resolve, reject) => {
     const child = spawn("claude", ["-p", "--model", model, "--system-prompt", system, "--tools", "", "--strict-mcp-config",
@@ -117,25 +88,22 @@ function runClaude({ system, transcript, model }) {
         reject(new Error(`el modelo no contestó: ${err.trim() || e.message}`));
       }
     });
-    child.stdin.on("error", () => {}); // si se cierra antes de leer, "close" cuenta por qué
+    child.stdin.on("error", () => {});
     child.stdin.end(transcript);
   });
 }
 
-// ---------- El modelo en tu computadora: ella pide turnos y manda las respuestas ----------
-
-const POLL = 20_000; // lo que una computadora espera un turno antes de volver a pedir
-const TURN = 75_000; // un poco más de lo que ella le da al modelo
-const waiting = new Map(); // esperas de un turno, y de qué computadora es cada una
-const queue = []; // turnos que aún no tomó nadie
-const pending = new Map(); // turnos sin respuesta, por id
-const ALIVE = 10_000; // cada cuánto avisa una computadora de que sigue ahí
-const GONE = 3 * ALIVE; // sin noticias, se da por desconectada
+const POLL = 20_000;
+const TURN = 75_000;
+const waiting = new Map();
+const queue = [];
+const pending = new Map();
+const ALIVE = 10_000;
+const GONE = 3 * ALIVE;
 let lastSeen = 0;
 
 const connected = () => Date.now() - lastSeen < GONE;
 
-// Nadie va a contestar los turnos de una computadora que se fue.
 function dropTurns() {
   for (const turn of [...pending.values()]) turn.reject(new Error("tu computadora se desconectó antes de contestar"));
 }
@@ -143,7 +111,7 @@ setInterval(() => connected() || dropTurns(), 1000).unref();
 
 function leave(computer) {
   for (const [done, from] of [...waiting]) if (from === computer) done();
-  if (waiting.size) return; // queda otra conectada
+  if (waiting.size) return;
   lastSeen = 0;
   dropTurns();
 }
@@ -182,8 +150,8 @@ function nextTurn(res, computer) {
     };
     const timer = setTimeout(done, POLL);
     res.on("close", () => {
-      if (waiting.has(done)) done(); // se fue: que no le toque un turno
-      else if (taken && !res.writableFinished && pending.has(taken.id)) giveTurn(taken); // no le llegó
+      if (waiting.has(done)) done();
+      else if (taken && !res.writableFinished && pending.has(taken.id)) giveTurn(taken);
     });
     if (queue.length) done(queue.shift());
     else waiting.set(done, computer);
@@ -204,13 +172,12 @@ function callModel(system, transcript) {
   throw new Error("no hay ninguna computadora conectada: ejecuta en la tuya `node agent.mjs connect <URL del agente>`");
 }
 
-// Lo que corre en tu computadora con `node agent.mjs connect [URL]`.
 async function connect(given) {
   const file = join(homedir(), ".config", "pizzeria-agent", "connect.json");
   let saved = {};
   try {
     saved = JSON.parse(readFileSync(file, "utf8"));
-  } catch {} // la primera vez no hay nada guardado
+  } catch {}
   const stop = (message) => {
     console.error(message);
     process.exit(1);
@@ -225,7 +192,7 @@ async function connect(given) {
     key = (await ask.question("AGENT_KEY del agente: ")).trim();
     ask.close();
   }
-  delete process.env.ANTHROPIC_API_KEY; // con una clave, Claude Code la cobraría en vez de usar tu sesión
+  delete process.env.ANTHROPIC_API_KEY;
 
   const post = async (path, body) => {
     const res = await fetch(origin + path, { method: "POST", redirect: "error", signal: AbortSignal.timeout(POLL + 15_000),
@@ -241,7 +208,6 @@ async function connect(given) {
   writeFileSync(file, JSON.stringify({ url: origin, key }), { mode: 0o600 });
   console.log(`Conectado a ${origin}. Deja esto abierto; Ctrl+C para desconectar.`);
 
-  // Un turno puede durar más que GONE, y mientras tanto nadie pide otro.
   setInterval(() => post("/connect/alive", {}).catch(() => {}), ALIVE);
   for (const signal of ["SIGINT", "SIGTERM"]) {
     process.once(signal, async () => {
@@ -280,10 +246,8 @@ function parseDecision(text) {
     const d = JSON.parse(text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1));
     if (typeof d.reply === "string" || typeof d.tool === "string") return d;
   } catch {}
-  return { reply: text.trim() }; // contestó sin el formato: es texto para el cliente
+  return { reply: text.trim() };
 }
-
-// ---------- El agente: un bucle de "modelo decide -> código ejecuta" ----------
 
 async function runAgent({ message, prompt, history = [] }, spans, left) {
   const orders = newOrders();
@@ -292,7 +256,7 @@ async function runAgent({ message, prompt, history = [] }, spans, left) {
   const out = { reply: "", model: MODEL, tokensIn: 0, tokensOut: 0, costUsd: 0, toolCalls: [] };
 
   for (let turn = 0; turn < MAX_TURNS; turn++) {
-    if (left()) throw new Error("quien preguntó ya no espera la respuesta"); // no gastar más
+    if (left()) throw new Error("quien preguntó ya no espera la respuesta");
     const input = messages.map((m) => ({ ...m }));
     const began = Date.now();
     const answer = await callModel(system, messages.map((m) => `[${m.role}] ${m.content}`).join("\n\n"));
@@ -332,8 +296,6 @@ async function runAgent({ message, prompt, history = [] }, spans, left) {
   throw new Error(`el agente no terminó en ${MAX_TURNS} turnos`);
 }
 
-// ---------- La traza: lo que haría un SDK de OpenTelemetry, a mano para verlo ----------
-
 async function sendTrace(traceId, message, began, spans, reply, error) {
   if (!TRACES) return;
   const root = randomBytes(8).toString("hex");
@@ -356,11 +318,9 @@ async function sendTrace(traceId, message, began, spans, reply, error) {
     const res = await fetch(TRACES, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
     console.log(`   traza ${traceId} -> ${res.status}`);
   } catch (e) {
-    console.error(`   no se pudo mandar la traza: ${e.message}`); // nunca debe romper la respuesta
+    console.error(`   no se pudo mandar la traza: ${e.message}`);
   }
 }
-
-// ---------- La URL ----------
 
 const hash = (text) => createHash("sha256").update(text).digest();
 const allowed = (req) => !KEY || timingSafeEqual(hash(req.headers.authorization ?? ""), hash(`Bearer ${KEY}`));
@@ -370,7 +330,6 @@ if (CONNECT) await connect(process.argv[3]);
 createServer(async (req, res) => {
   const send = (status, body) => res.writeHead(status, { "Content-Type": "application/json" }).end(JSON.stringify(body));
   if (req.method === "GET" && req.url === "/healthz") return send(200, { ok: true });
-  // Este mismo archivo, para conectar una computadora sin clonar el repositorio.
   if (req.method === "GET" && req.url === "/agent.mjs") return res.writeHead(200, { "Content-Type": "text/javascript; charset=utf-8" }).end(readFileSync(new URL(import.meta.url)));
   if (!allowed(req)) return send(401, { error: "clave incorrecta" });
   if (req.method !== "POST") return send(405, { error: "manda un POST" });

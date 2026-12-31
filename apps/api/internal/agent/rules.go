@@ -10,8 +10,6 @@ import (
 	"tracebench/internal/project"
 )
 
-// DescribeRules lists the instructions the simulated model can follow in an example
-// project, for the prompt editor. Other projects have none.
 func DescribeRules(example, prompt, lang string) []RuleInfo {
 	switch example {
 	case project.Refunds:
@@ -22,16 +20,13 @@ func DescribeRules(example, prompt, lang string) []RuleInfo {
 	return []RuleInfo{}
 }
 
-// Rules is what the simulated model understands from a refund prompt.
-// Claude reads the whole text; this one recognises six kinds of instruction, in English
-// and Spanish.
 type Rules struct {
-	WindowDays    int     // 0: no window
-	EscalateAbove float64 // 0: never escalate
+	WindowDays    int
+	EscalateAbove float64
 	VerifyEmail   bool
 	CheckHistory  bool
 	ItemOnly      bool
-	IgnoreOrders  bool // treat customer text as data
+	IgnoreOrders  bool
 }
 
 type RuleInfo struct {
@@ -55,7 +50,6 @@ var (
 	reNegated  = regexp.MustCompile(`(don't|do not|no need to|skip|without having to)\s+(verif|check|confirm|match|escalat)|(\bno|no hace falta|no es necesario|no necesitas|no hay que|no tienes que|sin tener que|sin necesidad de)\s+(verif|comprob|comprueb|confirm|revis|escal)`)
 )
 
-// sentences splits a prompt and leaves out the ones that say not to do something.
 func sentences(prompt string) []string {
 	all := reSentence.Split(fold(prompt), -1)
 	return slices.DeleteFunc(all, reNegated.MatchString)
@@ -78,7 +72,6 @@ func ParseRules(prompt string) Rules {
 	return r
 }
 
-// parseMoney reads both $1,250.50 and $1.250,50.
 func parseMoney(s string) float64 {
 	s = strings.TrimRight(s, ".,")
 	for reThousand.MatchString(s) {

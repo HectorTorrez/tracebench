@@ -23,7 +23,6 @@ import (
 	"tracebench/internal/trace"
 )
 
-// receive decodes an export and passes it through a database, as the server does.
 func receive(t *testing.T, body []byte, protobuf bool) []*trace.Trace {
 	t.Helper()
 	export, err := otlp.Decode(body, protobuf)
@@ -81,10 +80,6 @@ const (
 	gaps     = "Some tool calls came without their arguments or their answer. Complete them in the project's tools."
 )
 
-// The files are exports of real SDKs against a fake model, all of the same run: a
-// question, one get_forecast call and a reply. Only their resource attributes and local
-// paths were removed. "Bare" runs have no span around the model calls, so each call is
-// its own trace. The one called handmade was written from the documentation.
 func TestCaptures(t *testing.T) {
 	type summary struct{ kinds, message, prompt, tools, reply, tokens, notes string }
 	forecast := `get_forecast (Rain chance) {"city":"Lima"} = {"city":"Lima","rain_chance":5} error=false`
@@ -173,7 +168,6 @@ func TestExceptionsStayVisible(t *testing.T) {
 	}
 }
 
-// sp writes a span the short way: attributes as a map, times in ms.
 type sp struct {
 	id, parent, name string
 	start, end       int
@@ -213,7 +207,6 @@ func export(spans ...sp) []byte {
 	return b
 }
 
-// These follow the documentation or source of each project: there was no capture.
 func TestDocumentedFormats(t *testing.T) {
 	forecast := `get_forecast (get forecast) {"city":"Lima"} = rainy error=false`
 	described := strings.Replace(forecast, "get forecast", "Rain chance", 1)
@@ -258,7 +251,6 @@ func TestDocumentedFormats(t *testing.T) {
 				"ai.response.toolCalls": `[{"toolCallType":"function","toolCallId":"c1","toolName":"get_forecast","args":"{\"city\":\"Lima\"}"}]`}},
 			{id: "3", parent: "1", name: "ai.toolCall", start: 10, end: 19, attrs: map[string]any{"ai.operationId": "ai.toolCall", "ai.toolCall.name": "get_forecast", "ai.toolCall.id": "c1", "ai.toolCall.args": `{"city":"Lima"}`, "ai.toolCall.result": `"rainy"`}},
 		}, "agent llm tool", question, prompt, forecast, "", "50/9"},
-		// LangChain sends a tool's input as Python text, but the model's call has it as JSON.
 		"OpenInference for LangChain": {[]sp{
 			{id: "1", name: "LangGraph", end: 90, attrs: map[string]any{"openinference.span.kind": "CHAIN", "input.value": `{"messages":[["user","something else"]]}`}},
 			{id: "2", parent: "1", name: "ChatOpenAI", start: 1, end: 9, attrs: map[string]any{"openinference.span.kind": "LLM", "llm.token_count.prompt": 50, "llm.token_count.completion": 9,
@@ -300,7 +292,6 @@ func TestDocumentedFormats(t *testing.T) {
 	}
 }
 
-// Millisecond clocks make a tool and the model call after it start together.
 func TestOrderOnTies(t *testing.T) {
 	tr := receive(t, export(
 		sp{id: "a4", parent: "a1", name: "reply", start: 5, end: 9},
@@ -335,7 +326,7 @@ func TestBadSpansStayAlone(t *testing.T) {
 	}
 
 	pb, _ := proto.Marshal(&tracepb.Span{TraceId: []byte{0xab}, SpanId: []byte{1}, Name: "good", EndTimeUnixNano: 7_000_000})
-	bad := []byte{0x2a, 1, 0xff} // a name that isn't UTF-8
+	bad := []byte{0x2a, 1, 0xff}
 	list := append(append([]byte{0x12, byte(len(pb))}, pb...), append([]byte{0x12, byte(len(bad))}, bad...)...)
 	list = append([]byte{0x12, byte(len(list))}, list...)
 	got, err = otlp.Decode(append([]byte{0x0a, byte(len(list))}, list...), true)
@@ -393,7 +384,6 @@ func TestEveryKindOfValue(t *testing.T) {
 	}
 }
 
-// 8 MB of empty spans is a few KB with gzip. It used to allocate over 2 GB.
 func TestManySpans(t *testing.T) {
 	empty := `{"resourceSpans":[{"scopeSpans":[{"spans":[` + strings.Repeat(`{},`, 2_700_000) + `{}]}]}]}`
 	var before, after runtime.MemStats

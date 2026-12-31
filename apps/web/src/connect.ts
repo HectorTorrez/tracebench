@@ -1,4 +1,3 @@
-/** Complete programs that send a trace here, to run as they are or to take the setup from. */
 export type Example = { id: string; label: string; install: string; env: string[]; file: string; run: string; code: string };
 
 const python = (imports: string, setup: string, call: string) => `${imports}
@@ -40,7 +39,6 @@ export const EXAMPLES: Example[] = [
     id: "anthropic",
     label: "Anthropic (Python)",
     install: "pip install --upgrade anthropic opentelemetry-sdk opentelemetry-exporter-otlp-proto-http",
-    // The SDK makes its own spans, without the messages unless it is asked for them.
     env: ["ANTHROPIC_API_KEY=sk-ant-...", "ANTHROPIC_OPEN_TELEMETRY_TRACES_CONTENT_MODE=content"],
     file: "agent.py",
     run: "python agent.py",
@@ -90,11 +88,8 @@ const exported = (lines: string[]) => lines.map((line) => {
   return `export ${line.slice(0, at)}"${line.slice(at)}"`;
 });
 
-/** What to paste in a terminal before the program: its packages and its variables. */
 export const terminal = (example: Example, env: string) => [example.install, ...exported([...env.split("\n"), ...example.env])].join("\n");
 
-/** Claude Code sends its own traces, with the session of a plan and no API key. It leaves
- * out what was said and done unless it is asked for them. */
 export const claudeCode = (env: string) => exported([
   "CLAUDE_CODE_ENABLE_TELEMETRY=1", "CLAUDE_CODE_ENHANCED_TELEMETRY_BETA=1", "OTEL_TRACES_EXPORTER=otlp",
   ...env.split("\n"),

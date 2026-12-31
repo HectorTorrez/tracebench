@@ -14,7 +14,6 @@ import { HowToRun } from "./setup/HowToRun";
 import { Field, Modal, Picker } from "./ui";
 import { tr, fromServer, plural } from "./i18n";
 
-/** Turns a received trace into a test of a project. */
 export function NewCase({ traceId, onClose }: { traceId: string; onClose: () => void }) {
   const draft = useCaseDraft(traceId);
   return (
@@ -50,13 +49,11 @@ function Form({ traceId, draft, onClose }: { traceId: string; draft: CaseDraft; 
 
   const pick = (id: string) => {
     setProjectId(id);
-    // Checks may use a tool that only the other project has.
     setChecks((list) => list.filter((k) => !k.tool || draft.tools.some((t) => t.name === k.tool)));
   };
   const create = useAddCase(traceId, {
     onSuccess: async (p) => {
       const see = () => router.navigate({ to: "/projects/$id", params: { id: p.id } });
-      // Someone who closed this meanwhile stays where they are.
       const here = shown.current;
       toast.success(tr("Test created"), { description: title, action: here ? undefined : { label: tr("Open project"), onClick: () => void see() } });
       if (here) await see();

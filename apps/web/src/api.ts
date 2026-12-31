@@ -15,7 +15,6 @@ export type Span = {
   tokensIn: number;
   tokensOut: number;
   costUsd: number;
-  /** The model has no known price, so costUsd falls short. */
   costUnknown?: boolean;
   attrs?: Record<string, string>;
   inherited?: boolean;
@@ -39,7 +38,6 @@ export type TraceSummary = {
   tokensIn: number;
   tokensOut: number;
   costUsd: number;
-  /** The model has no known price, so costUsd falls short. */
   costUnknown?: boolean;
   spanCount: number;
   status: "ok" | "error";
@@ -65,17 +63,14 @@ export type CheckKind =
 export type CheckDef = { kind: CheckKind; tool?: string; before?: string; args?: Record<string, string>; text?: string; max?: number };
 export type ChatMessage = { role: "user" | "assistant"; content: string };
 export type Case = { id: string; title: string; history?: ChatMessage[]; message: string; expect: string; checks: CheckDef[]; traceId?: string };
-/** `revision` grows each time its settings are saved, so an old copy can't replace a newer one. */
 export type Project = { id: string; name: string; example?: string; prompt: string; tools: Tool[]; cases: Case[]; agentUrl?: string; revision?: number };
 export type WorkspaceError = { file: string; error: string };
 export type WorkspaceInfo = { root: string; name: string; errors?: WorkspaceError[] };
 export type TeamMember = { userId: string; login: string; role: "owner" | "member"; joinedAt: number };
 export type Team = { id: string; name: string; slug: string; role: "owner" | "member"; model?: string; createdAt: number; members?: TeamMember[] };
 export type APIToken = { id: string; name: string; createdAt: number; createdBy?: string };
-/** A link in the list where they are revoked. `name` is of the run, or of the version's project. */
 export type SharedItem = { token: string; kind: "trace" | "version"; targetId: string; projectId?: string; createdAt: number; createdBy?: string; name: string; version?: number };
 export type TriedAgent = { ok: boolean; reply: string; tools: string[]; durationMs: number };
-/** A project as a file, the same the command line reads. */
 export type ProjectFile = { version: 1; name: string; example?: string; prompt: string; agentUrl?: string; tools: Tool[]; cases: Case[] };
 export type TraceFilter = { source?: "otlp" | "demo"; search?: string; status?: "failed" | "ok"; project?: string; before?: number; limit?: number };
 export type ShareLink = { token: string; kind: "trace" | "version"; targetId: string; projectId?: string; url: string };
@@ -99,26 +94,20 @@ export type Config = {
   simulated: boolean;
   examples: { id: string; name: string }[];
   accounts: boolean;
-  /** Set when running `tracebench dev` synced to project files on disk. */
   workspace?: WorkspaceInfo;
-  /** Only with accounts, once signed in. An empty model is the simulated one. */
   user?: { login: string; model: string };
   teams?: Team[];
   activeTeam?: Team;
   models?: string[];
 };
-/** The computer that runs models with the person's own Claude or ChatGPT plan. */
 export type Computer = {
   connected: boolean;
   name?: string;
   models: string[];
-  /** Whether this server gives the tracebench command to install. */
   installer: boolean;
 };
-/** What a received trace says about its run. */
 export type CaseDraft = { title: string; history?: ChatMessage[]; message: string; prompt: string; tools: Tool[]; notes: string[] };
 
-/** What a run used, kept as it was even if the project changes later. */
 export type Setup = { example?: string; tools: Tool[]; case: Case; agentUrl?: string };
 export type Trace = TraceSummary & { spans: Span[]; setup?: Setup };
 export type Attempt = { id: string; pass: boolean; failed?: Check };
@@ -145,10 +134,6 @@ export type PublicShare =
     version: Version;
     keys: Record<string, string>;
   };
-/**
- * `keys` has the current setup key of each case. A result with another key is outdated.
- * `origins` has the received trace behind a case, scored with its checks.
- */
 export type Bench = {
   project: Project;
   versions: Version[];
@@ -159,21 +144,16 @@ export type Bench = {
   promptFile?: string;
   running?: Running;
 };
-/** A run in progress. Old servers don't report it. */
 export type Running = { text: string; startedAt: number; done: number; total: number; repeats?: number };
-/** A test a model proposes, with the mock responses it needs. Nothing of it is saved. */
 export type Suggestion = { case: Case; responses: ({ tool: string } & Response)[]; why: string; rule?: string; question?: string };
 export type Rule = { id: string; label: string; detected: boolean; suggest: string };
 
-/** An answer of the server that isn't a success. Without a status, there was no answer. */
 export class ApiError extends Error {
-  /** `reason` is the message as the server wrote it, before translating it. */
   constructor(message: string, readonly status: number, readonly reason = "") {
     super(message);
   }
 }
 
-/** Whether this page was opened with a session. */
 let signedIn = false;
 
 async function request<T>(path: string, body?: unknown, method = "POST", signal?: AbortSignal): Promise<T> {
@@ -187,8 +167,6 @@ async function request<T>(path: string, body?: unknown, method = "POST", signal?
     throw new Error(tr("Couldn't reach the server. Check that TraceBench is running."));
   });
   const data = await res.json().catch(() => null);
-  // The session ended, and the page after reloading is the sign-in one. Without a session that
-  // page is already coming, and reloading would never end: routes ask for their data first.
   if (res.status === 401 && signedIn) location.reload();
   if (!res.ok) throw new ApiError(data?.error ? fromServer(data.error) : tr("The server answered {0}", res.status), res.status, data?.error);
   return data as T;
@@ -196,7 +174,6 @@ async function request<T>(path: string, body?: unknown, method = "POST", signal?
 
 const at = (id: string) => `/api/projects/${encodeURIComponent(id)}`;
 
-/** The requests themselves. Only `data/` uses them, so that every write refreshes what it changes. */
 export const api = {
   config: async () => {
     const config = await request<Config>("/api/config");
@@ -261,15 +238,12 @@ export const api = {
   publicShare: (token: string, run?: string) => request<PublicShare>(`/api/share/${encodeURIComponent(token)}${run ? `/traces/${encodeURIComponent(run)}` : ""}`),
 };
 
-/** The settings an OpenTelemetry SDK needs to send traces here. */
 export const traceEnv = (key?: string) => [
   `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT=${location.origin}/v1/traces`,
   "OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf",
   ...(key ? [`OTEL_EXPORTER_OTLP_HEADERS=Authorization=Bearer%20${key}`] : []),
 ].join("\n");
 
-/** Prompts being edited, by project or by the run they start from, so they survive a visit
- * to another page or a reload. */
 export const drafts = {
   get: (id: string) => sessionStorage.getItem(`draft:${id}`),
   set: (id: string, text: string) => sessionStorage.setItem(`draft:${id}`, text),
@@ -277,11 +251,9 @@ export const drafts = {
 };
 
 export const passed = (t: TraceSummary) => t.checks.length > 0 && t.checks.every((c) => c.pass);
-/** Runs saved before traces recorded their model were all simulated. */
 export const modelOf = (t: TraceSummary) => t.model ?? "sim-1 (simulated)";
 const decimals = (n: number, digits: number) => n.toLocaleString(lang, { minimumFractionDigits: digits, maximumFractionDigits: digits });
 export const ms = (n: number) => (n >= 1000 ? `${decimals(n / 1000, 2)} s` : `${Math.round(n)} ms`);
-/** "5 min ago" for recent times, a date for the rest. */
 export function ago(at: number) {
   const min = Math.floor((Date.now() - at) / 60_000);
   if (min < 1) return tr("just now");
@@ -289,7 +261,6 @@ export function ago(at: number) {
   if (min < 24 * 60) return tr("{0} h ago", Math.floor(min / 60));
   return new Date(at).toLocaleDateString(lang, { month: "short", day: "numeric", year: min > 300 * 24 * 60 ? "numeric" : undefined });
 }
-/** What some runs cost together, or null when they were free. */
 export function cost(runs: Pick<TraceSummary, "costUsd" | "costUnknown">[]) {
   const total = runs.reduce((n, t) => n + t.costUsd, 0);
   const known = total > 0 ? `$${decimals(total, 4)}` : null;

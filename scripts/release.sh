@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# Builds the archives of a release into bin/release. The web app must be built and
-# copied first, which "make build" does. Usage: scripts/release.sh v1.2.3
 set -euo pipefail
 
 cd "$(dirname "${BASH_SOURCE[0]}")/.."

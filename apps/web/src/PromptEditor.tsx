@@ -11,16 +11,13 @@ const REPEAT_OPTIONS = [1, 3, 5, 10].map((n) => ({ value: String(n), label: `${n
 
 type Props = {
   label?: string;
-  /** The page already names it, so the label is only for screen readers. */
   titled?: boolean;
   example?: string;
-  /** Whether the simulated model will run it, when that isn't the chosen model. */
   simulated?: boolean;
   value: string;
   onChange: (text: string) => void;
   onRun: () => void;
   canRun: boolean;
-  /** It is running: the text can still be edited, but not run again. */
   busy?: boolean;
   repeats?: number;
   onRepeats?: (n: number) => void;
@@ -31,10 +28,6 @@ type Props = {
   action: ReactNode;
 };
 
-/**
- * A prompt field. With the simulated model it lists the instructions that model understood;
- * a real model reads everything, so only suggestions are left. Only examples have them.
- */
 export function PromptEditor({ label = tr("Prompt"), titled, example, simulated: simulatedRun, value, onChange, onRun, canRun, busy = false, repeats, onRepeats, model, models, onModel, error, action }: Props) {
   const [settled, setSettled] = useState(value);
   useEffect(() => {
@@ -62,7 +55,6 @@ export function PromptEditor({ label = tr("Prompt"), titled, example, simulated:
           }
         }}
       />
-      {/* It stays focused while it runs, which a disabled button would not. */}
       <div className="run-bar">
         <Button type="button" disabled={!canRun && !busy} aria-disabled={busy || undefined} onClick={() => !busy && onRun()}>
           {action}{canRun && !busy && <kbd>{KEYS.run}</kbd>}

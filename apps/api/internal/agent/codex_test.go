@@ -14,7 +14,6 @@ import (
 	"tracebench/internal/project"
 )
 
-// fakeCodex puts a codex command in the PATH that answers with each of the results in turn.
 func fakeCodex(t *testing.T, answers ...string) (dir string) {
 	t.Helper()
 	if runtime.GOOS == "windows" {

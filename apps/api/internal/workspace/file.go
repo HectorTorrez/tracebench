@@ -1,5 +1,3 @@
-// Package workspace reads, writes, discovers, and synchronizes Git-first
-// TraceBench project files (*.tracebench.json) with a local SQLite store.
 package workspace
 
 import (
@@ -19,36 +17,30 @@ import (
 
 const FileVersion = 1
 
-// File is a project as it is kept in git. It has no database ids or timestamps.
 type File struct {
-	Version int    `json:"version"`
-	Name    string `json:"name"`
-	Example string `json:"example,omitempty"`
-	Prompt  string `json:"prompt,omitempty"`
-	// PromptFile holds the prompt instead, relative to this file, so that its changes
-	// are easy to read in a diff.
+	Version    int            `json:"version"`
+	Name       string         `json:"name"`
+	Example    string         `json:"example,omitempty"`
+	Prompt     string         `json:"prompt,omitempty"`
 	PromptFile string         `json:"promptFile,omitempty"`
 	AgentURL   string         `json:"agentUrl,omitempty"`
 	Tools      []project.Tool `json:"tools"`
 	Cases      []project.Case `json:"cases"`
 }
 
-// ReadOptions adjusts validation when reading a project file.
 type ReadOptions struct {
-	AgentURL     string // overrides agentUrl in the file when non-empty
-	RequireCases bool   // true for `tracebench test`, false for `tracebench dev`
+	AgentURL     string
+	RequireCases bool
 }
 
-// Loaded is a parsed project file together with its paths and modification times.
 type Loaded struct {
 	Project       project.Project
 	FilePath      string
-	PromptFile    string // relative slash path when promptFile is used
+	PromptFile    string
 	ModTime       time.Time
 	PromptModTime time.Time
 }
 
-// Read parses and validates a project file from disk.
 func Read(path string, opts ReadOptions) (Loaded, error) {
 	info, err := os.Stat(path)
 	if err != nil {
@@ -103,7 +95,7 @@ func Read(path string, opts ReadOptions) (Loaded, error) {
 		f.AgentURL = opts.AgentURL
 	}
 	for i := range f.Cases {
-		f.Cases[i].TraceID = "" // it only means something in the database it came from
+		f.Cases[i].TraceID = ""
 	}
 	p := project.Project{
 		Name:     f.Name,
@@ -117,7 +109,7 @@ func Read(path string, opts ReadOptions) (Loaded, error) {
 		return Loaded{}, err
 	}
 	if opts.RequireCases {
-		if p.Prompt == "" && p.AgentURL == "" { // an agent may have its own
+		if p.Prompt == "" && p.AgentURL == "" {
 			return Loaded{}, errors.New("add a prompt or a promptFile")
 		}
 		if len(p.Cases) == 0 {
@@ -137,8 +129,6 @@ func Read(path string, opts ReadOptions) (Loaded, error) {
 	}, nil
 }
 
-// Write saves a project atomically to path. When promptFile is non-empty, the prompt is
-// written to that relative file and the JSON references it via promptFile.
 func Write(path, promptFile string, p project.Project) error {
 	dir := filepath.Dir(path)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
@@ -217,7 +207,6 @@ func writeAtomic(path string, data []byte) error {
 	return nil
 }
 
-// DescribeJSONError words a JSON error for whoever wrote the file.
 func DescribeJSONError(err error, data []byte) error {
 	line := func(offset int64) int { return 1 + bytes.Count(data[:min(int(offset), len(data))], []byte("\n")) }
 	var syntax *json.SyntaxError
@@ -235,7 +224,6 @@ func DescribeJSONError(err error, data []byte) error {
 	return errors.New(strings.TrimPrefix(err.Error(), "json: "))
 }
 
-// Encode writes v as pretty-printed JSON without HTML escaping.
 func Encode(w io.Writer, v any) error {
 	enc := json.NewEncoder(w)
 	enc.SetEscapeHTML(false)
@@ -245,7 +233,6 @@ func Encode(w io.Writer, v any) error {
 
 var reSlug = regexp.MustCompile(`[^a-z0-9]+`)
 
-// Slug turns a project name into a clean lowercase file stem.
 func Slug(name string) string {
 	s := reSlug.ReplaceAllString(project.Fold(strings.TrimSpace(name)), "-")
 	s = strings.Trim(s, "-")

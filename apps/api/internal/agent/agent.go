@@ -1,4 +1,3 @@
-// Package agent runs a project's cases and records every step as a span.
 package agent
 
 import (
@@ -18,8 +17,7 @@ import (
 )
 
 const (
-	maxTurns = 10
-	// Illustrative prices per token. The simulated model is free; these make cost visible.
+	maxTurns    = 10
 	simPriceIn  = 3.0 / 1e6
 	simPriceOut = 15.0 / 1e6
 )
@@ -37,22 +35,16 @@ func NewID(bytes int) string {
 	return hex.EncodeToString(b)
 }
 
-// recorded is a model turn of an earlier run and the tool call it led to, replayed
-// verbatim when forking.
 type recorded struct {
 	system string
 	turn   Turn
 	tool   trace.Span
 }
 
-// Run executes a case from scratch.
 func Run(ctx context.Context, m Model, prompt string, s project.Setup) (*trace.Trace, error) {
 	return run(ctx, m, prompt, s, nil)
 }
 
-// Fork replays parent up to (not including) the model turn spanID, then lets the
-// model continue under a new prompt. Tool results from before the fork stay as they
-// happened, and the rest runs with the tools and case the parent had.
 func Fork(ctx context.Context, m Model, parent *trace.Trace, spanID, prompt string) (*trace.Trace, error) {
 	if parent.Source == trace.SourceOTLP {
 		return forkReceived(ctx, m, parent, spanID, prompt)
@@ -60,7 +52,6 @@ func Fork(ctx context.Context, m Model, parent *trace.Trace, spanID, prompt stri
 	if parent.Setup == nil || parent.Source != trace.SourceDemo || parent.Setup.AgentURL != "" {
 		return nil, ErrNotForkable
 	}
-	// Runs saved before traces recorded their model were all simulated.
 	if cmp.Or(parent.Model, SimModel{}.Name()) != m.Name() {
 		return nil, ErrOtherModel
 	}
@@ -185,7 +176,7 @@ func run(ctx context.Context, m Model, prompt string, setup project.Setup, prefi
 	t.Checks = evaluate(setup, spans)
 	if stopped != "" {
 		unfinished(t.Checks, stopped, lastTurn)
-		if root.Output == "" { // the step limit: no turn says why
+		if root.Output == "" {
 			t.Spans = append(t.Spans, closing(root.ID, stopped, clock, clock))
 			t.Spans[0].Output = stopped
 		}
@@ -196,7 +187,6 @@ func run(ctx context.Context, m Model, prompt string, setup project.Setup, prefi
 	return t, nil
 }
 
-// jitter makes simulated latencies vary between steps but stay equal between runs.
 func jitter(seed string, spread uint32) float64 {
 	h := fnv.New32a()
 	h.Write([]byte(seed))

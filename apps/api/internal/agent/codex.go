@@ -19,16 +19,11 @@ import (
 
 const codexPrefix = "codex/"
 
-// Codex asks the Codex installed on this machine, with the ChatGPT account its user already
-// has there. Like ClaudeCode, it only gets text in and out.
 type Codex struct {
 	bin, model string
 	slots      chan struct{}
 }
 
-// codexOff leaves Codex without anything to act with. A prompt under test can say anything,
-// so it must not be able to read this machine: there is no shell, and code mode, the way
-// some models reach the other tools, has nothing to run in.
 var codexOff = func() (args []string) {
 	for _, f := range []string{"shell_tool", "unified_exec", "code_mode_host", "apps", "plugins", "hooks", "multi_agent", "multi_agent_v2",
 		"browser_use", "computer_use", "in_app_browser", "image_generation", "view_image", "goals", "tool_suggest", "sleep_tool"} {
@@ -41,8 +36,6 @@ var codexOff = func() (args []string) {
 	return args
 }()
 
-// NewCodex checks that Codex is installed and has a session, which is free. A wrong model
-// is reported when it is used.
 func NewCodex(ctx context.Context, model string) (*Codex, error) {
 	bin, err := exec.LookPath("codex")
 	if err != nil {
@@ -64,14 +57,12 @@ func (m *Codex) command(ctx context.Context, args ...string) *exec.Cmd {
 	cmd := exec.CommandContext(ctx, m.bin, args...)
 	cmd.Dir = os.TempDir()
 	cmd.WaitDelay = 5 * time.Second
-	// With a key in the environment, Codex would charge it instead of using the session.
 	cmd.Env = slices.DeleteFunc(os.Environ(), func(v string) bool {
 		return strings.HasPrefix(v, "OPENAI_API_KEY=") || strings.HasPrefix(v, "CODEX_API_KEY=")
 	})
 	return cmd
 }
 
-// models are the ones Codex offers to its user.
 func (m *Codex) models(ctx context.Context) ([]string, error) {
 	out, err := m.command(ctx, "debug", "models").Output()
 	if err != nil {
@@ -118,7 +109,6 @@ func (m *Codex) Next(ctx context.Context, setup project.Setup, msgs []Message) (
 	defer cancel()
 	args := append([]string{"exec", "--json", "--ephemeral", "--ignore-user-config", "--ignore-rules", "--skip-git-repo-check",
 		"--sandbox", "read-only", "--model", m.model}, codexOff...)
-	// A JSON string is also a TOML string.
 	cmd := m.command(limited, append(args, "-c", "model_instructions_file="+toJSON(file), "-c", `model_reasoning_effort="medium"`, "-")...)
 	cmd.Dir = dir
 	cmd.Stdin = strings.NewReader(conversationText(msgs[1:], tools))
@@ -143,7 +133,7 @@ func (m *Codex) Next(ctx context.Context, setup project.Setup, msgs []Message) (
 			Item    struct{ Type, Text string }
 			Error   struct{ Message string }
 			Usage   struct {
-				In  int `json:"input_tokens"` // with the cached ones
+				In  int `json:"input_tokens"`
 				Out int `json:"output_tokens"`
 			}
 		}
@@ -152,7 +142,7 @@ func (m *Codex) Next(ctx context.Context, setup project.Setup, msgs []Message) (
 		}
 		switch e.Type {
 		case "item.completed":
-			if e.Item.Type == "agent_message" { // the last one is the answer
+			if e.Item.Type == "agent_message" {
 				t.Reply = strings.TrimSpace(e.Item.Text)
 			}
 		case "turn.completed":

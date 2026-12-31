@@ -37,7 +37,6 @@ func sampleProject(name, prompt string) project.Project {
 
 func TestWriteReadRoundTripAndDiscover(t *testing.T) {
 	dir := t.TempDir()
-	// Ignored folders must be skipped by Discover.
 	for _, skip := range []string{".git", "node_modules", ".tracebench", "dist"} {
 		p := filepath.Join(dir, skip, "ignored.tracebench.json")
 		if err := Write(p, "", sampleProject("Ignored", "hi")); err != nil {
@@ -102,7 +101,6 @@ func TestWorkspaceBidirectionalSync(t *testing.T) {
 		t.Fatalf("want v1 prompt, got %q", p.Prompt)
 	}
 
-	// Edit prompt.md on disk (simulating IDE edit) with a newer mtime.
 	promptPath := filepath.Join(dir, "evals", "prompt.md")
 	if err := os.WriteFile(promptPath, []byte("v2 prompt from IDE\n"), 0o644); err != nil {
 		t.Fatal(err)
@@ -118,7 +116,6 @@ func TestWorkspaceBidirectionalSync(t *testing.T) {
 		t.Fatalf("expected IDE edit to sync, got %q (err=%v)", p.Prompt, err)
 	}
 
-	// Save change from UI back to disk.
 	p.Prompt = "v3 prompt from UI"
 	if err := ws.Save(p); err != nil {
 		t.Fatal(err)
@@ -128,7 +125,6 @@ func TestWorkspaceBidirectionalSync(t *testing.T) {
 		t.Fatalf("expected disk prompt updated, got %q (err=%v)", string(diskPrompt), err)
 	}
 
-	// Broken JSON records error without crashing, and recovers once fixed.
 	origJSON, _ := os.ReadFile(filePath)
 	_ = os.WriteFile(filePath, []byte(`{"version": 1,`), 0o644)
 	_ = os.Chtimes(filePath, future.Add(2*time.Second), future.Add(2*time.Second))
@@ -147,7 +143,6 @@ func TestWorkspaceBidirectionalSync(t *testing.T) {
 		t.Fatalf("expected errors cleared after fix, got %+v", ws.Info().Errors)
 	}
 
-	// Create a new project from UI and delete it cleanly.
 	created := sampleProject("Second Agent", "hi")
 	entry, err := ws.Create(&created)
 	if err != nil {

@@ -13,12 +13,10 @@ import (
 	"google.golang.org/protobuf/proto"
 )
 
-// readProto walks down to the spans by hand and decodes them one by one, so that a bad
-// one stays alone and only the spans within the limit take memory.
 func readProto(body []byte, add func(string, func() (span, error))) error {
-	err := each(body, 1, func(rs []byte) error { // TracesData.resource_spans
+	err := each(body, 1, func(rs []byte) error {
 		service := ""
-		if err := each(rs, 1, func(b []byte) error { // ResourceSpans.resource
+		if err := each(rs, 1, func(b []byte) error {
 			var resource resourcepb.Resource
 			if proto.Unmarshal(b, &resource) == nil {
 				service = text(plainAttrs(resource.Attributes)["service.name"])
@@ -27,8 +25,8 @@ func readProto(body []byte, add func(string, func() (span, error))) error {
 		}); err != nil {
 			return err
 		}
-		return each(rs, 2, func(ss []byte) error { // ResourceSpans.scope_spans
-			return each(ss, 2, func(b []byte) error { // ScopeSpans.spans
+		return each(rs, 2, func(ss []byte) error {
+			return each(ss, 2, func(b []byte) error {
 				add(service, func() (span, error) { return parseProto(b) })
 				return nil
 			})
@@ -40,7 +38,6 @@ func readProto(body []byte, add func(string, func() (span, error))) error {
 	return nil
 }
 
-// each calls fn with each message in a field of a protobuf message.
 func each(b []byte, field protowire.Number, fn func([]byte) error) error {
 	for len(b) > 0 {
 		num, kind, n := protowire.ConsumeTag(b)
@@ -97,7 +94,7 @@ func plainValue(v *commonpb.AnyValue) any {
 		return v.IntValue
 	case *commonpb.AnyValue_DoubleValue:
 		if math.IsNaN(v.DoubleValue) || math.IsInf(v.DoubleValue, 0) {
-			return fmt.Sprint(v.DoubleValue) // JSON has no such numbers
+			return fmt.Sprint(v.DoubleValue)
 		}
 		return v.DoubleValue
 	case *commonpb.AnyValue_BytesValue:
@@ -114,7 +111,6 @@ func plainValue(v *commonpb.AnyValue) any {
 	return nil
 }
 
-// Response encodes the answer to an export that was accepted, at least in part.
 func (e Export) Response(protobuf bool) []byte {
 	if e.Rejected == 0 {
 		if protobuf {
@@ -133,7 +129,6 @@ func (e Export) Response(protobuf bool) []byte {
 	return protowire.AppendBytes(protowire.AppendTag(nil, 1, protowire.BytesType), partial)
 }
 
-// Failure encodes an error as the google.rpc.Status that OTLP clients expect.
 func Failure(message string, protobuf bool) []byte {
 	if !protobuf {
 		return []byte(text(map[string]any{"message": message}))

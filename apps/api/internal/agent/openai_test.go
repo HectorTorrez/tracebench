@@ -24,7 +24,6 @@ type openAIRequest struct {
 	Parallel *bool `json:"parallel_tool_calls"`
 }
 
-// fakeOpenAI answers like Chat Completions and keeps the requests it received.
 func fakeOpenAI(t *testing.T, answer func(w http.ResponseWriter, turn int)) (*OpenAI, *[]openAIRequest) {
 	t.Helper()
 	var got []openAIRequest
@@ -69,7 +68,7 @@ func openAIHappy(w http.ResponseWriter, turn int) {
 	switch turn {
 	case 1:
 		_, _ = w.Write([]byte(choice("tool_calls", askLookup)))
-	case 2: // some servers finish calls with "stop"
+	case 2:
 		_, _ = w.Write([]byte(choice("stop", askRefund)))
 	default:
 		_, _ = w.Write([]byte(choice("stop", sayDone)))
@@ -182,7 +181,6 @@ func TestOpenAIRetries(t *testing.T) {
 		t.Errorf("it should wait what the server says: %v", at)
 	}
 
-	// Some models reject the parameter that asks for one call at a time.
 	m, got := fakeOpenAI(t, func(w http.ResponseWriter, turn int) {
 		if turn == 1 {
 			w.WriteHeader(400)
@@ -232,7 +230,7 @@ func TestNewModel(t *testing.T) {
 		if r.Header.Get("Authorization") != "" {
 			t.Error("there is no key to send")
 		}
-		w.WriteHeader(404) // it doesn't list its models
+		w.WriteHeader(404)
 	}))
 	t.Setenv("OPENAI_BASE_URL", srv.URL)
 	if _, err := NewModel(t.Context(), "openai/qwen3:8b"); err != nil {

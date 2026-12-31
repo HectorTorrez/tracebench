@@ -20,7 +20,6 @@ import (
 	"tracebench/internal/trace"
 )
 
-// A forecast agent that gave up after a timeout, with OpenTelemetry's message format.
 const failedTrace = `{"resourceSpans":[{"scopeSpans":[{"spans":[
  {"traceId":"AB02","spanId":"01","name":"invoke_agent weather","startTimeUnixNano":"1700000000000000000","endTimeUnixNano":"1700000001000000000",
   "attributes":[{"key":"gen_ai.operation.name","value":{"stringValue":"invoke_agent"}}]},
@@ -63,7 +62,6 @@ func TestReceivedFailureBecomesACase(t *testing.T) {
 		t.Fatalf("the failure should show up as failed: %+v", b.Origins)
 	}
 
-	// Into a project that exists: its other tools and cases stay.
 	do(t, h, "POST", "/api/traces/ab02/case", `{"projectId":"refunds","case":{"title":"Rain","message":"Rain?","checks":[{"kind":"called","tool":"get_forecast"}]}}`, 200, &p)
 	if len(p.Cases) != 9 || p.Tools[len(p.Tools)-1].Name != "get_forecast" {
 		t.Fatalf("got %d cases", len(p.Cases))
@@ -107,7 +105,6 @@ func TestExternalAgent(t *testing.T) {
 	}
 	do(t, h, "POST", "/api/traces/"+run.ID+"/fork", `{"spanId":"`+full.Spans[2].ID+`","prompt":"p"}`, 422, nil)
 
-	// A crash is a failed case. Anything that says the setup is wrong saves nothing.
 	status = 500
 	do(t, h, "POST", at+"/versions", `{"text":"v2"}`, 200, nil)
 	do(t, h, "GET", at, "", 200, &b)
@@ -118,7 +115,7 @@ func TestExternalAgent(t *testing.T) {
 		status = code
 		do(t, h, "POST", at+"/versions", `{"text":"v3"}`, 502, nil)
 	}
-	status, answer = 200, `{"message":"hi"}` // it answered, so it is a result
+	status, answer = 200, `{"message":"hi"}`
 	do(t, h, "POST", at+"/versions", `{"text":"v3"}`, 200, nil)
 	external.Close()
 	do(t, h, "POST", at+"/versions", `{"text":"v3"}`, 502, nil)
@@ -171,7 +168,6 @@ func (p person) send(method, path, body, auth string, want int, out any) {
 	}
 }
 
-// publicServer signs people in through a pretend GitHub, where the code is the user id.
 func publicServer(t *testing.T) (signIn func(id string) person, st *store.Store, db string) {
 	t.Helper()
 	db = filepath.Join(t.TempDir(), "public.db")
@@ -247,7 +243,6 @@ func TestTwoPeopleSeeOnlyTheirOwn(t *testing.T) {
 	if len(received(ana)) != 1 || len(received(ben)) != 0 {
 		t.Fatal("a trace should reach only the account whose key sent it")
 	}
-	// The same trace id from both must not mix.
 	ben.send("POST", "/v1/traces", failedTrace, "Bearer "+benKey.Key, 200, nil)
 	if a, b := received(ana), received(ben); len(a) != 1 || len(b) != 1 || a[0].ID == b[0].ID {
 		t.Fatalf("got %d and %d traces", len(a), len(b))
@@ -281,8 +276,7 @@ func TestTwoPeopleSeeOnlyTheirOwn(t *testing.T) {
 		ben.do(q.method, q.path, q.body, 404, nil)
 		nobody.do(q.method, q.path, q.body, 401, nil)
 	}
-	ben.do("POST", "/api/traces/"+received(ben)[0].ID+"/case", newCase, 404, nil) // his trace, her project
-	// Pointing a case at her trace shows nothing.
+	ben.do("POST", "/api/traces/"+received(ben)[0].ID+"/case", newCase, 404, nil)
 	var his []summary
 	ben.do("GET", "/api/projects", "", 200, &his)
 	var stolen fullBench
@@ -294,7 +288,6 @@ func TestTwoPeopleSeeOnlyTheirOwn(t *testing.T) {
 		t.Fatal("a case showed another account's trace")
 	}
 
-	// Secrets never come back, not even to their owner, and are not readable on disk.
 	var config, bench json.RawMessage
 	ana.do("GET", "/api/config", "", 200, &config)
 	ana.do("GET", at, "", 200, &bench)
@@ -322,7 +315,6 @@ func TestTwoPeopleSeeOnlyTheirOwn(t *testing.T) {
 		t.Error("ben should still have the simulated model")
 	}
 
-	// Leaving removes one account and not the other.
 	ana.do("DELETE", "/api/account", `{}`, 200, nil)
 	ana.do("GET", "/api/projects", "", 401, nil)
 	nobody.send("POST", "/v1/traces", failedTrace, "Bearer "+anaKey.Key, 401, nil)
@@ -423,7 +415,7 @@ func TestProjectListShowsTheLatestState(t *testing.T) {
 	}
 	var b benchBody
 	do(t, h, "GET", refunds, "", 200, &b)
-	b.Project.Cases[1].Message = "changed" // it failed or passed before, and no longer counts
+	b.Project.Cases[1].Message = "changed"
 	do(t, h, "PUT", refunds, body(t, b.Project), 200, nil)
 	do(t, h, "GET", "/api/projects", "", 200, &list)
 	if list[0].Current != 7 {

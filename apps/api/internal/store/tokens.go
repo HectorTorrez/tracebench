@@ -16,8 +16,6 @@ type APIToken struct {
 	CreatedBy string `json:"createdBy,omitempty"`
 }
 
-// CreateAPIToken creates a Bearer token scoped to the current namespace (personal, team,
-// or local "") for CI publishing and automation. The raw token is returned only once.
 func (s *Store) CreateAPIToken(ctx context.Context, name, createdBy string) (tok APIToken, raw string, err error) {
 	name = strings.TrimSpace(name)
 	if name == "" {
@@ -41,7 +39,6 @@ func (s *Store) CreateAPIToken(ctx context.Context, name, createdBy string) (tok
 	return tok, raw, err
 }
 
-// APITokens lists all tokens for the current namespace.
 func (s *Store) APITokens(ctx context.Context) ([]APIToken, error) {
 	rows, err := s.reads.QueryContext(ctx, `SELECT id, name, created_at, created_by FROM api_tokens WHERE owner_id = ? ORDER BY created_at DESC`, s.user)
 	if err != nil {
@@ -59,12 +56,10 @@ func (s *Store) APITokens(ctx context.Context) ([]APIToken, error) {
 	return out, rows.Err()
 }
 
-// DeleteAPIToken revokes a token in the current namespace.
 func (s *Store) DeleteAPIToken(ctx context.Context, id string) error {
 	return changed(s.db.ExecContext(ctx, `DELETE FROM api_tokens WHERE id = ? AND owner_id = ?`, id, s.user))
 }
 
-// OwnerByAPIToken resolves a raw Bearer CI token to its owning namespace.
 func (s *Store) OwnerByAPIToken(ctx context.Context, raw string) (ownerID string, err error) {
 	err = s.reads.QueryRowContext(ctx, `SELECT owner_id FROM api_tokens WHERE token = ?`, hash(raw)).Scan(&ownerID)
 	if errors.Is(err, sql.ErrNoRows) {

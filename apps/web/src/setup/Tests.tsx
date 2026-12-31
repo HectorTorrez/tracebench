@@ -14,15 +14,12 @@ import { Item, Subhead } from "./fields";
 import { ImportTests } from "./ImportTests";
 import { SuggestTests } from "./SuggestTests";
 
-/** What the server takes in a project. */
 const LIMIT = 500;
-/** From how many tests a search is worth its place. */
 const MANY = 8;
 
 export function Tests({ projectId, cases, tools, external, saved, edit, onRemove }: {
   projectId: string; cases: CaseDraft[]; tools: ToolDraft[]; external: boolean; saved: boolean; edit: Edit; onRemove: (id: string) => void;
 }) {
-  // Only a new name matters to the checks, not every letter of a tool's description.
   const json = JSON.stringify(toolNames(tools));
   const names = useMemo(() => JSON.parse(json) as ToolNames, [json]);
   const [added, setAdded] = useState("");
@@ -61,7 +58,6 @@ export function Tests({ projectId, cases, tools, external, saved, edit, onRemove
         <Button asChild variant="outline"><Link to="/traces">{tr("Create from a trace")}</Link></Button>
       </div>
       {cases.length === 0 && <Empty title={tr("No tests yet")}>{tr("A test is a message to your agent and what should happen. With at least one, you can compare versions of the prompt.")}</Empty>}
-      {/* Hidden and not gone, so a test that isn't valid still stops the save and comes back to be fixed. */}
       <div className="items" hidden={cases.length === 0} onInvalidCapture={() => setSearch("")}>
         {cases.map((c) => (
           <div key={c.id} hidden={!shown.has(c.id)}>
@@ -87,7 +83,6 @@ const roles = () => [
   { value: "assistant", label: tr("Assistant") },
 ];
 
-/** Memoized: typing in one test must not draw the other forty. */
 const CaseItem = memo(function CaseItem({ c, tools, isNew, edit, onRemove, onCopy }: {
   c: CaseDraft; tools: ToolNames; isNew: boolean; edit: Edit; onRemove: (id: string) => void; onCopy: (c: CaseDraft) => void;
 }) {

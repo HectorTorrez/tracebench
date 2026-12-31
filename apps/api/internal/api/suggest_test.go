@@ -7,7 +7,7 @@ import (
 )
 
 func TestSuggestingTests(t *testing.T) {
-	do(t, newServer(t), "POST", refunds+"/suggest", `{}`, 422, nil) // the simulated model can't
+	do(t, newServer(t), "POST", refunds+"/suggest", `{}`, 422, nil)
 
 	m := &stubRealModel{reply: `{"tests":[{"title":"New","message":"Something else","checks":[{"kind":"replies"}]}]}`}
 	h := newServerWith(t, m)

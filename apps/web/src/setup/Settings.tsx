@@ -102,7 +102,6 @@ function AgentKey({ id, saved }: { id: string; saved: boolean }) {
   );
 }
 
-/** One message to the agent, to find a wrong URL or key before running every test. */
 function TryAgent({ id, ready, message }: { id: string; ready: boolean; message?: string }) {
   const [text, setText] = useState("");
   const send = useTryAgent(id);
@@ -136,7 +135,6 @@ function TryAgent({ id, ready, message }: { id: string; ready: boolean; message?
   );
 }
 
-/** Takes the project somewhere else, or makes another one like it. */
 export function Carry({ project, dirty }: { project: Project; dirty: boolean }) {
   const navigate = useNavigate();
   const file = ({ name, example, prompt, agentUrl, tools, cases }: Project): ProjectFile => ({
@@ -159,7 +157,6 @@ export function Carry({ project, dirty }: { project: Project; dirty: boolean }) 
   );
 }
 
-/** Reset and delete. Neither waits for the form to be saved. */
 export function DangerZone({ name, example, filePath, resetting, deleting, onReset, onDelete }: {
   name: string; example: boolean; filePath?: string; resetting: boolean; deleting: boolean; onReset: () => void; onDelete: () => void;
 }) {

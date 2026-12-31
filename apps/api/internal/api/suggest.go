@@ -7,8 +7,6 @@ import (
 	"tracebench/internal/project"
 )
 
-// suggestCases asks the model for tests the project is missing. It saves nothing and runs
-// nothing: a person chooses which ones to keep.
 func (s *Server) suggestCases(r *http.Request) (any, error) {
 	if err := decode(r, &struct{}{}); err != nil {
 		return nil, err

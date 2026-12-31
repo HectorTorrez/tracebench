@@ -16,44 +16,38 @@ import (
 	"tracebench/internal/store"
 )
 
-// With accounts, a person can run models with the Claude or ChatGPT plan they already pay
-// for. The plan never comes here: "tracebench connect" runs on their computer, asks for
-// model turns, takes them with the Claude Code or Codex installed there and sends back the
-// answers. The computer always starts the connection, so it opens no ports.
-
 const (
 	errNoComputer  = "your computer isn't connected: run tracebench connect on it"
 	errLostAnswer  = "your computer disconnected before the model answered"
 	maxPlanModels  = 100
-	maxComputerTag = 100 // characters of a name
+	maxComputerTag = 100
 )
 
-// They are variables for the tests.
 var (
-	computerGone = 45 * time.Second // without news of a computer
-	turnWait     = 20 * time.Second // that a computer waits for a turn before asking again
-	turnTimeout  = 6 * time.Minute  // a bit more than the computer gives the model
+	computerGone = 45 * time.Second
+	turnWait     = 20 * time.Second
+	turnTimeout  = 6 * time.Minute
 )
 
 type computers struct {
 	mu  sync.Mutex
-	all map[string]*computer // by user: each has one at most
+	all map[string]*computer
 }
 
 type computer struct {
 	id, name string
 	models   []string
-	turns    chan *turn // taken by whichever request of the computer is waiting
+	turns    chan *turn
 	gone     chan struct{}
-	why      error // set before closing gone
+	why      error
 	timer    *time.Timer
-	pending  map[string]*turn // guarded by computers.mu
+	pending  map[string]*turn
 }
 
 type turn struct {
 	agent.TurnRequest
-	answer chan agent.TurnAnswer // with room for one, so nobody waits to answer
-	lost   chan struct{}         // the request that took it went away before getting it
+	answer chan agent.TurnAnswer
+	lost   chan struct{}
 }
 
 func (c *computers) of(user string) *computer {
@@ -62,7 +56,6 @@ func (c *computers) of(user string) *computer {
 	return c.all[user]
 }
 
-// alive records that a computer is there. A new one takes the place of the one before.
 func (c *computers) alive(user, id, name string, models []string) *computer {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -83,7 +76,6 @@ func (c *computers) alive(user, id, name string, models []string) *computer {
 	return pc
 }
 
-// drop forgets the user's computer, or only the one with that id if it isn't empty.
 func (c *computers) drop(user, id string) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -92,8 +84,6 @@ func (c *computers) drop(user, id string) {
 	}
 }
 
-// Disconnect lets every computer go when the server stops. They can't send more answers,
-// so their runs end without being saved, instead of with failures that nobody caused.
 func (s *Server) Disconnect() {
 	s.computers.mu.Lock()
 	defer s.computers.mu.Unlock()
@@ -111,7 +101,6 @@ func (c *computers) remove(user string, pc *computer, why error) {
 
 func (c *computers) model(user, name string) agent.Model { return planModel{c, user, name} }
 
-// planModel is a model that runs on the user's computer.
 type planModel struct {
 	computers  *computers
 	user, name string
@@ -136,7 +125,6 @@ func (m planModel) Next(ctx context.Context, setup project.Setup, msgs []agent.M
 		m.computers.mu.Unlock()
 	}()
 	for {
-		// It may be busy with other turns.
 		select {
 		case pc.turns <- t:
 		case <-pc.gone:
@@ -163,7 +151,6 @@ func (m planModel) Next(ctx context.Context, setup project.Setup, msgs []agent.M
 	}
 }
 
-// connected finds who a computer works for, from its key.
 func (s *Server) connected(r *http.Request) (user string, err error) {
 	key, _ := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
 	u, err := s.store.UserByConnectKey(r.Context(), strings.TrimSpace(key))
@@ -173,7 +160,6 @@ func (s *Server) connected(r *http.Request) (user string, err error) {
 	return u.ID, err
 }
 
-// computerFor is the computer that makes the request, which must still be the user's.
 func (s *Server) computerFor(r *http.Request, id string) (*computer, error) {
 	user, err := s.connected(r)
 	if err != nil {
@@ -186,8 +172,6 @@ func (s *Server) computerFor(r *http.Request, id string) (*computer, error) {
 	return pc, nil
 }
 
-// connectAlive is what a computer calls first, and then every few seconds. The answer has
-// the turns that still matter, so it can stop the others and spend nothing on them.
 func (s *Server) connectAlive(r *http.Request) (any, error) {
 	user, err := s.connected(r)
 	if err != nil {
@@ -205,8 +189,6 @@ func (s *Server) connectAlive(r *http.Request) (any, error) {
 		slices.ContainsFunc(in.Models, func(m string) bool { return !agent.UsesSession(m) || len(m) > maxComputerTag }) {
 		return nil, httpError{http.StatusBadRequest, "invalid computer"}
 	}
-	// Only a computer that has just started replaces another. If not, two would keep taking
-	// each other's place.
 	if now := s.computers.of(user); !in.First && now != nil && now.id != in.Computer {
 		return nil, httpError{http.StatusConflict, "another computer connected with this key"}
 	}
@@ -220,7 +202,6 @@ func (s *Server) connectAlive(r *http.Request) (any, error) {
 	return map[string]any{"pending": pending}, nil
 }
 
-// connectNext gives the computer a turn, or nothing if none comes in a while.
 func (s *Server) connectNext(r *http.Request) (any, error) {
 	var in struct{ Computer string }
 	if err := decode(r, &in); err != nil {
@@ -255,7 +236,7 @@ func (s *Server) connectAnswer(r *http.Request) (any, error) {
 		Answer   agent.TurnAnswer
 	}
 	d := json.NewDecoder(io.LimitReader(r.Body, maxProject))
-	d.UseNumber() // long ids in the arguments of a tool don't fit in a float
+	d.UseNumber()
 	if err := d.Decode(&in); err != nil {
 		return nil, httpError{http.StatusBadRequest, "invalid JSON body"}
 	}
@@ -267,7 +248,7 @@ func (s *Server) connectAnswer(r *http.Request) (any, error) {
 	t := pc.pending[in.Answer.ID]
 	delete(pc.pending, in.Answer.ID)
 	s.computers.mu.Unlock()
-	if t != nil { // if not, the run was stopped
+	if t != nil {
 		t.answer <- in.Answer
 	}
 	return map[string]bool{"ok": true}, nil
@@ -288,7 +269,6 @@ func (s *Server) connectLeave(r *http.Request) (any, error) {
 	return map[string]bool{"ok": true}, nil
 }
 
-// computer is what the account page shows.
 func (s *Server) computer(r *http.Request) (any, error) {
 	pc := s.computers.of(userOf(r).ID)
 	if pc == nil {

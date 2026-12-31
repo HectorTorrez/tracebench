@@ -1,5 +1,3 @@
-// Package cli is TraceBench in a terminal: it runs project files kept in git and
-// moves them to and from a running server.
 package cli
 
 import (
@@ -12,14 +10,12 @@ import (
 	"tracebench/internal/agent"
 )
 
-// Exit codes. Failed and Broken differ so that CI can retry an outage without hiding
-// a test that fails.
 const (
 	OK          = 0
-	Failed      = 1   // a test failed or regressed
-	Misused     = 2   // wrong flags or an invalid file; nothing ran
-	Broken      = 3   // the tests couldn't run or the results couldn't be saved
-	Interrupted = 130 // Ctrl-C, as shells report it
+	Failed      = 1
+	Misused     = 2
+	Broken      = 3
+	Interrupted = 130
 )
 
 const usage = `TraceBench runs the tests of an AI agent and shows what a prompt change breaks.
@@ -92,18 +88,16 @@ Options:
 
 const defaultServer = "http://127.0.0.1:4680"
 
-// App is what the commands need from outside.
 type App struct {
 	Version        string
-	Model          func(context.Context) (agent.Model, error)         // the one set in the environment
-	ModelByName    func(context.Context, string) (agent.Model, error) // optional override for --models
+	Model          func(context.Context) (agent.Model, error)
+	ModelByName    func(context.Context, string) (agent.Model, error)
 	Getenv         func(string) string
 	Stdin          io.Reader
 	Stdout, Stderr io.Writer
-	Sessions       func(context.Context) (map[string]agent.Model, []error) // optional override for connect
+	Sessions       func(context.Context) (map[string]agent.Model, []error)
 }
 
-// exitError ends a command with a code other than OK.
 type exitError struct {
 	code int
 	err  error
@@ -114,7 +108,6 @@ func (e exitError) Error() string { return e.err.Error() }
 func misused(format string, a ...any) error { return exitError{Misused, fmt.Errorf(format, a...)} }
 func broken(format string, a ...any) error  { return exitError{Broken, fmt.Errorf(format, a...)} }
 
-// Run executes the command in args and returns the process's exit code.
 func (a App) Run(ctx context.Context, args []string) int {
 	err := a.run(ctx, args)
 	if ctx.Err() != nil {
@@ -128,7 +121,7 @@ func (a App) Run(ctx context.Context, args []string) int {
 	if !errors.As(err, &e) {
 		e = exitError{Broken, err}
 	}
-	if e.code != Failed { // the results already say what failed
+	if e.code != Failed {
 		fmt.Fprintln(a.Stderr, "tracebench:", err)
 	}
 	return e.code
@@ -158,8 +151,6 @@ func (a App) run(ctx context.Context, args []string) error {
 	return misused("unknown command %q. See \"tracebench help\"", args[0])
 }
 
-// parse reads flags placed before or after the other arguments, which it returns.
-// When asked for help it prints it and done is true.
 func (a App) parse(fs *flag.FlagSet, help string, args []string) (rest []string, done bool, err error) {
 	fs.SetOutput(io.Discard)
 	fs.Usage = func() {}

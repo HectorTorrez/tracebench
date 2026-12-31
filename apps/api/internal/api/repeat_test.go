@@ -13,8 +13,6 @@ import (
 	"tracebench/internal/trace"
 )
 
-// moody is a model whose answers vary: each attempt of a case takes the next letter of its
-// script, p to answer as the simulated model and f to fail. Without a script it never fails.
 type moody struct {
 	agent.SimModel
 	mu     sync.Mutex
@@ -25,7 +23,7 @@ type moody struct {
 func (*moody) Simulated() bool { return false }
 
 func (m *moody) Next(ctx context.Context, s project.Setup, msgs []agent.Message) (agent.Turn, error) {
-	if len(msgs) == 2 { // the first turn of an attempt
+	if len(msgs) == 2 {
 		m.mu.Lock()
 		n, script := m.tried[s.Case.ID], m.script[s.Case.ID]
 		m.tried[s.Case.ID]++
@@ -44,7 +42,6 @@ type repeatBench struct {
 	Versions []version
 }
 
-// goodPrompt is a prompt with which the simulated model passes every test of the example.
 func goodPrompt(t *testing.T) string {
 	t.Helper()
 	e, _ := project.FindExample(project.Refunds, project.English)
@@ -59,7 +56,7 @@ func goodPrompt(t *testing.T) string {
 
 func TestRepeatedRuns(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "test.db")
-	newServerAt(t, path, agent.SimModel{}) // makes the examples
+	newServerAt(t, path, agent.SimModel{})
 	m := varying(map[string]string{"late": "ppfpf", "status": "fffff"})
 	h := newServerAt(t, path, m)
 	prompt := goodPrompt(t)
@@ -83,7 +80,6 @@ func TestRepeatedRuns(t *testing.T) {
 		if worth.Passed() {
 			passing++
 		}
-		// The totals are those of the stored traces, each with its number.
 		var sum stats
 		for i, a := range s.Attempts {
 			var full trace.Trace
@@ -103,7 +99,6 @@ func TestRepeatedRuns(t *testing.T) {
 			t.Errorf("%s: the totals are %+v, and the traces add up to %+v", id, s, sum)
 		}
 	}
-	// Attempts start in order, but may reach the model in another.
 	if s := v.Stats["late"]; s.Passed != 3 || v.Results["late"].Checks[0].Got != "not today" {
 		t.Errorf("unstable: got %+v", s)
 	}
@@ -111,14 +106,12 @@ func TestRepeatedRuns(t *testing.T) {
 		t.Errorf("failing: got %+v", s)
 	}
 
-	// An unstable test never counts as passing.
 	var list []summary
 	do(t, h, "GET", "/api/projects", "", 200, &list)
 	if list[0].Current != 8 || passing != 6 || list[0].Passing != 6 {
 		t.Errorf("got %+v with %d passing", list[0], passing)
 	}
 
-	// Versions from before, and from now without repeats, count one attempt.
 	do(t, h, "POST", refunds+"/versions", `{"text":"p"}`, 200, nil)
 	do(t, h, "GET", refunds, "", 200, &b)
 	for _, v := range []version{b.Versions[0], b.Versions[len(b.Versions)-1]} {
@@ -176,7 +169,7 @@ func TestTheFirstFailureIsWorthOpening(t *testing.T) {
 	}
 	for _, tt := range []struct {
 		want string
-		runs []trace.Trace // as the database may return them
+		runs []trace.Trace
 	}{
 		{"1", []trace.Trace{run(3, true), run(1, true), run(2, true)}},
 		{"2", []trace.Trace{run(3, false), run(2, false), run(1, true)}},
@@ -186,4 +179,3 @@ func TestTheFirstFailureIsWorthOpening(t *testing.T) {
 		}
 	}
 }
-

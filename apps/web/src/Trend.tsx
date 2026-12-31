@@ -9,7 +9,6 @@ const line = (points: Point[]) => points.map((p, i) => `${i ? "L" : "M"}${x(i, p
 
 const SHOWN = 30;
 
-/** The share of tests that pass in each version, once there are more than the table below shows. */
 export function Trend({ points, columns, onPick }: { points: Point[]; columns: number; onPick: (n: number) => void }) {
   const ran = points.filter((p) => p.total > 0).slice(-SHOWN);
   if (ran.length <= columns) return null;

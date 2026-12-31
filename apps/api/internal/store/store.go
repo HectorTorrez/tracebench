@@ -1,4 +1,3 @@
-// Package store persists projects, prompt versions, traces and accounts in SQLite.
 package store
 
 import (
@@ -138,28 +137,23 @@ CREATE TABLE IF NOT EXISTS api_tokens (
 );
 CREATE INDEX IF NOT EXISTS api_tokens_owner ON api_tokens(owner_id);`
 
-// Store reads and writes the data of one user. Without accounts everything belongs
-// to the user "".
 type Store struct {
-	db    *sql.DB // writes, one at a time
-	reads *sql.DB // reads, which never wait for a write
+	db    *sql.DB
+	reads *sql.DB
 	aead  cipher.AEAD
 	user  string
-	// Quota is how many bytes of traces a user can keep. Zero means no limit.
 	Quota int64
 }
 
-// As returns the same database limited to another user's data.
 func (s *Store) As(user string) *Store { return &Store{s.db, s.reads, s.aead, user, s.Quota} }
 
-// RunMeta records optional Git / CI provenance for a published or local version.
 type RunMeta struct {
 	Branch string `json:"branch,omitempty"`
 	Commit string `json:"commit,omitempty"`
 	PR     string `json:"pr,omitempty"`
 	Author string `json:"author,omitempty"`
 	CIURL  string `json:"ciUrl,omitempty"`
-	Source string `json:"source,omitempty"` // e.g. "ci"
+	Source string `json:"source,omitempty"`
 }
 
 type Prompt struct {
@@ -172,14 +166,11 @@ type Prompt struct {
 
 func (s *Store) Close() error { return errors.Join(s.reads.Close(), s.db.Close()) }
 
-// Ping reports whether the database answers.
 func (s *Store) Ping(ctx context.Context) error {
 	var one int
 	return s.reads.QueryRowContext(ctx, `SELECT 1`).Scan(&one)
 }
 
-// tx is how everything that belongs to a user is written, so nothing can arrive after
-// the account was deleted.
 func (s *Store) tx(ctx context.Context, fn func(*sql.Tx) error) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -207,7 +198,6 @@ func (s *Store) tx(ctx context.Context, fn func(*sql.Tx) error) error {
 	return tx.Commit()
 }
 
-// Room returns ErrFull when the user has no space left.
 func (s *Store) Room(ctx context.Context) error { return s.room(ctx, s.reads) }
 
 func (s *Store) room(ctx context.Context, q queryer) error {
@@ -222,14 +212,12 @@ func (s *Store) room(ctx context.Context, q queryer) error {
 	return err
 }
 
-// Run is a prompt with the traces of its eval run.
 type Run struct {
 	Text   string
 	Traces []*trace.Trace
 	Meta   *RunMeta
 }
 
-// AddProject creates a project, with its first versions if it has any.
 func (s *Store) AddProject(ctx context.Context, p project.Project, runs ...Run) (project.Project, error) {
 	p.Revision = 1
 	err := s.tx(ctx, func(tx *sql.Tx) error {
@@ -245,8 +233,6 @@ func (s *Store) AddProject(ctx context.Context, p project.Project, runs ...Run) 
 	return p, err
 }
 
-// changed reports ErrNotFound when a statement touched nothing, which is also what
-// happens to rows of another user.
 func changed(res sql.Result, err error) error {
 	if err != nil {
 		return err
@@ -257,7 +243,6 @@ func changed(res sql.Result, err error) error {
 	return nil
 }
 
-// UpdateProject changes a project's current definition in one step. Runs are not touched.
 func (s *Store) UpdateProject(ctx context.Context, id string, fn func(*project.Project) error) (p project.Project, err error) {
 	err = s.tx(ctx, func(tx *sql.Tx) error {
 		p, err = s.update(ctx, tx, id, fn)
@@ -276,7 +261,6 @@ func (s *Store) update(ctx context.Context, tx *sql.Tx, id string, fn func(*proj
 		return p, err
 	}
 	p.ID, p.CreatedAt, p.Revision = old.ID, old.CreatedAt, old.Revision+1
-	// The key was meant for the server it was saved for.
 	if origin(old.AgentURL) != origin(p.AgentURL) {
 		if err := s.setSecret(ctx, tx, AgentKey(id), ""); err != nil {
 			return p, err
@@ -289,7 +273,6 @@ func (s *Store) update(ctx context.Context, tx *sql.Tx, id string, fn func(*proj
 	return p, changed(tx.ExecContext(ctx, `UPDATE projects SET data = ? WHERE id = ? AND user_id = ?`, string(data), id, s.user))
 }
 
-// origin is the scheme, host and port of a URL.
 func origin(raw string) string {
 	u, err := url.Parse(raw)
 	if err != nil {
@@ -329,7 +312,6 @@ func (s *Store) project(ctx context.Context, q queryer, id string) (project.Proj
 	return found[0], nil
 }
 
-// DeleteProject removes a project with its versions and runs.
 func (s *Store) DeleteProject(ctx context.Context, id string) error {
 	return s.tx(ctx, func(tx *sql.Tx) error {
 		if err := s.deleteRuns(ctx, tx, id); err != nil {
@@ -345,7 +327,6 @@ func (s *Store) DeleteProject(ctx context.Context, id string) error {
 	})
 }
 
-// ResetProject replaces a project's definition, versions and runs.
 func (s *Store) ResetProject(ctx context.Context, p project.Project, runs ...Run) error {
 	return s.tx(ctx, func(tx *sql.Tx) error {
 		if err := s.deleteRuns(ctx, tx, p.ID); err != nil {
@@ -371,16 +352,12 @@ func (s *Store) deleteRuns(ctx context.Context, tx *sql.Tx, projectID string) er
 	return nil
 }
 
-// AddVersion saves a prompt together with the traces of its eval run, and makes it
-// the project's current prompt.
 func (s *Store) AddVersion(ctx context.Context, projectID, text string, traces []*trace.Trace) (p Prompt, err error) {
 	return s.AddVersionWithMeta(ctx, projectID, text, traces, nil)
 }
 
-// AddVersionWithMeta saves a prompt version with optional Git/CI metadata.
 func (s *Store) AddVersionWithMeta(ctx context.Context, projectID, text string, traces []*trace.Trace, meta *RunMeta) (p Prompt, err error) {
 	err = s.tx(ctx, func(tx *sql.Tx) error {
-		// Not found means it was deleted while the cases ran.
 		if err := changed(tx.ExecContext(ctx, `UPDATE projects SET data = json_set(data, '$.prompt', ?) WHERE id = ? AND user_id = ?`, text, projectID, s.user)); err != nil {
 			return err
 		}
@@ -432,7 +409,6 @@ func (s *Store) addVersion(ctx context.Context, tx *sql.Tx, projectID string, r 
 	return p, err
 }
 
-// Prompts lists a project's versions, oldest first.
 func (s *Store) Prompts(ctx context.Context, projectID string) ([]Prompt, error) {
 	rows, err := s.reads.QueryContext(ctx, `SELECT id, n, text, created_at, meta FROM prompts WHERE project_id = ?
 		AND project_id NOT IN (SELECT id FROM projects WHERE user_id <> ?) ORDER BY n`, projectID, s.user)
@@ -458,8 +434,6 @@ func (s *Store) Prompts(ctx context.Context, projectID string) ([]Prompt, error)
 	return out, rows.Err()
 }
 
-// save adds a run. Its tools are kept apart, because every run of a project usually has
-// the same ones and they can be large.
 func (s *Store) save(ctx context.Context, tx *sql.Tx, t *trace.Trace) error {
 	head, tools, size := *t, "", 0
 	head.Spans = nil
@@ -505,7 +479,6 @@ func (s *Store) save(ctx context.Context, tx *sql.Tx, t *trace.Trace) error {
 
 func toolsetID(data string) string { return hex.EncodeToString(hash(data)[:16]) }
 
-// saveToolset returns how many bytes it added: none if the project already had it.
 func saveToolset(ctx context.Context, tx *sql.Tx, projectID, data string) (int, error) {
 	res, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO toolsets (project_id, id, data) VALUES (?, ?, ?)`, projectID, toolsetID(data), data)
 	if err != nil {
@@ -515,7 +488,6 @@ func saveToolset(ctx context.Context, tx *sql.Tx, projectID, data string) (int, 
 	return int(n) * len(data), err
 }
 
-// AddFork saves a run that belongs to no version, unless its project was deleted meanwhile.
 func (s *Store) AddFork(ctx context.Context, t *trace.Trace) error {
 	return s.tx(ctx, func(tx *sql.Tx) error {
 		if t.ProjectID != "" {
@@ -560,8 +532,6 @@ func scanJSON[T any](rows *sql.Rows) ([]T, error) {
 	return out, rows.Err()
 }
 
-// sortSpans orders by start. Some clocks only have milliseconds, so ties are common:
-// parents go before their children, and among siblings the one that ended first.
 func sortSpans(spans []trace.Span) {
 	parent := make(map[string]string, len(spans))
 	for _, s := range spans {
@@ -579,7 +549,7 @@ func sortSpans(spans []trace.Span) {
 			if !here {
 				break
 			}
-			depth[id] = 0 // ends the walk if the parents form a cycle
+			depth[id] = 0
 			path = append(path, id)
 			id = up
 		}
@@ -594,7 +564,6 @@ func sortSpans(spans []trace.Span) {
 	})
 }
 
-// Trace loads a trace with its spans, timed from the start of the trace.
 func (s *Store) Trace(ctx context.Context, id string) (*trace.Trace, error) {
 	var data string
 	var tools sql.NullString
@@ -629,18 +598,15 @@ func (s *Store) Trace(ctx context.Context, id string) (*trace.Trace, error) {
 	return t, nil
 }
 
-// Filter chooses which traces to list. Empty fields don't filter.
 type Filter struct {
 	Source  string
-	Before  int64  // unix ms
-	Search  string // in the name, without minding capitals or accents
-	Failed  *bool  // had an error or a check that failed
+	Before  int64
+	Search  string
+	Failed  *bool
 	Project string
 	Limit   int
 }
 
-// Traces lists traces, newest first. Like every list of traces, it leaves out the spans
-// and the tools of the setup.
 func (s *Store) Traces(ctx context.Context, f Filter) ([]trace.Trace, error) {
 	where, args := `user_id = ? AND created_at < ?`, []any{s.user, f.Before}
 	add := func(clause string, arg any) { where, args = where+` AND `+clause, append(args, arg) }
@@ -663,8 +629,6 @@ func (s *Store) Traces(ctx context.Context, f Filter) ([]trace.Trace, error) {
 	return scanJSON[trace.Trace](rows)
 }
 
-// DeleteTraces removes received traces and forks. The runs of a version stay, because its
-// score depends on them. It returns how many it removed.
 func (s *Store) DeleteTraces(ctx context.Context, ids []string) (n int, err error) {
 	list, err := json.Marshal(ids)
 	if err != nil {
@@ -686,7 +650,6 @@ func (s *Store) DeleteTraces(ctx context.Context, ids []string) (n int, err erro
 	return n, err
 }
 
-// Score is how many cases of a version passed every attempt.
 type Score struct {
 	N         int   `json:"n"`
 	Passing   int   `json:"passing"`
@@ -694,7 +657,6 @@ type Score struct {
 	CreatedAt int64 `json:"createdAt"`
 }
 
-// Trends returns the scores of every version by project, oldest first.
 func (s *Store) Trends(ctx context.Context) (map[string][]Score, error) {
 	rows, err := s.reads.QueryContext(ctx, `SELECT v.project_id, v.n, v.passing, v.total, v.created_at
 		FROM projects p JOIN prompts v ON v.project_id = p.id WHERE p.user_id = ? ORDER BY v.project_id, v.n`, s.user)
@@ -714,13 +676,11 @@ func (s *Store) Trends(ctx context.Context) (map[string][]Score, error) {
 	return out, rows.Err()
 }
 
-// CaseScore is how a case did in one version, as it was set up then.
 type CaseScore struct {
 	CaseID, SetupKey string
-	Passed           bool // every attempt
+	Passed           bool
 }
 
-// Latest returns how each case did in the latest version of every project.
 func (s *Store) Latest(ctx context.Context) (map[string][]CaseScore, error) {
 	rows, err := s.reads.QueryContext(ctx, `SELECT v.project_id, t.case_id, t.setup_key, MIN(t.passed)
 		FROM (SELECT v.project_id, MAX(v.id) AS id FROM projects p JOIN prompts v ON v.project_id = p.id WHERE p.user_id = ? GROUP BY v.project_id) v
@@ -742,7 +702,6 @@ func (s *Store) Latest(ctx context.Context) (map[string][]CaseScore, error) {
 	return out, rows.Err()
 }
 
-// VersionTraces returns the runs of one version.
 func (s *Store) VersionTraces(ctx context.Context, projectID string, promptID int64) ([]trace.Trace, error) {
 	rows, err := s.reads.QueryContext(ctx, `SELECT data FROM traces WHERE prompt_id = ? AND project_id = ? AND user_id = ?`, promptID, projectID, s.user)
 	if err != nil {
@@ -751,7 +710,6 @@ func (s *Store) VersionTraces(ctx context.Context, projectID string, promptID in
 	return scanJSON[trace.Trace](rows)
 }
 
-// EvalTraces returns the traces that belong to a project's versions, without forks.
 func (s *Store) EvalTraces(ctx context.Context, projectID string) ([]trace.Trace, error) {
 	rows, err := s.reads.QueryContext(ctx, `SELECT data FROM traces WHERE project_id = ? AND prompt_id > 0 AND user_id = ?`, projectID, s.user)
 	if err != nil {

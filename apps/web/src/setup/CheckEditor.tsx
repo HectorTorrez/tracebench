@@ -23,7 +23,6 @@ const kinds = (): Record<CheckKind, string> => ({
 const usesTool = (kind: CheckKind) => kind === "called" || kind === "called_once" || kind === "not_called" || kind === "called_before";
 const usesLimit = (kind: CheckKind) => kind === "max_steps" || kind === "max_latency_ms" || kind === "max_cost_usd";
 
-/** A check in one line, to read and not to edit. */
 export function checkText({ kind, tool, before, args, text, max }: CheckDef) {
   const values = Object.entries(args ?? {}).map(([k, v]) => `${k}=${v}`).join(", ");
   const what = tool ? `${tool}${values && ` (${values})`}${before ? ` → ${before}` : ""}` : text || max;
@@ -113,7 +112,6 @@ export function CheckEditor({ check, tools, onChange, onRemove }: {
   );
 }
 
-/** One optional value per parameter. Blank means any value. */
 export function Conditions({ params, values, onChange }: { params: string[]; values: Record<string, string>; onChange: (v: Record<string, string>) => void }) {
   if (params.length === 0) return null;
   return (

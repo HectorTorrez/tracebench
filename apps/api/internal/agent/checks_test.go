@@ -56,7 +56,6 @@ func TestAdvancedChecksAndBudgets(t *testing.T) {
 		}
 	}
 
-	// Reversed tool order + exceeded budgets must fail with clear reasons.
 	badSpans := []trace.Span{
 		{ID: "l1", Kind: trace.KindLLM, StartMs: 0, EndMs: 300, CostUSD: 0.04, Output: toJSON(Decision{Call: &Call{Name: "refund", Args: map[string]any{"id": "1042"}}})},
 		{ID: "t1", Kind: trace.KindTool, Name: "refund", Status: "ok", StartMs: 300, EndMs: 400, Input: `{"id":"1042"}`, Output: `{"ok":true}`},

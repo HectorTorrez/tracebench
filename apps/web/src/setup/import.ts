@@ -4,7 +4,6 @@ import { type CaseDraft, keyed, newCase } from "./draft";
 
 const TITLE = 100;
 
-/** What each column is called, without accents or capitals. */
 const COLUMNS = {
   title: ["title", "name", "test", "test name", "titulo", "nombre", "prueba"],
   message: ["message", "input", "question", "prompt", "query", "mensaje", "pregunta", "entrada"],
@@ -15,13 +14,8 @@ const COLUMNS = {
 } as const;
 type Column = keyof typeof COLUMNS;
 
-/** Several texts in one cell are separated by |. */
 const parts = (cell: string) => cell.split("|").map((t) => t.trim()).filter(Boolean);
 
-/**
- * Tests from the rows of a spreadsheet. Without a header with a known name for the message,
- * the first column is the message. `skipped` counts rows without one.
- */
 export function casesFrom(rows: string[][]): { cases: CaseDraft[]; skipped: number } {
   const header = (rows[0] ?? []).map((c) => plain(c.trim()));
   const find = (column: Column) => header.findIndex((h) => (COLUMNS[column] as readonly string[]).includes(h));

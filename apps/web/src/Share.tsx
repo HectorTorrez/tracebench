@@ -8,7 +8,6 @@ import { Loading } from "./Loading";
 import { describe, firstStep, pretty, StepIcon } from "./step";
 import { Icon, Status } from "./ui";
 
-/** Where a version that came from CI was made. */
 export function Meta({ meta }: { meta?: RunMeta }) {
   if (!meta) return null;
   return (

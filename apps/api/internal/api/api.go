@@ -1,4 +1,3 @@
-// Package api exposes the projects, the traces and the OTLP endpoint over HTTP.
 package api
 
 import (
@@ -29,37 +28,32 @@ import (
 )
 
 const (
-	maxOTLP = 8 << 20
-	// Large projects can have hundreds of cases and long prompts.
+	maxOTLP    = 8 << 20
 	maxProject = 8 << 20
 )
 
 type Server struct {
-	store     *store.Store
-	model     agent.Model
-	modelMu   sync.Mutex
-	models    map[string]agent.Model // extra models resolved by name in local mode
-	modelList []string               // advertised models for local UI picker
-	remote    *agent.Remote
-	web       fs.FS
-	packed    sync.Map // files of web in gzip, by name
-	github    *GitHub  // nil without accounts
-	workspace *workspace.Workspace
-	language  string
-	keep      store.Limits // of received traces
-	// AllowedHosts are the names, besides localhost, that this server answers to when it
-	// has no accounts.
+	store        *store.Store
+	model        agent.Model
+	modelMu      sync.Mutex
+	models       map[string]agent.Model
+	modelList    []string
+	remote       *agent.Remote
+	web          fs.FS
+	packed       sync.Map
+	github       *GitHub
+	workspace    *workspace.Workspace
+	language     string
+	keep         store.Limits
 	AllowedHosts []string
-	locks        sync.Map // a mutex per user, for signing in and leaving
+	locks        sync.Map
 	limits       limiter
 	jobs         jobs
 	decoding     chan struct{}
 	computers    computers
-	downloads    string // a folder, or empty without an installer
+	downloads    string
 }
 
-// SetModels configures the model names shown in the local UI picker (e.g. from MODELS env
-// or --models). The server's default model is always included first.
 func (s *Server) SetModels(names []string) {
 	s.modelMu.Lock()
 	defer s.modelMu.Unlock()
@@ -82,7 +76,6 @@ func (s *Server) SetModels(names []string) {
 	s.modelList = out
 }
 
-// resolveLocalModel returns the server's default model or resolves a named model in local mode.
 func (s *Server) resolveLocalModel(ctx context.Context, name string) (agent.Model, error) {
 	name = strings.TrimSpace(name)
 	if name == "" || (s.model != nil && name == s.model.Name()) {
@@ -110,16 +103,12 @@ func (s *Server) resolveLocalModel(ctx context.Context, name string) (agent.Mode
 	return m, nil
 }
 
-// New serves a single person, without accounts. The language is for whoever hasn't
-// chosen one.
 func New(ctx context.Context, st *store.Store, m agent.Model, web fs.FS, lang string) (*Server, error) {
 	s := &Server{store: st, model: m, web: web, remote: agent.NewRemote(false), language: lang,
 		keep: store.Limits{Traces: maxReceivedLocal}, decoding: make(chan struct{}, maxDecoding)}
 	return s, s.seed(ctx, st, m, lang)
 }
 
-// NewWorkspace serves a local Git-first workspace whose project files live on disk.
-// Built-in examples are not seeded automatically.
 func NewWorkspace(ctx context.Context, st *store.Store, m agent.Model, web fs.FS, lang string, ws *workspace.Workspace) (*Server, error) {
 	s := &Server{store: st, model: m, web: web, remote: agent.NewRemote(false), workspace: ws, language: lang,
 		keep: store.Limits{Traces: maxReceivedLocal}, decoding: make(chan struct{}, maxDecoding)}
@@ -131,8 +120,6 @@ func NewWorkspace(ctx context.Context, st *store.Store, m agent.Model, web fs.FS
 	return s, nil
 }
 
-// NewPublic serves anyone who signs in with GitHub, each with their own data. People
-// start with the simulated model and can add their own API key.
 func NewPublic(st *store.Store, gh GitHub, web fs.FS, lang string) *Server {
 	st = st.As("")
 	st.Quota = maxStored
@@ -141,8 +128,6 @@ func NewPublic(st *store.Store, gh GitHub, web fs.FS, lang string) *Server {
 		decoding: make(chan struct{}, maxDecoding)}
 }
 
-// lang is the language chosen on the page, which keeps it in a cookie so that signing in
-// has it too.
 func (s *Server) lang(r *http.Request) string {
 	if c, err := r.Cookie("lang"); err == nil && (c.Value == project.English || c.Value == project.Spanish) {
 		return c.Value
@@ -150,7 +135,6 @@ func (s *Server) lang(r *http.Request) string {
 	return s.language
 }
 
-// seed adds the examples when there are no projects.
 func (s *Server) seed(ctx context.Context, st *store.Store, m agent.Model, lang string) error {
 	existing, err := st.Projects(ctx)
 	if err != nil || len(existing) > 0 {
@@ -159,9 +143,8 @@ func (s *Server) seed(ctx context.Context, st *store.Store, m agent.Model, lang 
 	for _, e := range project.Examples(lang) {
 		e.CreatedAt = time.Now().UnixMilli()
 		if s.github != nil {
-			e.ID = agent.NewID(6) // each account has its own copies
+			e.ID = agent.NewID(6)
 		}
-		// Runs from before projects existed belong to the refund store.
 		versions, err := st.Prompts(ctx, e.ID)
 		if err != nil {
 			return err
@@ -254,8 +237,6 @@ func (s *Server) health(r *http.Request) (any, error) {
 	return map[string]bool{"ok": true}, nil
 }
 
-// slow is for handlers that wait on a model. The server's read timeout would cancel
-// their context, so it is lifted once the body is in.
 func slow(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxProject))
@@ -309,7 +290,6 @@ func handle(fn func(*http.Request) (any, error)) http.HandlerFunc {
 	}
 }
 
-// decode requires a JSON content type, which also stops cross-site form posts.
 func decode(r *http.Request, v any) error {
 	if ct, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type")); ct != "application/json" {
 		return httpError{http.StatusUnsupportedMediaType, "send application/json"}
@@ -335,13 +315,10 @@ func validPrompt(text string) (string, error) {
 
 type version struct {
 	store.Prompt
-	// By case id. When a case ran several times, Results has the attempt worth opening: the
-	// first that failed, or else the first. Stats covers them all.
 	Results map[string]trace.Trace `json:"results"`
 	Stats   map[string]stats       `json:"stats"`
 }
 
-// stats adds up the attempts of a case in one version. The case passes when all of them do.
 type stats struct {
 	Passed      int       `json:"passed"`
 	Total       int       `json:"total"`
@@ -350,16 +327,15 @@ type stats struct {
 	TokensOut   int       `json:"tokensOut"`
 	CostUSD     float64   `json:"costUsd"`
 	CostUnknown bool      `json:"costUnknown,omitempty"`
-	Attempts    []attempt `json:"attempts,omitempty"` // only when there are several
+	Attempts    []attempt `json:"attempts,omitempty"`
 }
 
 type attempt struct {
 	ID     string       `json:"id"`
 	Pass   bool         `json:"pass"`
-	Failed *trace.Check `json:"failed,omitempty"` // the first check that failed
+	Failed *trace.Check `json:"failed,omitempty"`
 }
 
-// tally returns the attempt worth opening and the sum of all of them.
 func tally(runs []trace.Trace) (trace.Trace, stats) {
 	slices.SortStableFunc(runs, func(a, b trace.Trace) int { return cmp.Compare(a.Attempt, b.Attempt) })
 	out, worth := stats{Total: len(runs)}, -1
@@ -386,22 +362,19 @@ func tally(runs []trace.Trace) (trace.Trace, stats) {
 }
 
 type summary struct {
-	ID         string `json:"id"`
-	Name       string `json:"name"`
-	Example    string `json:"example,omitempty"`
-	FilePath   string `json:"filePath,omitempty"`
-	PromptFile string `json:"promptFile,omitempty"`
-	Cases      int    `json:"cases"`
-	Tools      int    `json:"tools"`
-	Versions   int    `json:"versions"`
-	AgentURL   string `json:"agentUrl,omitempty"`
-	// Current counts the cases whose result in the latest version matches them as they
-	// are now, and Passing the ones that passed every attempt.
-	Current int   `json:"current"`
-	Passing int   `json:"passing"`
-	LastRun int64 `json:"lastRun,omitempty"`
-	// Trend has the latest versions, oldest first.
-	Trend []store.Score `json:"trend"`
+	ID         string        `json:"id"`
+	Name       string        `json:"name"`
+	Example    string        `json:"example,omitempty"`
+	FilePath   string        `json:"filePath,omitempty"`
+	PromptFile string        `json:"promptFile,omitempty"`
+	Cases      int           `json:"cases"`
+	Tools      int           `json:"tools"`
+	Versions   int           `json:"versions"`
+	AgentURL   string        `json:"agentUrl,omitempty"`
+	Current    int           `json:"current"`
+	Passing    int           `json:"passing"`
+	LastRun    int64         `json:"lastRun,omitempty"`
+	Trend      []store.Score `json:"trend"`
 }
 
 const maxTrend = 20
@@ -510,7 +483,7 @@ func (s *Server) projects(r *http.Request) (any, error) {
 func (s *Server) addProject(r *http.Request) (any, error) {
 	var in struct {
 		Name, Example, AgentURL string
-		Project                 *project.Project // the definition in a project file
+		Project                 *project.Project
 	}
 	if err := decode(r, &in); err != nil {
 		return nil, err
@@ -536,11 +509,11 @@ func (s *Server) addProject(r *http.Request) (any, error) {
 		}
 		def := *in.Project
 		if _, known := project.FindExample(def.Example, s.lang(r)); !known {
-			def.Example = "" // the simulated model couldn't run it
+			def.Example = ""
 		}
 		def.Prompt = cmp.Or(strings.TrimSpace(def.Prompt), p.Prompt)
 		for i := range def.Cases {
-			def.Cases[i].TraceID = "" // of another server
+			def.Cases[i].TraceID = ""
 		}
 		p = def
 	}
@@ -575,14 +548,12 @@ func (s *Server) addProject(r *http.Request) (any, error) {
 	return s.data(r).AddProject(r.Context(), p, runs...)
 }
 
-// bench is a project with its versions and their results.
 func (s *Server) bench(r *http.Request) (any, error) {
 	if s.workspace != nil {
 		if err := s.workspace.Sync(r.Context(), s.data(r)); err != nil {
 			return nil, err
 		}
 	}
-	// Read before the versions, so that a run ending now shows up in one or the other.
 	running := s.running(s.ownerID(r), r.PathValue("id"))
 	p, err := s.data(r).Project(r.Context(), r.PathValue("id"))
 	if err != nil {
@@ -597,7 +568,7 @@ func (s *Server) bench(r *http.Request) (any, error) {
 		return nil, err
 	}
 	versions := make([]version, len(prompts))
-	runs := map[int64]map[string][]trace.Trace{} // by version and case
+	runs := map[int64]map[string][]trace.Trace{}
 	for _, t := range traces {
 		t.FillSetup()
 		t.PromptText, t.Setup = "", nil
@@ -612,7 +583,6 @@ func (s *Server) bench(r *http.Request) (any, error) {
 			versions[i].Results[id], versions[i].Stats[id] = tally(attempts)
 		}
 	}
-	// A result whose key differs ran before the case or the tools were edited.
 	keys := map[string]string{}
 	for _, c := range p.Cases {
 		keys[c.ID] = p.Setup(c).Key()
@@ -733,7 +703,6 @@ func (s *Server) deleteTraces(r *http.Request) (any, error) {
 	return map[string]int{"deleted": n}, err
 }
 
-// number reads a positive number from the query, where it is optional.
 func number(text string, otherwise int64) (int64, error) {
 	if text == "" {
 		return otherwise, nil

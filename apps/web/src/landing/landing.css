@@ -1,4 +1,3 @@
-/* TraceBench Landing — Obsidian surface hierarchy, color strictly for meaning, zero slop. */
 :root:has(.landing) { color-scheme: dark; scroll-behavior: smooth; }
 body:has(.landing) { background: #0b0d12; color: #f4f6fa; }
 
@@ -54,7 +53,6 @@ body:has(.landing) { background: #0b0d12; color: #f4f6fa; }
 }
 .l-skip:focus { top: 10px; }
 
-/* Buttons — one filled primary button per view; secondary actions stay plain. */
 .l-button {
   display: inline-flex; align-items: center; justify-content: center; gap: 9px;
   min-height: 46px; padding: 0 22px; border-radius: 99px;
@@ -70,7 +68,6 @@ body:has(.landing) { background: #0b0d12; color: #f4f6fa; }
   .l-plain:hover { background: var(--l-surface-hi); }
 }
 
-/* Header */
 .l-top {
   position: sticky; top: 0; z-index: 20;
   background: rgb(11 13 18 / 88%);
@@ -97,7 +94,6 @@ body:has(.landing) { background: #0b0d12; color: #f4f6fa; }
 }
 .l-languages [aria-pressed="true"] { background: var(--l-surface-hi); color: var(--l-text); }
 
-/* Hero — kept tight so headline, CTA, and interactive demo fit above the fold on a 14-inch laptop. */
 .l-hero > .l-wide {
   display: grid;
   grid-template-columns: minmax(0, 1.75fr) minmax(0, 1fr);
@@ -109,7 +105,6 @@ body:has(.landing) { background: #0b0d12; color: #f4f6fa; }
 .l-lede p { color: var(--l-muted); font-size: 17px; text-wrap: pretty; }
 .l-actions { display: flex; flex-wrap: wrap; gap: 10px; }
 
-/* Dominant visual anchor: the live Refund store workbench */
 .l-demo {
   grid-column: 1 / -1;
   display: grid;
@@ -192,7 +187,6 @@ body:has(.landing) { background: #0b0d12; color: #f4f6fa; }
 .l-result strong { font: 700 20px/1.2 "Funnel Display Variable", var(--font-sans); color: var(--l-text); }
 .l-result span { color: #d9dfeb; font-size: 15px; text-wrap: pretty; }
 
-/* Test bars — fractured geometry when failing, solid when passing */
 .l-bars { --bar: min(370px, 94%); display: grid; align-content: start; gap: 8px; }
 .l-bar {
   --tone: var(--l-surface-hi);
@@ -222,17 +216,13 @@ body:has(.landing) { background: #0b0d12; color: #f4f6fa; }
 .l-bar[data-ok="false"] > span:first-child { clip-path: polygon(0 0, 100% 0, calc(100% - 8px) 34%, 100% 66%, calc(100% - 6px) 100%, 0 100%); }
 .l-bar[data-ok="false"] > span:last-child { clip-path: polygon(8px 0, 0 34%, 8px 66%, 2px 100%, 100% 100%, 100% 0); transform: translateX(4px); }
 
-/* Pre-existing failures stay quiet */
 .l-bar[data-ok="false"]:not([data-depends]) { --tone: var(--l-recessed); --fg: var(--l-dim); --status: var(--l-dim); }
-/* Unchanged passing rows */
 .l-bar[data-ok="true"]:not([data-depends]) { --tone: var(--l-surface-hi); --fg: #dce3f0; --status: var(--l-blue); }
-/* Reactive rows that change with the slider */
 .l-bar[data-depends][data-ok="true"] { --tone: var(--l-ok-bg); --fg: #ffffff; --status: var(--l-ok); }
 .l-bar[data-depends][data-ok="false"] { --tone: var(--l-bad-bg); --fg: #ffffff; --status: var(--l-bad); }
 .l-bar[data-depends][data-ok="false"] > span:first-child { transform: rotate(-1deg); transform-origin: left; }
 .l-bar[data-depends][data-ok="false"] > span:last-child { transform: translate(10px, 4px) rotate(4deg); }
 
-/* Sections & Reveal */
 [data-reveal] .l-section { opacity: 0; transform: translateY(16px); transition: opacity 480ms var(--ease-out), transform 480ms var(--ease-out); }
 [data-reveal][data-in] .l-section { opacity: 1; transform: none; }
 
@@ -245,7 +235,6 @@ body:has(.landing) { background: #0b0d12; color: #f4f6fa; }
 .l-text-split { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 20px clamp(28px, 4.5vw, 64px); align-items: end; }
 .l-split { display: grid; grid-template-columns: minmax(0, 0.78fr) minmax(0, 1.12fr); gap: clamp(28px, 4vw, 56px); align-items: center; }
 
-/* From failure to test — tonal separation instead of nested borders */
 .l-incident {
   display: grid; grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr);
   margin-top: clamp(28px, 3.8vw, 44px);
@@ -295,7 +284,6 @@ body:has(.landing) { background: #0b0d12; color: #f4f6fa; }
 }
 .l-saved .icon { width: 15px; height: 15px; }
 
-/* Code / Terminal Surface */
 .l-terminal { border-radius: 16px; background: var(--l-recessed); overflow: hidden; }
 .l-terminal-bar {
   display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
@@ -340,7 +328,6 @@ body:has(.landing) { background: #0b0d12; color: #f4f6fa; }
 .l-connect pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 .l-connect-note { color: var(--l-muted); font-size: 14.5px; }
 
-/* Closing CTA & Footer */
 .l-end { border-top: 1px solid var(--l-line); }
 .l-end > div {
   display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
@@ -351,7 +338,6 @@ body:has(.landing) { background: #0b0d12; color: #f4f6fa; }
 .l-foot { border-top: 1px solid var(--l-line); }
 .l-foot > div { display: flex; align-items: center; min-height: 76px; }
 
-/* Sign-in Page */
 .l-signin { display: grid; grid-template-rows: auto 1fr; min-height: 100dvh; }
 .l-signin main { display: grid; place-items: center; padding: 32px 16px 96px; }
 .l-card {
@@ -364,7 +350,6 @@ body:has(.landing) { background: #0b0d12; color: #f4f6fa; }
 .l-card a { color: var(--l-blue); }
 @keyframes l-window-in { from { opacity: 0; transform: translateY(14px); } }
 
-/* Responsive */
 @media (max-width: 1000px) {
   .l-top nav { display: none; }
   .l-hero > .l-wide, .l-split, .l-end > div { grid-template-columns: minmax(0, 1fr); }

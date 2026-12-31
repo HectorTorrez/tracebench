@@ -25,7 +25,6 @@ func (s *Server) received(r *http.Request) (*trace.Trace, error) {
 	return t, nil
 }
 
-// draftCase proposes a case from a received trace.
 func (s *Server) draftCase(r *http.Request) (any, error) {
 	t, err := s.received(r)
 	if err != nil {
@@ -34,7 +33,6 @@ func (s *Server) draftCase(r *http.Request) (any, error) {
 	return agent.FromTrace(t), nil
 }
 
-// addCase saves a received trace as a case of a project, or of a new one.
 func (s *Server) addCase(r *http.Request) (any, error) {
 	var in struct {
 		ProjectID string
@@ -56,7 +54,6 @@ func (s *Server) addCase(r *http.Request) (any, error) {
 		if err := p.Clean(); err != nil {
 			return httpError{http.StatusBadRequest, err.Error()}
 		}
-		// The setup page sends the whole project back, so it must fit in a request.
 		if b, err := json.Marshal(p); err != nil || len(b) > maxProject-(64<<10) {
 			return httpError{http.StatusUnprocessableEntity, "the tool answers in this trace are too large for a project"}
 		}
@@ -86,7 +83,6 @@ func (s *Server) addCase(r *http.Request) (any, error) {
 	return s.data(r).AddProject(r.Context(), p)
 }
 
-// origins scores the received traces behind a project's cases, by case id.
 func (s *Server) origins(r *http.Request, p project.Project) (map[string]*trace.Trace, error) {
 	out := map[string]*trace.Trace{}
 	for _, c := range p.Cases {
@@ -107,7 +103,6 @@ func (s *Server) origins(r *http.Request, p project.Project) (map[string]*trace.
 	return out, nil
 }
 
-// setAgentKey saves the secret sent to a project's external agent. It is never returned.
 func (s *Server) setAgentKey(r *http.Request) (any, error) {
 	var in struct{ Key string }
 	if err := decode(r, &in); err != nil {

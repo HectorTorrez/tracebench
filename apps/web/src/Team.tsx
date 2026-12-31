@@ -99,7 +99,6 @@ function TeamsSection() {
                     <li key={m.userId} className="row">
                       <span>@{m.login}</span>
                       <span className="fine">{roleName(m.role)}</span>
-                      {/* A team has one owner, who can't leave it: deleting it is their way out. */}
                       {t.role === "owner" && m.login === config?.user?.login ? (
                         <Button type="button" size="xs" variant="ghost" className="ml-auto text-bad" disabled={deleteTeam.isPending} onClick={async () => {
                           if (await confirm({
@@ -268,7 +267,6 @@ tracebench test --publish ${location.origin} --share --pr-comment report.md`;
   );
 }
 
-/** Every link that opens without signing in, so none is left behind by accident. */
 function SharesSection() {
   const shares = useShares();
   const revoke = useRevokeShare({ onSuccess: () => toast.success(tr("Link revoked")) });
@@ -316,7 +314,6 @@ export function JoinTeamPage() {
     },
   });
 
-  // Once, also in development, where effects run twice.
   const joined = useRef("");
   useEffect(() => {
     if (joined.current === token) return;

@@ -1,4 +1,3 @@
-/** Reads CSV or, when the first line has more tabs than commas, what a spreadsheet copies. */
 export function parseCsv(text: string): string[][] {
   text = text.replace(/^\uFEFF/, "");
   const first = text.slice(0, (text.indexOf("\n") + 1 || text.length + 1) - 1);
@@ -31,7 +30,6 @@ export function parseCsv(text: string): string[][] {
   return rows;
 }
 
-/** A text that starts like a formula would run in the spreadsheet that opens the file. */
 const cellOf = (v: string | number) => {
   const text = typeof v === "string" && /^[=+\-@\t\r]/.test(v) ? `'${v}` : String(v);
   return /[",\n\r]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;

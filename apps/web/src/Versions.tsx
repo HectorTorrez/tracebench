@@ -10,7 +10,6 @@ import { Meta } from "./Share";
 import { Capped, Icon, Modal, ModalClose, Picker } from "./ui";
 import { tr } from "./i18n";
 
-/** What changed from one prompt to another, line by line. */
 export function PromptDiff({ from, to }: { from: string; to: string }) {
   const lines = useMemo(() => diffLines(from, to), [from, to]);
   if (from === to) return <><p className="fine">{tr("Both prompts are the same.")}</p><pre tabIndex={0}>{to || tr("No prompt")}</pre></>;
@@ -30,11 +29,9 @@ export function PromptDiff({ from, to }: { from: string; to: string }) {
   );
 }
 
-/** The prompt of a version and what it changed in the tests, next to any other version. */
 export function Versions({ bench, n, editing, onUse, onClose }: {
   bench: Bench;
   n: number;
-  /** The text in the editor now. */
   editing: string;
   onUse: (v: Version) => void;
   onClose: () => void;

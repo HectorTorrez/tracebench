@@ -2,19 +2,15 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-# Your own settings, such as the GitHub app for accounts. See .env.example.
 if [ -f "$ROOT_DIR/.env" ]; then
   set -a
   # shellcheck source=/dev/null
   . "$ROOT_DIR/.env"
   set +a
 fi
-# With accounts everyone starts empty, so they don't share the database of a server without them.
 export DB_PATH="${DB_PATH:-$ROOT_DIR/${GITHUB_CLIENT_ID:+accounts-}tracebench.db}"
-export ADDR="${ADDR:-127.0.0.1:4680}" # vite.config.ts sends API calls here
+export ADDR="${ADDR:-127.0.0.1:4680}"
 
-# Without this check the web page would talk to whatever already owns the port, which
-# may be another TraceBench with another database.
 if (exec 3<>"/dev/tcp/127.0.0.1/${ADDR##*:}") 2>/dev/null; then
   echo "Port ${ADDR##*:} is already in use, maybe by another TraceBench. Stop it, or use another one: ADDR=127.0.0.1:4690 $0" >&2
   exit 1
@@ -63,11 +59,10 @@ pids+=("$api")
 web=$!
 pids+=("$web")
 
-# One is useless without the other. macOS has bash 3.2, which has no wait -n.
 while true; do
   for name in api web; do
     if ! kill -0 "${!name}" 2>/dev/null; then
-      sleep 0.2 # let its last lines out
+      sleep 0.2
       echo "The $name process stopped, so the other one is stopping too." >&2
       exit 1
     fi

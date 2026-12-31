@@ -17,11 +17,9 @@ import (
 	"strings"
 )
 
-// Components set inline styles, and Vite puts small images and fonts in data URLs.
 const contentPolicy = "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; " +
 	"object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
 
-// guard adds the security headers and, without accounts, checks who the request is for.
 func (s *Server) guard(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h := w.Header()
@@ -34,7 +32,6 @@ func (s *Server) guard(next http.Handler) http.Handler {
 		if secure(r) {
 			h.Set("Strict-Transport-Security", "max-age=31536000")
 		}
-		// Health checks use names of their own, and the answer has nothing to protect.
 		if s.github == nil && r.URL.Path != "/healthz" && !s.knownHost(r.Host) {
 			writeJSON(w, r, http.StatusForbidden, map[string]string{"error": "TraceBench doesn't answer to this address: use localhost, or add the name to ALLOWED_HOSTS"})
 			return
@@ -43,8 +40,6 @@ func (s *Server) guard(next http.Handler) http.Handler {
 	})
 }
 
-// knownHost stops DNS rebinding: a website that points its own name at this machine to use
-// the server from a visitor's browser. Such a page always carries a name, never an address.
 func (s *Server) knownHost(host string) bool {
 	if name, _, err := net.SplitHostPort(host); err == nil {
 		host = name
@@ -56,12 +51,11 @@ func (s *Server) knownHost(host string) bool {
 	return slices.ContainsFunc(s.AllowedHosts, func(name string) bool { return strings.EqualFold(name, host) })
 }
 
-// secure reports whether the browser used HTTPS, usually with a proxy in front.
 func secure(r *http.Request) bool {
 	return r.TLS != nil || r.Header.Get("X-Forwarded-Proto") == "https"
 }
 
-const minGzip = 1 << 10 // smaller answers fit in one packet anyway
+const minGzip = 1 << 10
 
 func acceptsGzip(r *http.Request) bool {
 	for part := range strings.SplitSeq(r.Header.Get("Accept-Encoding"), ",") {
@@ -77,7 +71,7 @@ func acceptsGzip(r *http.Request) bool {
 
 func pack(data []byte, level int) []byte {
 	var b bytes.Buffer
-	gz, _ := gzip.NewWriterLevel(&b, level) // the levels are constants
+	gz, _ := gzip.NewWriterLevel(&b, level)
 	_, _ = gz.Write(data)
 	_ = gz.Close()
 	return b.Bytes()
@@ -91,8 +85,6 @@ func writeJSON(w http.ResponseWriter, r *http.Request, code int, v any) {
 	w.Header().Set("Vary", "Accept-Encoding")
 	w.Header().Set("Cache-Control", "no-store")
 	if code == http.StatusOK && r.Method == http.MethodGet {
-		// Pages ask again for what rarely changed. The browser keeps the answer, but checks it
-		// every time, so it never shows an old one.
 		sum := sha256.Sum256(data)
 		tag := `W/"` + hex.EncodeToString(sum[:12]) + `"`
 		w.Header().Set("Cache-Control", "private, no-cache")
@@ -110,11 +102,8 @@ func writeJSON(w http.ResponseWriter, r *http.Request, code int, v any) {
 	_, _ = w.Write(data)
 }
 
-// static serves the built web app, falling back to index.html for client routes.
 func (s *Server) static(w http.ResponseWriter, r *http.Request) {
 	name := strings.TrimPrefix(r.URL.Path, "/")
-	// Only the landing page is for search engines. Links to shared reports are private to
-	// whoever has them.
 	if s.github == nil || name != "" {
 		w.Header().Set("X-Robots-Tag", "noindex")
 	}
@@ -141,7 +130,6 @@ func (s *Server) static(w http.ResponseWriter, r *http.Request) {
 	http.ServeFileFS(w, r, s.web, name)
 }
 
-// packedFile compresses a file the first time it is asked for. They never change.
 func (s *Server) packedFile(name string) ([]byte, error) {
 	if data, ok := s.packed.Load(name); ok {
 		return data.([]byte), nil

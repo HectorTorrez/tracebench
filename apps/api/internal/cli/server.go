@@ -15,7 +15,6 @@ import (
 	"tracebench/internal/project"
 )
 
-// server is a running TraceBench.
 type server struct {
 	url    string
 	client http.Client
@@ -26,7 +25,6 @@ func newServer(base string) (*server, error) {
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
 		return nil, misused("--server must be a URL like %s", defaultServer)
 	}
-	// Importing an example runs it, which takes a while with a real model.
 	return &server{strings.TrimRight(base, "/"), http.Client{Timeout: 5 * time.Minute}}, nil
 }
 
@@ -144,15 +142,12 @@ func (a App) importFiles(ctx context.Context, args []string) error {
 	return nil
 }
 
-// create adds a project in two steps, because the API makes an empty one or a copy of
-// an example.
 func (s *server) create(ctx context.Context, p project.Project) (saved project.Project, err error) {
 	if err := s.call(ctx, "POST", "/api/projects", map[string]string{"name": p.Name, "example": p.Example}, &saved); err != nil {
 		return saved, err
 	}
 	path := "/api/projects/" + url.PathEscape(saved.ID)
 	if err := s.call(ctx, "PUT", path, p, &saved); err != nil {
-		// Don't leave half a project behind, even after Ctrl-C.
 		cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 		defer cancel()
 		_ = s.call(cleanup, "DELETE", path, struct{}{}, nil)

@@ -1,9 +1,4 @@
 #!/bin/sh
-# Installs the tracebench command from a TraceBench server and connects this computer to it:
-#
-#   curl -fsSL https://tracebench.example/install.sh | sh -s -- https://tracebench.example
-#
-# It needs no sudo: the command goes to ~/.local/bin, or to TRACEBENCH_BIN.
 set -eu
 
 fail() {
@@ -11,7 +6,6 @@ fail() {
   exit 1
 }
 
-# In a function, so that a download cut in the middle runs nothing.
 main() {
   server="${1:-}"
   server="${server%/}"
@@ -30,14 +24,12 @@ main() {
     x86_64 | amd64) arch=amd64 ;;
     *) fail "there is no version for $(uname -m)" ;;
   esac
-  # A terminal under Rosetta says that an Apple chip is an Intel one.
   if [ "$os" = darwin ] && [ "$(sysctl -n sysctl.proc_translated 2>/dev/null || true)" = 1 ]; then
     arch=arm64
   fi
 
   dir="${TRACEBENCH_BIN:-$HOME/.local/bin}"
   mkdir -p "$dir"
-  # Next to its final place, so the change is a rename and never leaves half a file.
   tmp="$(mktemp -d "$dir/.tracebench.XXXXXX")"
   trap 'rm -rf "$tmp"' EXIT
   trap 'exit 130' INT TERM
@@ -65,7 +57,6 @@ main() {
   fi
   echo
 
-  # The input of this script is the script itself, so the key comes from the terminal.
   if (exec </dev/tty) 2>/dev/null; then
     exec "$dir/tracebench" connect "$server" </dev/tty
   fi

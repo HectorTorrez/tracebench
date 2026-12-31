@@ -54,7 +54,6 @@ func outcomes(t *testing.T, e project.Example, prompt string) map[string]bool {
 }
 
 func TestExamplesTellTheirStory(t *testing.T) {
-	// In both, v2 fixes three cases and breaks one: its limit is too strict.
 	for id, want := range map[string][]map[string]bool{
 		project.Refunds: {
 			{"simple": true, "status": true},
@@ -78,7 +77,6 @@ func TestExamplesTellTheirStory(t *testing.T) {
 	}
 }
 
-// Whatever the language of the cases, the suggestions of either one work.
 func TestSuggestedRulesPassEverything(t *testing.T) {
 	langs := []string{project.English, project.Spanish}
 	for _, lang := range langs {
@@ -166,7 +164,6 @@ func TestFork(t *testing.T) {
 	turns := modelSpans(parent)
 	fixed := v1 + "\nOnly refund orders delivered in the last 30 days."
 
-	// Before the bad decision, the new prompt saves the run.
 	f, err := Fork(ctx, SimModel{}, parent, turns[1].ID, fixed)
 	if err != nil {
 		t.Fatal(err)
@@ -174,7 +171,6 @@ func TestFork(t *testing.T) {
 	if !f.Passed() || !modelSpans(f)[0].Inherited || modelSpans(f)[1].Inherited {
 		t.Errorf("fork before the refund should share one turn and pass: %+v", f.Checks)
 	}
-	// After it, the money is gone whatever the prompt says.
 	f, err = Fork(ctx, SimModel{}, parent, turns[2].ID, fixed)
 	if err != nil {
 		t.Fatal(err)
@@ -211,16 +207,16 @@ func TestChecks(t *testing.T) {
 	args := func(k, v string) map[string]string { return map[string]string{k: v} }
 	for _, tc := range []struct {
 		check project.Check
-		blame string // empty: it passes
+		blame string
 	}{
 		{project.Check{Kind: project.CalledOnce, Tool: "pay", Args: args("amount", "5.0")}, ""},
-		{project.Check{Kind: project.Called, Tool: "pay", Args: args("amount", "9")}, "t1"},    // the failed call doesn't count
-		{project.Check{Kind: project.NotCalled, Tool: "pay", Args: args("amount", "9")}, "t2"}, // but it was tried
+		{project.Check{Kind: project.Called, Tool: "pay", Args: args("amount", "9")}, "t1"},
+		{project.Check{Kind: project.NotCalled, Tool: "pay", Args: args("amount", "9")}, "t2"},
 		{project.Check{Kind: project.NotCalled, Tool: "pay", Args: args("amount", "7")}, ""},
-		{project.Check{Kind: project.NotCalled, Tool: "pay", Args: args("amount", "a lot")}, "t1"}, // can't be met
+		{project.Check{Kind: project.NotCalled, Tool: "pay", Args: args("amount", "a lot")}, "t1"},
 		{project.Check{Kind: project.NotCalled, Tool: "pay"}, "t1"},
 		{project.Check{Kind: project.Called, Tool: "notify", Args: args("who", " ana ")}, ""},
-		{project.Check{Kind: project.Called, Tool: "ship"}, "t3"}, // did something else instead
+		{project.Check{Kind: project.Called, Tool: "ship"}, "t3"},
 		{project.Check{Kind: project.Replies}, ""},
 		{project.Check{Kind: project.ReplyContains, Text: "all DONE"}, ""},
 		{project.Check{Kind: project.ReplyContains, Text: "sorry"}, "t4"},

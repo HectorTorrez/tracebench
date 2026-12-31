@@ -10,7 +10,6 @@ import { Toaster as Sonner, type ToasterProps } from "sonner"
 const Toaster = ({ ...props }: ToasterProps) => {
   return (
     <Sonner
-      // An open dialog turns off the pointer on everything else.
       className="toaster group pointer-events-auto"
       icons={{
         success: <CircleCheckIcon className="size-4 text-ok" />,

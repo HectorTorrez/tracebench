@@ -10,7 +10,6 @@ import { Demo } from "./Demo";
 
 const reducedMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-/** Syncs a tab selection with a URL query parameter so views survive refresh and are shareable. */
 function useQueryTab<T extends string>(param: string, allowed: readonly T[], fallback: T): [T, (next: T) => void] {
   const [value, setValue] = useState<T>(() => {
     const raw = new URLSearchParams(location.search).get(param) as T | null;
@@ -26,7 +25,6 @@ function useQueryTab<T extends string>(param: string, allowed: readonly T[], fal
   return [value, set];
 }
 
-/** Reveals a marketing section once when it enters the viewport. Instant for reduced motion. */
 function Reveal({ children, className, id }: { children: ReactNode; className?: string; id?: string }) {
   const ref = useRef<HTMLElement>(null);
   const [shown, setShown] = useState(reducedMotion);
@@ -67,7 +65,6 @@ function useFailedSignIn() {
     const url = new URL(location.href);
     if (url.searchParams.get("signin") !== "failed") return;
     toast.error(tr("GitHub didn't complete the sign-in. Try again."), { id: "signin", duration: Infinity });
-    // Without it a reload would say it again.
     url.searchParams.delete("signin");
     history.replaceState(history.state, "", url);
   }, []);
@@ -79,7 +76,6 @@ const GitHub = () => (
   </svg>
 );
 
-/** Signs in, or opens the app for those who don't need to. */
 function Enter({ next, className = "l-button" }: { next?: string; className?: string }) {
   const config = useConfig();
   if (config && (!config.accounts || config.user)) return <a className={className} href="/">{tr("Open TraceBench")}</a>;
@@ -117,7 +113,6 @@ function CopyButton({ text }: { text: string }) {
   );
 }
 
-/** The run of Expensive order with a limit of $500. The fifth step is the one that went wrong. */
 const STEPS = [
   { kind: "llm", name: "lookup_order", ms: 688, payload: '{"tool": "lookup_order", "args": {"order_id": 1063}}' },
   { kind: "tool", name: "lookup_order", ms: 114, payload: '{"item": "Espresso machine", "amount": 480, "days_ago": 6}' },
@@ -197,8 +192,6 @@ Expensive order          Regressed
 Outside the refund window  Pass
 Just asking for status     Pass`;
 
-/** What the command line prints, in English as it does, when the limit of the example goes from
- * $200 to $500, with the results at $200 as the baseline. */
 function Ci() {
   const [tab, setTab] = useQueryTab("ci", ["cli", "pr"] as const, "cli");
 
@@ -357,7 +350,6 @@ export function Landing() {
   );
 }
 
-/** For whoever opens a page of the app without a session. They come back to it afterwards. */
 export function SignIn() {
   const joining = location.pathname.startsWith("/join/");
   const title = joining ? tr("Sign in to join the team") : tr("Sign in to continue");
