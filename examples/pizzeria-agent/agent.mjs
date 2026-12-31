@@ -112,6 +112,7 @@ function runClaude({ system, transcript, model }) {
         reject(new Error(`el modelo no contestó: ${err.trim() || e.message}`));
       }
     });
+    child.stdin.on("error", () => {}); // si se cierra antes de leer, "close" cuenta por qué
     child.stdin.end(transcript);
   });
 }
@@ -120,12 +121,27 @@ function runClaude({ system, transcript, model }) {
 
 const POLL = 20_000; // lo que una computadora espera un turno antes de volver a pedir
 const TURN = 75_000; // un poco más de lo que ella le da al modelo
-const waiting = new Set(); // computadoras esperando un turno
+const waiting = new Map(); // esperas de un turno, y de qué computadora es cada una
 const queue = []; // turnos que aún no tomó nadie
 const pending = new Map(); // turnos sin respuesta, por id
+const ALIVE = 10_000; // cada cuánto avisa una computadora de que sigue ahí
+const GONE = 3 * ALIVE; // sin noticias, se da por desconectada
 let lastSeen = 0;
 
-const connected = () => waiting.size > 0 || pending.size > 0 || Date.now() - lastSeen < POLL;
+const connected = () => Date.now() - lastSeen < GONE;
+
+// Nadie va a contestar los turnos de una computadora que se fue.
+function dropTurns() {
+  for (const turn of [...pending.values()]) turn.reject(new Error("tu computadora se desconectó antes de contestar"));
+}
+setInterval(() => connected() || dropTurns(), 1000).unref();
+
+function leave(computer) {
+  for (const [done, from] of [...waiting]) if (from === computer) done();
+  if (waiting.size) return; // queda otra conectada
+  lastSeen = 0;
+  dropTurns();
+}
 
 function callComputer(turn) {
   return new Promise((resolve, reject) => {
@@ -139,24 +155,33 @@ function callComputer(turn) {
     };
     const timer = setTimeout(() => settle(reject)(new Error("tu computadora no contestó a tiempo")), TURN);
     pending.set(id, { resolve: settle(resolve), reject: settle(reject) });
-    const [give] = waiting;
-    if (give) give(full);
-    else queue.push(full);
+    giveTurn(full);
   });
 }
 
-function nextTurn(res) {
+function giveTurn(turn) {
+  const [give] = waiting.keys();
+  if (give) give(turn);
+  else queue.push(turn);
+}
+
+function nextTurn(res, computer) {
+  lastSeen = Date.now();
   return new Promise((resolve) => {
+    let taken;
     const done = (turn) => {
       clearTimeout(timer);
       waiting.delete(done);
-      lastSeen = Date.now();
+      taken = turn;
       resolve(turn);
     };
     const timer = setTimeout(done, POLL);
-    res.on("close", () => waiting.has(done) && done()); // se fue: que no le toque un turno
+    res.on("close", () => {
+      if (waiting.has(done)) done(); // se fue: que no le toque un turno
+      else if (taken && !res.writableFinished && pending.has(taken.id)) giveTurn(taken); // no le llegó
+    });
     if (queue.length) done(queue.shift());
-    else waiting.add(done);
+    else waiting.set(done, computer);
   });
 }
 
@@ -186,6 +211,7 @@ async function connect(given) {
     process.exit(1);
   };
   if (!given && !saved.url) stop("Di a qué agente: node agent.mjs connect https://...");
+  if (!URL.canParse(given ?? saved.url)) stop("Esa URL no es válida: debe ser como https://tu-agente");
   const { origin, protocol, hostname } = new URL(given ?? saved.url);
   if (protocol !== "https:" && !LOOPBACK.includes(hostname)) stop("La URL debe empezar con https://, o cualquiera en el camino podría leer tu clave");
   let key = KEY ?? (saved.url === origin ? saved.key : undefined);
@@ -203,18 +229,29 @@ async function connect(given) {
     if (!res.ok) throw new Error(`el agente respondió ${res.status}`);
     return res.json();
   };
+  const computer = randomBytes(8).toString("hex");
   const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
   await post("/connect/check", {}).catch((e) => stop(`No se pudo conectar con ${origin}: ${e.message}`));
   mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
   writeFileSync(file, JSON.stringify({ url: origin, key }), { mode: 0o600 });
   console.log(`Conectado a ${origin}. Deja esto abierto; Ctrl+C para desconectar.`);
 
-  let lost = false;
+  // Un turno puede durar más que GONE, y mientras tanto nadie pide otro.
+  setInterval(() => post("/connect/alive", {}).catch(() => {}), ALIVE);
+  for (const signal of ["SIGINT", "SIGTERM"]) {
+    process.once(signal, async () => {
+      stopping = true;
+      await Promise.race([post("/connect/leave", { computer }).catch(() => {}), pause(2000)]);
+      process.exit(0);
+    });
+  }
+
+  let lost = false, stopping = false;
   const work = async () => {
-    for (;;) {
+    while (!stopping) {
       let turn;
       try {
-        ({ turn } = await post("/connect/next", {}));
+        ({ turn } = await post("/connect/next", { computer }));
         if (lost) console.log("Conectado otra vez");
         lost = false;
       } catch (e) {
@@ -243,13 +280,14 @@ function parseDecision(text) {
 
 // ---------- El agente: un bucle de "modelo decide -> código ejecuta" ----------
 
-async function runAgent({ message, prompt, history = [] }, spans) {
+async function runAgent({ message, prompt, history = [] }, spans, left) {
   const orders = newOrders();
   const system = `${prompt?.trim() || PROMPT}\n${PROTOCOL}`;
   const messages = [...history, { role: "user", content: message }];
   const out = { reply: "", model: MODEL, tokensIn: 0, tokensOut: 0, costUsd: 0, toolCalls: [] };
 
   for (let turn = 0; turn < MAX_TURNS; turn++) {
+    if (left()) throw new Error("quien preguntó ya no espera la respuesta"); // no gastar más
     const input = messages.map((m) => ({ ...m }));
     const began = Date.now();
     const answer = await callModel(system, messages.map((m) => `[${m.role}] ${m.content}`).join("\n\n"));
@@ -341,7 +379,15 @@ createServer(async (req, res) => {
     input = JSON.parse(raw);
   } catch {}
   if (req.url === "/connect/check") return send(200, { ok: true });
-  if (req.url === "/connect/next") return send(200, { turn: await nextTurn(res) });
+  if (req.url === "/connect/alive") {
+    lastSeen = Date.now();
+    return send(200, { ok: true });
+  }
+  if (req.url === "/connect/leave") {
+    leave(input?.computer);
+    return send(200, { ok: true });
+  }
+  if (req.url === "/connect/next") return send(200, { turn: await nextTurn(res, input?.computer) });
   if (req.url === "/connect/answer") {
     if (input) takeAnswer(input);
     return send(input ? 200 : 400, { ok: !!input });
@@ -353,7 +399,7 @@ createServer(async (req, res) => {
   const traceId = req.headers.traceparent?.split("-")[1] ?? randomBytes(16).toString("hex");
   const began = Date.now(), spans = [];
   try {
-    const answer = await runAgent(input, spans);
+    const answer = await runAgent(input, spans, () => res.destroyed);
     console.log(`   respuesta: ${answer.reply}`);
     send(200, answer);
     await sendTrace(traceId, input.message, began, spans, answer.reply);
