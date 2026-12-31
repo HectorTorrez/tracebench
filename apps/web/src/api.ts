@@ -167,7 +167,8 @@ export type Rule = { id: string; label: string; detected: boolean; suggest: stri
 
 /** An answer of the server that isn't a success. Without a status, there was no answer. */
 export class ApiError extends Error {
-  constructor(message: string, readonly status: number) {
+  /** `reason` is the message as the server wrote it, before translating it. */
+  constructor(message: string, readonly status: number, readonly reason = "") {
     super(message);
   }
 }
@@ -189,7 +190,7 @@ async function request<T>(path: string, body?: unknown, method = "POST", signal?
   // The session ended, and the page after reloading is the sign-in one. Without a session that
   // page is already coming, and reloading would never end: routes ask for their data first.
   if (res.status === 401 && signedIn) location.reload();
-  if (!res.ok) throw new ApiError(data?.error ? fromServer(data.error) : tr("The server answered {0}", res.status), res.status);
+  if (!res.ok) throw new ApiError(data?.error ? fromServer(data.error) : tr("The server answered {0}", res.status), res.status, data?.error);
   return data as T;
 }
 

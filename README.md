@@ -121,7 +121,7 @@ OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf   # or http/json
 
 It reads standard OpenTelemetry `gen_ai.*` spans as well as **OpenInference**, **OpenLLMetry**, and **Vercel AI SDK** formats. Try it with `./scripts/send-sample-trace.sh`.
 
-**Traces → Send traces from your agent** has complete examples to copy and paste for **OpenAI** and **Anthropic** in Python and for the **Vercel AI SDK**, with the address of your server already in them.
+**Traces → Send traces from your agent** has complete examples to copy and paste for **OpenAI** and **Anthropic** in Python, for the **Vercel AI SDK**, and for **Claude Code** with your subscription, with the address of your server already in them.
 
 - **Fork received traces:** Open any received trace with LLM spans, pick the step where it went wrong, edit the prompt, and re-run from that point using the recorded conversation and tool outputs (requires a real `MODEL`).
 - **Turn a failure into a test:** Choose **Create test** next to a failed trace. The message, prompt, and tool calls are pre-filled; you define what should have happened. The test appears in your project with an **Original** column scoring the received trace.
@@ -152,6 +152,19 @@ The agent has two minutes to respond `200` with JSON:
 Only `reply` is required (`tool_calls` is also accepted as an alias for `toolCalls`, and failed calls use `error` instead of `result`). **The agent's own tools run for real.**
 
 To try it locally, run `node examples/weather-agent/agent.mjs` and point a project at `http://localhost:4700`.
+
+### An agent that uses your subscription
+
+An agent doesn't need an API key if it asks Claude Code or Codex, with the session of your plan. `examples/pizzeria-agent` is a complete one:
+
+```sh
+claude auth status                         # if there is no session: claude auth login
+node examples/pizzeria-agent/agent.mjs     # leave it open
+```
+
+Set the project's **Agent URL** to `http://localhost:4710` and leave **Agent key** empty: that key isn't Claude's, it's a password you make up (`AGENT_KEY` in the examples) so that the agent refuses anyone else. **Settings → My own agent** has these steps, also for a server with accounts, which needs a public `https` address.
+
+When a run fails, its page suggests **how to fix it**: a rule for the prompt, what to check in the tool or how to start the agent again.
 
 ## Project layout
 

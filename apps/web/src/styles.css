@@ -643,6 +643,20 @@ details > pre { margin: 10px 0; }
 .compare[data-ok="true"] > .icon { color: var(--ok); }
 .compare details { flex-basis: 100%; }
 .compare .diff { margin-top: 10px; background: var(--raised); }
+.steps { display: grid; gap: 14px; counter-reset: step; }
+.steps > li { position: relative; display: grid; gap: 8px; justify-items: start; min-width: 0; padding-left: 32px; counter-increment: step; overflow-wrap: anywhere; }
+.steps > li::before {
+  content: counter(step); position: absolute; top: 0; left: 0; display: grid; place-items: center; width: 22px; height: 22px;
+  border: 1px solid var(--border); border-radius: 50%; background: var(--raised); color: var(--muted-foreground); font-size: 12px; font-weight: 600;
+}
+.steps > li > :is(.copy, blockquote) { width: 100%; min-width: 0; }
+.fixes { display: grid; gap: 14px; margin-bottom: 28px; padding: 18px 20px 20px; border: 1px solid var(--border); border-radius: 12px; background: var(--raised); }
+:is(.panel, .field, .fork) .fixes { margin-bottom: 0; }
+/* In a side panel it is one more part of it, and commands need the whole width. */
+.panel .fixes { padding: 16px 0 0; border-width: 1px 0 0; border-radius: 0; }
+.panel .fixes .copy { grid-template-columns: minmax(0, 1fr); }
+.panel .fixes .copy button { justify-self: start; }
+.plan-guide > summary { color: var(--ink); font-weight: 550; }
 .brief { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr)); gap: 24px; margin-bottom: 28px; }
 .brief blockquote { padding: 0; background: none; }
 .brief section { display: grid; gap: 12px; align-content: start; padding: 18px 20px 20px; border: 1px solid var(--border); border-radius: 12px; background: var(--raised); }

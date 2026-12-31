@@ -3,13 +3,15 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { type Bench, drafts, modelOf, passed, type TraceSummary, type Version } from "./api";
+import { adviseError } from "./advice";
+import { ApiError, type Bench, drafts, modelOf, passed, type TraceSummary, type Version } from "./api";
 import { useConfig } from "./data/account";
 import { useBench, useSaveProject } from "./data/projects";
 import { PromptEditor } from "./PromptEditor";
 import { casesIn, changes, current, isUnstable, outcome, resultRows, type Show, repeatsOf, score, unstable, versionTotals } from "./results";
 import { type Run, useRun } from "./run";
 import { Failed } from "./Failed";
+import { Fixes } from "./Fixes";
 import { canRun, Empty, Icon, ProjectHead, Score, Segments } from "./ui";
 import { download, fileName, toCsv } from "./csv";
 import { Loading } from "./Loading";
@@ -392,6 +394,7 @@ function Loaded({ bench }: { bench: Bench }) {
             error={run.busy || !run.error ? undefined : <>{run.error.message}{external && <> <Link to="/projects/$id/setup" params={{ id: project.id }} search={{ tab: "settings" }}>{tr("Check the agent's settings")}</Link></>}</>}
             action={run.running ? tr("Running, {0} of {1}", run.running.done, run.running.total) : run.busy ? tr("Running…") : worthRunning ? (repeats > 1 ? tr("Run {0} ({1}×)", plural(cases.length, "test"), repeats) : tr("Run {0}", plural(cases.length, "test"))) : tr("No changes to run")}
           />
+          {!run.busy && run.error instanceof ApiError && <Fixes list={adviseError(run.error.reason, config?.accounts)} />}
           {!external && !unsupported && simulated && repeats > 1 && (
             <p className="fine">{tr("The simulated model always answers the same, so repeating tests won't find instability.")}</p>
           )}

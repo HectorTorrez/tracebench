@@ -4,13 +4,17 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { RadioGroup } from "@/components/ui/radio-group";
-import { ms, type Project, type ProjectFile } from "../api";
+import { adviseError } from "../advice";
+import { ApiError, ms, type Project, type ProjectFile } from "../api";
 import { download, fileName } from "../csv";
+import { useConfig } from "../data/account";
 import { useAddProject, useSaveAgentKey, useTryAgent } from "../data/projects";
-import { tr } from "../i18n";
+import { Fixes } from "../Fixes";
+import { fromServer, tr } from "../i18n";
 import { Choice, confirm, Field, Status } from "../ui";
 import type { Draft, Edit } from "./draft";
 import { HowToRun } from "./HowToRun";
+import { AgentWithPlan } from "./PlanGuide";
 
 export function Settings({ draft, savedUrl, external, setExternal, hasAgentKey, edit, children }: {
   draft: Draft; savedUrl?: string; external: boolean; setExternal: (external: boolean) => void; hasAgentKey: boolean; edit: Edit; children: ReactNode;
@@ -35,7 +39,8 @@ export function Settings({ draft, savedUrl, external, setExternal, hasAgentKey, 
       {!external && !draft.example && <HowToRun />}
       {external && (
         <div className="grid gap-4">
-          <Field label={tr("Agent URL")} required>
+          <AgentWithPlan />
+          <Field label={tr("Agent URL")} required hint={tr("The address where your agent listens. It has to be running, in a terminal or on a server.")}>
             <Input type="url" required pattern="https?://.+" placeholder="https://" value={draft.agentUrl ?? ""} onChange={(e) => edit((d) => ({ ...d, agentUrl: e.target.value }))} />
           </Field>
           <AgentKey id={draft.id} saved={hasAgentKey} />
@@ -75,7 +80,7 @@ function AgentKey({ id, saved }: { id: string; saved: boolean }) {
   });
   return (
     <div className="field">
-      <Field label={tr("Agent key (optional)")} hint={tr("Sent as a Bearer token so your agent can refuse anyone else. Stored encrypted and never shown again.")}>
+      <Field label={tr("Agent key (optional)")} hint={tr("A password you make up so your agent can refuse anyone else. It isn't your Claude or OpenAI key: if your agent doesn't ask for one, leave it empty. Sent as a Bearer token, stored encrypted and never shown again.")}>
         <Input
           type="password"
           autoComplete="off"
@@ -101,6 +106,8 @@ function AgentKey({ id, saved }: { id: string; saved: boolean }) {
 function TryAgent({ id, ready, message }: { id: string; ready: boolean; message?: string }) {
   const [text, setText] = useState("");
   const send = useTryAgent(id);
+  const accounts = useConfig()?.accounts;
+  const reason = send.error instanceof ApiError ? send.error.reason : send.data && !send.data.ok ? send.data.reply : "";
   const { data } = send;
   const go = () => send.mutate(text.trim() || message || tr("Hello"));
   return (
@@ -119,11 +126,12 @@ function TryAgent({ id, ready, message }: { id: string; ready: boolean; message?
         {!send.isPending && data && (
           <div className="tried">
             <p className="row"><Status ok={data.ok}>{data.ok ? tr("It answered") : tr("It failed")}</Status> <span className="fine">{ms(data.durationMs)}</span></p>
-            {data.reply && <pre>{data.reply}</pre>}
+            {data.reply && <pre>{data.ok ? data.reply : fromServer(data.reply)}</pre>}
             <p className="fine">{data.tools.length > 0 ? tr("Tools it reported: {0}", data.tools.join(", ")) : tr("It reported no tool calls.")}</p>
           </div>
         )}
       </div>
+      {!send.isPending && reason && <Fixes list={adviseError(reason, accounts)} />}
     </div>
   );
 }

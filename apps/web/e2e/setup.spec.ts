@@ -1,3 +1,5 @@
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import { expect, test } from "@playwright/test";
 import { bench, comeBack, copyExample, menu, saved, tab } from "./helpers";
 
@@ -144,6 +146,42 @@ test("a project that nothing can run says so before it is written", async ({ pag
   const { id } = (await res.json()) as { id: string };
   await page.goto(`/projects/${id}/setup?tab=cases`);
   await expect(page.getByText("nothing can run them yet")).toBeVisible();
-  await page.getByText("How to choose a model").filter({ visible: true }).click();
+  await page.getByText("With my Claude or ChatGPT subscription").filter({ visible: true }).click();
+  await expect(page.getByText("MODEL=claude-code/claude-opus-5-6 make start").filter({ visible: true })).toBeVisible();
+  await page.getByText("With an API key or a local model").filter({ visible: true }).click();
   await expect(page.getByText("OPENAI_BASE_URL").filter({ visible: true })).toBeVisible();
+});
+
+test("an agent on a subscription is explained, and one that is off says how to start it", async ({ page, request }) => {
+  const res = await request.post("/api/projects", { data: { name: "Plan agent", agentUrl: "http://localhost:4798" } });
+  const { id } = (await res.json()) as { id: string };
+  await page.goto(`/projects/${id}/setup?tab=settings`);
+  await page.getByText("My agent uses my Claude or ChatGPT subscription").click();
+  await expect(page.getByText("claude auth status", { exact: true })).toBeVisible();
+  await expect(page.getByText("Leave Agent key empty.")).toBeVisible();
+  await page.getByRole("button", { name: "Send message" }).click();
+  const fixes = page.getByRole("region", { name: "How to fix it" });
+  await expect(fixes.getByText("node examples/pizzeria-agent/agent.mjs")).toBeVisible();
+});
+
+test("a failed run of a real agent suggests a rule, which goes to the prompt", async ({ page, request }) => {
+  const agent = createServer((_, res) => res.setHeader("Content-Type", "application/json").end(JSON.stringify({ reply: "Done", toolCalls: [{ name: "cancel", args: {} }] })));
+  await new Promise<void>((ready) => agent.listen(0, "127.0.0.1", ready));
+  try {
+    const project = {
+      version: 1, name: "Pizzeria", prompt: "Be kind.", agentUrl: `http://127.0.0.1:${(agent.address() as AddressInfo).port}`,
+      tools: [{ name: "cancel", description: "Cancels", effect: true, params: [], responses: [] }],
+      cases: [{ id: "late", title: "Too late", message: "Cancel it", expect: "It says no", checks: [{ kind: "not_called", tool: "cancel" }] }],
+    };
+    const { id } = (await (await request.post("/api/projects", { data: { name: project.name, project } })).json()) as { id: string };
+    await page.goto(`/projects/${id}`);
+    await page.getByRole("button", { name: "Run 1 test" }).click();
+    await page.getByRole("link", { name: "See what went wrong" }).click();
+    const fixes = page.getByRole("region", { name: "How to fix it" });
+    await expect(fixes.getByText("cancel changes something for real.")).toBeVisible();
+    await fixes.getByRole("button", { name: "Add it to the prompt" }).click();
+    await expect(page.locator("#prompt")).toHaveValue("Be kind.\nIn cases like “Too late”: don't use cancel. What's right: It says no");
+  } finally {
+    agent.close();
+  }
 });
