@@ -14,6 +14,8 @@ type Props = {
   /** The page already names it, so the label is only for screen readers. */
   titled?: boolean;
   example?: string;
+  /** Whether the simulated model will run it, when that isn't the chosen model. */
+  simulated?: boolean;
   value: string;
   onChange: (text: string) => void;
   onRun: () => void;
@@ -33,13 +35,14 @@ type Props = {
  * A prompt field. With the simulated model it lists the instructions that model understood;
  * a real model reads everything, so only suggestions are left. Only examples have them.
  */
-export function PromptEditor({ label = tr("Prompt"), titled, example, value, onChange, onRun, canRun, busy = false, repeats, onRepeats, model, models, onModel, error, action }: Props) {
+export function PromptEditor({ label = tr("Prompt"), titled, example, simulated: simulatedRun, value, onChange, onRun, canRun, busy = false, repeats, onRepeats, model, models, onModel, error, action }: Props) {
   const [settled, setSettled] = useState(value);
   useEffect(() => {
     const t = setTimeout(() => setSettled(value), 150);
     return () => clearTimeout(t);
   }, [value]);
-  const simulated = useConfig()?.simulated ?? true;
+  const chosen = useConfig()?.simulated ?? true;
+  const simulated = simulatedRun ?? chosen;
   const rules = useRules(example, settled);
 
   return (

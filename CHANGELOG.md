@@ -50,6 +50,7 @@ Notable changes to TraceBench. Versions follow [Semantic Versioning](https://sem
 
 ### Fixed
 
+- Trying another prompt from a step of an example works after you connect your plan or add an API key. A run now continues with the model it used, if you can still use it, instead of asking you to run the tests again.
 - The owner of a team sees "Delete team" next to their name, with a confirmation, instead of a "Leave" that always failed.
 - Deleting your account while a team was open deleted the team's data instead of yours. The personal model and trace key failed there too.
 - Leaving a shared page for the projects no longer breaks the app.

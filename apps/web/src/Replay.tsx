@@ -6,6 +6,7 @@ import { cost, count, drafts, modelOf, ms, passed, type Span, type Tool, type Tr
 import { NewCase } from "./NewCase";
 import { PromptEditor } from "./PromptEditor";
 import { changes, current, isUnstable } from "./results";
+import { useConfig } from "./data/account";
 import { useBench, useProject } from "./data/projects";
 import { useCreateShare } from "./data/shares";
 import { useDeleteTraces, useForkTrace, useTrace } from "./data/traces";
@@ -547,6 +548,7 @@ type Fork = ReturnType<typeof useFork>;
 
 function ForkEditor({ trace, fork, prompt }: { trace: Trace; fork: Fork; prompt: string }) {
   const { text, setText, busy, error } = fork;
+  const config = useConfig();
   const box = useRef<HTMLDivElement>(null);
   const opened = useRef(false);
   useEffect(() => {
@@ -563,11 +565,20 @@ function ForkEditor({ trace, fork, prompt }: { trace: Trace; fork: Fork; prompt:
     );
   }
   const changed = text.trim() !== prompt.trim();
+  // A run continues with the model it used, so that only the prompt changes.
+  const simulated = trace.source === "demo" && modelOf(trace).endsWith(" (simulated)");
   return (
     <div className="fork" ref={box}>
+      {simulated && config && !config.simulated && (
+        <p className="fine">
+          {tr("This run used the simulated model, so it continues with it. To use {0}, run the tests again.", config.model)}
+          {trace.projectId && <> <Link to="/projects/$id" params={{ id: trace.projectId }} className="underline">{tr("Go to the tests")}</Link></>}
+        </p>
+      )}
       {trace.source !== "demo" && <HowToRun />}
       <PromptEditor
         example={trace.setup?.example}
+        simulated={simulated || undefined}
         value={text}
         onChange={setText}
         onRun={() => fork.start(text)}

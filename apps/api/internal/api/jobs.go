@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/url"
 	"runtime/debug"
+	"slices"
 	"sync"
 	"time"
 
@@ -374,7 +375,10 @@ func (s *Server) fork(r *http.Request) (any, error) {
 		return nil, err
 	}
 	defer s.finish(j)
-	model, err := s.pay(r)
+	model, err := s.forkModel(r, parent)
+	if err == nil {
+		err = s.charge(r, 1)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -386,6 +390,47 @@ func (s *Server) fork(r *http.Request) (any, error) {
 		return nil, because(ctx, err)
 	}
 	return t, nil
+}
+
+// forkModel is the model that continues a run: the one the run used, if the user can still
+// use it, so that only the prompt changes. The examples come with simulated runs, which
+// have to work for someone who chose a real model later. A received trace takes the user's.
+func (s *Server) forkModel(r *http.Request, parent *trace.Trace) (agent.Model, error) {
+	if parent.Source != trace.SourceDemo {
+		return s.modelFor(r)
+	}
+	sim := agent.SimModel{}
+	name := cmp.Or(parent.Model, sim.Name()) // as in agent.Fork
+	m, err := s.modelFor(r)
+	if err == nil && m.Name() == name {
+		return m, nil
+	}
+	if name == sim.Name() {
+		return sim, nil // free, whatever happens with the user's
+	}
+	if err != nil {
+		return nil, err
+	}
+	// Another model only if it is paid for in the way the user chose. If not, agent.Fork
+	// explains it.
+	if s.github == nil {
+		s.modelMu.Lock()
+		offered := slices.Contains(s.modelList, name)
+		s.modelMu.Unlock()
+		if offered {
+			return s.resolveLocalModel(r.Context(), name)
+		}
+		return m, nil
+	}
+	if agent.UsesSession(m.Name()) {
+		user := userOf(r).ID
+		s.computers.mu.Lock()
+		defer s.computers.mu.Unlock()
+		if pc := s.computers.all[user]; pc != nil && slices.Contains(pc.models, name) {
+			return s.computers.model(user, name), nil
+		}
+	}
+	return m, nil
 }
 
 // pay checks that the user can start a run, counts it and returns the model for it.
@@ -433,8 +478,13 @@ func (s *Server) payForModel(r *http.Request, runs int, requested string) (agent
 	if err != nil {
 		return nil, err
 	}
+	return model, s.charge(r, runs)
+}
+
+// charge checks that there is room for more runs and counts them.
+func (s *Server) charge(r *http.Request, runs int) error {
 	if err := s.data(r).Room(r.Context()); err != nil {
-		return nil, err
+		return err
 	}
-	return model, s.spend(r, "runs", runs, runsPerHour)
+	return s.spend(r, "runs", runs, runsPerHour)
 }
