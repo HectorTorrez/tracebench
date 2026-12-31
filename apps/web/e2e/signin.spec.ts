@@ -120,8 +120,8 @@ test("connects a computer with a plan, chooses its model and disconnects it", as
   await expect(page.getByText("claude auth status", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "ChatGPT", exact: true }).click();
   await expect(page.getByText("codex login status", { exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Gemini", exact: true }).click();
-  await expect(page.getByText("gemini --version", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Antigravity", exact: true }).click();
+  await expect(page.getByText("agy login --status", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Ollama", exact: true }).click();
   await expect(page.getByText("ollama list", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "OpenCode", exact: true }).click();
@@ -141,7 +141,7 @@ test("connects a computer with a plan, chooses its model and disconnects it", as
       models: [
         "claude-code/claude-opus-5-6",
         "codex/gpt-6-luna",
-        "gemini/gemini-2.5-pro",
+        "antigravity/gemini-helium-high",
         "ollama/llama3.2",
         "opencode/anthropic/claude-sonnet-4-5",
       ],
@@ -149,10 +149,10 @@ test("connects a computer with a plan, chooses its model and disconnects it", as
     },
   });
   expect(alive.ok()).toBe(true);
-  await expect(page.getByText("Connected: laptop, with Claude Code, Codex, Gemini CLI, Ollama, OpenCode.")).toBeVisible();
+  await expect(page.getByText("Connected: laptop, with Claude Code, Codex, Antigravity CLI, Ollama, OpenCode.")).toBeVisible();
   await expect(page.getByText(key)).toBeHidden();
   await page.getByRole("combobox", { name: "Model" }).click();
-  await expect(page.getByRole("option", { name: "gemini-2.5-pro (your Gemini plan)" })).toBeVisible();
+  await expect(page.getByRole("option", { name: "gemini-helium-high (your Google plan)" })).toBeVisible();
   await expect(page.getByRole("option", { name: "llama3.2 (Ollama)" })).toBeVisible();
   await expect(page.getByRole("option", { name: "anthropic/claude-sonnet-4-5 (OpenCode)" })).toBeVisible();
   await page.getByRole("option", { name: "gpt-6-luna (your ChatGPT plan)" }).click();

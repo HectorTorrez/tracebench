@@ -10,11 +10,11 @@ const ANSWER = `{
   ]
 }`;
 
-type LocalProvider = "claude" | "codex" | "gemini" | "ollama" | "opencode";
+type LocalProvider = "claude" | "codex" | "antigravity" | "ollama" | "opencode";
 
 const detectProvider = (reason: string): LocalProvider =>
   /codex/i.test(reason) ? "codex"
-    : /gemini/i.test(reason) ? "gemini"
+    : /antigravity|\bagy\b/i.test(reason) ? "antigravity"
     : /ollama/i.test(reason) ? "ollama"
     : /opencode/i.test(reason) ? "opencode"
     : "claude";
@@ -23,8 +23,8 @@ const signIn = (provider: LocalProvider): Advice => {
   switch (provider) {
     case "codex":
       return { text: tr("Codex may have no session. Check it with codex login status on the computer where it runs. If there is none, sign in with your ChatGPT plan:"), code: "codex login" };
-    case "gemini":
-      return { text: tr("Gemini CLI may have no session. Start it on the computer where it runs and sign in with Google:"), code: "gemini" };
+    case "antigravity":
+      return { text: tr("Antigravity CLI may have no session. Check it with agy login --status on the computer where it runs. If there is none, sign in with your Google account:"), code: "agy login" };
     case "ollama":
       return { text: tr("Ollama may not be running on that computer. Start it and check your models:"), code: "ollama serve" };
     case "opencode":
@@ -37,7 +37,7 @@ const signIn = (provider: LocalProvider): Advice => {
 const versionCommand: Record<LocalProvider, string> = {
   claude: "claude --version",
   codex: "codex --version",
-  gemini: "gemini --version",
+  antigravity: "agy --version",
   ollama: "ollama --version",
   opencode: "opencode --version",
 };
@@ -123,7 +123,7 @@ export function adviseError(reason: string, accounts = false): Advice[] {
   }
   const known = fromModel(reason);
   if (known.length > 0) return known;
-  if (/^(Claude Code|Codex|Gemini CLI|Ollama|OpenCode)\b/.test(reason)) return [signIn(detectProvider(reason))];
+  if (/^(Claude Code|Codex|Antigravity CLI|Ollama|OpenCode)\b/.test(reason)) return [signIn(detectProvider(reason))];
   return [];
 }
 

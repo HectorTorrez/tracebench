@@ -25,8 +25,8 @@ import (
 const connectUsage = `Usage: tracebench connect [URL]
 
 Lets your account on a TraceBench server run models from this computer, through Claude Code,
-Codex, Gemini CLI, Ollama or OpenCode. Keep it open while you use TraceBench. Without a URL
-it connects to the last server.
+Codex, Antigravity CLI, Ollama or OpenCode. Keep it open while you use TraceBench. Without
+a URL it connects to the last server.
 
 The server sends prompts and gets the answers. It never gets your sign-in, and the models
 can't use anything on this computer. What they answer counts towards your plan or runs locally.

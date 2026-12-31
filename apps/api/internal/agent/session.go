@@ -12,7 +12,8 @@ import (
 func UsesSession(name string) bool {
 	return strings.HasPrefix(name, claudeCodePrefix) ||
 		strings.HasPrefix(name, codexPrefix) ||
-		strings.HasPrefix(name, geminiPrefix) ||
+		strings.HasPrefix(name, antigravityPrefix) ||
+		strings.HasPrefix(name, retiredGeminiPrefix) ||
 		strings.HasPrefix(name, ollamaPrefix) ||
 		strings.HasPrefix(name, openCodePrefix)
 }
@@ -37,11 +38,13 @@ func Sessions(ctx context.Context) (models map[string]Model, problems []error) {
 			models[one.Name()] = one
 		}
 	}
-	if m, err := NewGemini(ctx, ""); err != nil {
+	if m, err := NewAntigravity(ctx, ""); err != nil {
 		problems = append(problems, err)
+	} else if names, err := m.models(ctx); err != nil || len(names) == 0 {
+		problems = append(problems, errors.New("can't tell which models Antigravity CLI has: run agy update"))
 	} else {
-		for _, name := range GeminiModels() {
-			one := &Gemini{bin: m.bin, model: name, slots: m.slots}
+		for _, name := range names {
+			one := &Antigravity{bin: m.bin, model: name, slots: m.slots}
 			models[one.Name()] = one
 		}
 	}
