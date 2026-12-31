@@ -6,6 +6,7 @@ import { traceEnv } from "./api";
 import { useComputer, useConfig, useDeleteAccount, useDisconnectComputer, useLogout, useNewConnectKey, useNewTraceKey, useSaveModel } from "./data/account";
 import { confirm, Copy, Field, Hint, Icon, Page, Picker } from "./ui";
 import { tr } from "./i18n";
+import { SignedIn } from "./setup/PlanGuide";
 
 export function AccountPage() {
   const config = useConfig();
@@ -95,17 +96,26 @@ function Plan() {
           ? tr("Connected: {0}, with {1}. Choose the model above.", computer.name || tr("your computer"), programs)
           : create.data ? tr("Waiting for your computer…") : tr("No computer is connected.")}
       </p>
-      {create.data && !computer?.connected && (
-        <>
-          <p className="fine">
-            {computer?.installer
-              ? tr("Run this in a terminal, on the computer where you use Claude Code or Codex. It installs the tracebench command and connects it. For macOS and Linux; on Windows, use WSL.")
-              : tr("Run this in a terminal, on the computer where you use Claude Code or Codex. It needs the tracebench command.")}
-          </p>
-          <Copy text={computer?.installer ? `curl -fsSL ${location.origin}/install.sh | sh -s -- ${location.origin}` : `tracebench connect ${location.origin}`} />
-          <p className="fine">{tr("It asks for this key once. Copy it now: it won't be shown again.")}</p>
-          <Copy text={create.data.key} />
-        </>
+      {!computer?.connected && (
+        <ol className="steps">
+          <SignedIn program="claude" />
+          {!create.data ? <li><p>{tr("Press Connect a computer. You get a command and a key to paste in that terminal.")}</p></li> : (
+            <>
+              <li>
+                <p>{computer?.installer
+                  ? tr("Run this in a terminal, on the computer where you use Claude Code or Codex. It installs the tracebench command and connects it. For macOS and Linux; on Windows, use WSL.")
+                  : tr("Run this from the TraceBench folder, on the computer where you use Claude Code or Codex. It builds the tracebench command and connects it.")}</p>
+                <Copy text={computer?.installer ? `curl -fsSL ${location.origin}/install.sh | sh -s -- ${location.origin}` : `make build && ./bin/tracebench connect ${location.origin}`} />
+              </li>
+              <li>
+                <p>{tr("When it says “Key from Account”, paste this key. It asks only once. Copy it now: it won't be shown again.")}</p>
+                <Copy text={create.data.key} />
+                <p className="fine">{tr("It isn't a Claude or OpenAI key: it only links that computer with your account here.")}</p>
+              </li>
+            </>
+          )}
+          <li><p>{tr("Leave that terminal open. When this page says Connected, choose a model of your plan above and save it.")}</p></li>
+        </ol>
       )}
       {computer?.connected ? (
         <Button type="button" variant="outline" disabled={disconnect.isPending} onClick={async () => {
@@ -114,6 +124,7 @@ function Plan() {
       ) : !create.data && (
         <>
           <Button type="button" variant="outline" disabled={create.isPending} onClick={() => create.mutate()}>{tr("Connect a computer")}</Button>
+          <p className="fine">{tr("With ChatGPT it's the same with Codex: codex login status and codex login.")}</p>
           <p className="fine">{tr("If you connected it before, run tracebench connect there again. Connecting here creates a new key and the one before stops working.")}</p>
         </>
       )}

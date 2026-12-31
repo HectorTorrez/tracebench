@@ -1,6 +1,11 @@
 // Un agente de soporte de una pizzería, con un modelo real y sin dependencias:
 //   node examples/pizzeria-agent/agent.mjs
 //
+// En tu computadora no necesita clave de API: usa tu suscripción de Claude, con la sesión
+// de Claude Code. Si no la tienes iniciada: claude auth login
+// AGENT_KEY no tiene que ver con Claude: es una contraseña que inventas para que el agente
+// solo le conteste a quien la tenga.
+//
 // Es un programa aparte de TraceBench. Se hablan solo por HTTP, por dos caminos:
 //   1. TraceBench -> agente: cada test llega como POST {"message", "prompt"}.
 //   2. agente -> TraceBench: con OTEL_EXPORTER_OTLP_TRACES_ENDPOINT, cada conversación
@@ -95,7 +100,7 @@ function runClaude({ system, transcript, model }) {
     let out = "", err = "";
     child.stdout.on("data", (d) => (out += d));
     child.stderr.on("data", (d) => (err += d));
-    child.on("error", reject);
+    child.on("error", (e) => reject(e.code === "ENOENT" ? new Error("ENOENT: no se encontró el comando claude. Instala Claude Code e inicia sesión con: claude auth login") : e));
     child.on("close", () => {
       try {
         const r = JSON.parse(out);

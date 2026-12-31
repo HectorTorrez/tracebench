@@ -6,7 +6,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { ago, count, ms, passed, traceEnv, type TraceSummary } from "./api";
-import { EXAMPLES, terminal } from "./connect";
+import { claudeCode, EXAMPLES, terminal } from "./connect";
 import { useConfig } from "./data/account";
 import { useProjects } from "./data/projects";
 import { useArrivingTraces, useDeleteTraces, useTraces } from "./data/traces";
@@ -184,9 +184,18 @@ function Connect({ onClose }: { onClose: () => void }) {
   return (
     <Modal wide title={tr("Send traces from your agent")} onClose={onClose}>
       <div className="form">
-        <Segments label={tr("Your agent's SDK")} value={sdk} onChange={setSdk} options={[{ value: "any", label: tr("Any SDK") }, ...EXAMPLES.map((e) => ({ value: e.id, label: e.label }))]} />
-        {example ? (
+        <Segments label={tr("Your agent's SDK")} value={sdk} onChange={setSdk} options={[{ value: "any", label: tr("Any SDK") }, { value: "plan", label: tr("Claude Code (your plan)") }, ...EXAMPLES.map((e) => ({ value: e.id, label: e.label }))]} />
+        {sdk === "plan" ? (
           <>
+            <p>{tr("With your Claude subscription there is no API key to set: Claude Code uses the session you already have. In a terminal, set these variables:")}</p>
+            <Copy key="plan-terminal" text={claudeCode(env)} />
+            <p>{tr("In the same terminal, ask it something, or start the agent of yours that runs claude:")}</p>
+            <Copy key="plan-run" text={`claude -p "${tr("Does it rain much in Lima?")}"`} />
+            <p className="fine">{tr("If it says there is no session, run claude auth login. These variables send what you write and what its tools read to this TraceBench, only from that terminal.")}</p>
+          </>
+        ) : example ? (
+          <>
+            <p className="fine">{tr("This example uses an API key, which is charged apart from your Claude or ChatGPT subscription. If you only have a Claude subscription, choose Claude Code.")}</p>
             <p>{tr("In a terminal, install the packages and set the variables, with your own keys:")}</p>
             <Copy key={`${sdk}-terminal`} text={terminal(example, env)} />
             <p>{tr("Save this as {0} and run {1} in the same terminal. It makes one call to the model, which costs a little.", example.file, example.run)}</p>
@@ -201,11 +210,11 @@ function Connect({ onClose }: { onClose: () => void }) {
             <Copy text={env} />
           </>
         )}
-        {accounts && <p>{tr("Create your trace key in")} <Link to="/account">{tr("Account")}</Link>.</p>}
-        {!example && <p className="fine">
+        {accounts && <p>{tr("The trace key only lets your agent send traces here: it isn't the key of a model. Create it in")} <Link to="/account">{tr("Account")}</Link>.</p>}
+        {sdk === "any" && <p className="fine">
           {tr("Protobuf and JSON both work; gRPC doesn't. Turn on content capture in your SDK so the messages come too.")}
         </p>}
-        {!accounts && !example && (
+        {!accounts && sdk === "any" && (
           <>
             <p>{tr("No agent at hand? Send a sample trace from the TraceBench folder:")}</p>
             <Copy text={`./scripts/send-sample-trace.sh ${location.origin}`} />

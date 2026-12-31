@@ -80,4 +80,7 @@ test("the examples to send traces have this server's address", async ({ page, ba
     await expect(dialog.locator("pre").first()).toContainText(`export OTEL_EXPORTER_OTLP_TRACES_ENDPOINT="${baseURL}/v1/traces"`);
     await expect(dialog.locator("pre").last()).toContainText(code);
   }
+  await dialog.getByRole("button", { name: "Claude Code (your plan)" }).click();
+  await expect(dialog.locator("pre").first()).toContainText(`export OTEL_EXPORTER_OTLP_TRACES_ENDPOINT="${baseURL}/v1/traces"`);
+  await expect(dialog.getByText("API_KEY")).toHaveCount(0);
 });

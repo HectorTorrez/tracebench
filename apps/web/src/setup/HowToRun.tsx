@@ -1,15 +1,10 @@
 import { Link } from "@tanstack/react-router";
 import { useConfig } from "../data/account";
 import { tr } from "../i18n";
+import { ModelWithPlan } from "./PlanGuide";
 
 const models = () => `# Claude, ${tr("with")} ANTHROPIC_API_KEY
 MODEL=claude-opus-5-6
-
-# ${tr("Claude Code on this machine, without a key")}
-MODEL=claude-code/claude-opus-5-6
-
-# ${tr("Codex on this machine, without a key")}
-MODEL=codex/<${tr("model")}>
 
 # OpenAI, ${tr("with")} OPENAI_API_KEY
 MODEL=openai/<${tr("model")}>
@@ -26,14 +21,20 @@ export function HowToRun({ children }: { children?: React.ReactNode }) {
     <div className="callout grid gap-1.5">
       {children}
       <p>{config.accounts
-        ? <>{tr("The simulated model only knows the two examples. Connect your own agent, or add an Anthropic API key in")} <Link to="/account" className="underline">{tr("Account")}</Link>.</>
-        : tr("The simulated model only knows the two examples. Connect your own agent, or restart TraceBench with a real model, which costs money.")}</p>
+        ? <>{tr("The simulated model only knows the two examples. To run this project, connect your Claude or ChatGPT plan, without any key, or add an API key in")} <Link to="/account" className="underline">{tr("Account")}</Link>. {tr("You can also connect your own agent.")}</>
+        : tr("The simulated model only knows the two examples. To run this project, start TraceBench with a real model or connect your own agent.")}</p>
       {!config.accounts && (
-        <details>
-          <summary>{tr("How to choose a model")}</summary>
-          <p className="mt-2">{tr("Set these variables before you start TraceBench:")}</p>
-          <pre>{models()}</pre>
-        </details>
+        <>
+          <details className="plan-guide">
+            <summary>{tr("With my Claude or ChatGPT subscription, without a key")}</summary>
+            <div className="pt-3"><ModelWithPlan /></div>
+          </details>
+          <details>
+            <summary>{tr("With an API key or a local model")}</summary>
+            <p className="mt-2">{tr("An API is charged apart from your subscription. Set these variables before you start TraceBench:")}</p>
+            <pre>{models()}</pre>
+          </details>
+        </>
       )}
     </div>
   );

@@ -6,6 +6,8 @@ Notable changes to TraceBench. Versions follow [Semantic Versioning](https://sem
 
 ### Added
 
+- "How to fix it", under a run of a real agent or model that failed, and under the errors of an agent that can't run: a rule to add to the prompt, what to check in the tool, or the command to start it or sign in.
+- Steps to use a Claude or ChatGPT subscription instead of an API key: for TraceBench's model, for an agent of your own, to connect a computer and to send the traces of Claude Code. They say what each key is for and which ones you don't need.
 - On a server with accounts, each person can use their own Claude or ChatGPT plan: `tracebench connect` runs the models on their computer, with the Claude Code or Codex signed in there.
 - The server gives its people an installer of the `tracebench` command, at `/install.sh`. The Docker image has it ready; elsewhere, set `DOWNLOADS`.
 - `MODEL=claude-code/<model id>` and `MODEL=codex/<model id>` use the Claude Code or Codex session on your machine as the real model, without an API key.

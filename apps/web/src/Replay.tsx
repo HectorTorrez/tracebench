@@ -2,7 +2,8 @@ import { Link, useParams, useRouter, useSearch } from "@tanstack/react-router";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { cost, count, drafts, modelOf, ms, passed, type Span, type Tool, type Trace } from "./api";
+import { adviseError, adviseTrace } from "./advice";
+import { ApiError, cost, count, drafts, modelOf, ms, passed, type Span, type Tool, type Trace } from "./api";
 import { NewCase } from "./NewCase";
 import { PromptEditor } from "./PromptEditor";
 import { changes, current, isUnstable } from "./results";
@@ -12,12 +13,13 @@ import { useCreateShare } from "./data/shares";
 import { useDeleteTraces, useForkTrace, useTrace } from "./data/traces";
 import { useRun } from "./run";
 import { Failed } from "./Failed";
+import { Fixes } from "./Fixes";
 import { Loading } from "./Loading";
 import { HowToRun } from "./setup/HowToRun";
 import { type Decision, describe, firstStep, parse, pretty, StepIcon } from "./step";
 import { confirm, Icon, Status } from "./ui";
 import { PromptDiff } from "./Versions";
-import { tr, fromServer } from "./i18n";
+import { tr, fromServer, lang } from "./i18n";
 
 type Message = { role: string; name?: string; content: string };
 
@@ -146,6 +148,8 @@ function Replay({ trace }: { trace: Trace }) {
   const stats = trace.caseId ? ver?.stats?.[trace.caseId] : undefined;
   const attempts = stats?.attempts && stats.attempts.length > 1 ? stats.attempts : undefined;
   const depth = useMemo(() => depths(spans), [spans]);
+  const accounts = useConfig()?.accounts;
+  const fixes = useMemo(() => adviseTrace(trace, accounts), [trace, accounts, lang]);
   const inline = useOneColumn();
   const router = useRouter();
   const fork = useFork(trace, span?.id);
@@ -197,6 +201,14 @@ function Replay({ trace }: { trace: Trace }) {
   const jump = (to: number) => {
     go(to);
     setWanted((n) => n + 1);
+  };
+  const addRule = (rule: string) => {
+    if (!bench) return;
+    const { id, prompt } = bench.project;
+    const text = drafts.get(id) ?? prompt;
+    if (!text.includes(rule)) drafts.set(id, `${text.trimEnd()}\n${rule}`.trimStart());
+    toast(tr("The rule is in the prompt"), { description: tr("Review it and run the tests to see if it fixes the failure.") });
+    void router.navigate({ to: "/projects/$id", params: { id } });
   };
   const toggle = () => {
     if (!playing && step >= last) select(first);
@@ -323,6 +335,8 @@ function Replay({ trace }: { trace: Trace }) {
           )}
         </div>
       )}
+
+      <Fixes list={fixes} onAdd={bench ? addRule : undefined} />
 
       <div className="replay">
         <section aria-label={tr("Steps")} className="panel">
@@ -587,6 +601,7 @@ function ForkEditor({ trace, fork, prompt }: { trace: Trace; fork: Fork; prompt:
         error={busy ? undefined : error?.message}
         action={busy ? tr("Running…") : changed ? tr("Continue from this step") : tr("Change the prompt to continue")}
       />
+      {!busy && error instanceof ApiError && <Fixes list={adviseError(error.reason, config?.accounts)} />}
       {!busy && <Button type="button" variant="ghost" size="sm" className="justify-self-start" onClick={() => setText(null)}>{changed ? tr("Discard changes") : tr("Cancel")}</Button>}
     </div>
   );

@@ -85,11 +85,18 @@ await sdk.shutdown();
   },
 ];
 
+const exported = (lines: string[]) => lines.map((line) => {
+  const at = line.indexOf("=") + 1;
+  return `export ${line.slice(0, at)}"${line.slice(at)}"`;
+});
+
 /** What to paste in a terminal before the program: its packages and its variables. */
-export const terminal = (example: Example, env: string) => [
-  example.install,
-  ...[...env.split("\n"), ...example.env].map((line) => {
-    const at = line.indexOf("=") + 1;
-    return `export ${line.slice(0, at)}"${line.slice(at)}"`;
-  }),
-].join("\n");
+export const terminal = (example: Example, env: string) => [example.install, ...exported([...env.split("\n"), ...example.env])].join("\n");
+
+/** Claude Code sends its own traces, with the session of a plan and no API key. It leaves
+ * out what was said and done unless it is asked for them. */
+export const claudeCode = (env: string) => exported([
+  "CLAUDE_CODE_ENABLE_TELEMETRY=1", "CLAUDE_CODE_ENHANCED_TELEMETRY_BETA=1", "OTEL_TRACES_EXPORTER=otlp",
+  ...env.split("\n"),
+  "OTEL_LOG_USER_PROMPTS=1", "OTEL_LOG_TOOL_DETAILS=1", "OTEL_LOG_TOOL_CONTENT=1",
+]).join("\n");
