@@ -410,7 +410,7 @@ main.alone { margin-inline: auto; max-width: 720px; }
 .trend-ends { display: flex; justify-content: space-between; margin: 0 8px 0 48px; }
 
 .form p { overflow-wrap: anywhere; }
-.form > .segments { flex-wrap: wrap; justify-self: start; }
+.form > .segments, .account .segments, .plan-guide .segments { flex-wrap: wrap; justify-self: start; }
 .form > .segments button { flex: none; }
 .form footer p { margin-right: auto; font-size: 14px; }
 .copy { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; align-items: start; }

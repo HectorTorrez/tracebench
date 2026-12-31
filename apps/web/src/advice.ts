@@ -10,16 +10,44 @@ const ANSWER = `{
   ]
 }`;
 
-const signIn = (codex: boolean): Advice => codex
-  ? { text: tr("Codex may have no session. Check it with codex login status on the computer where it runs. If there is none, sign in with your ChatGPT plan:"), code: "codex login" }
-  : { text: tr("Claude Code may have no session. Check it with claude auth status on the computer where it runs. If there is none, sign in with your Claude plan:"), code: "claude auth login" };
+type LocalProvider = "claude" | "codex" | "gemini" | "ollama" | "opencode";
+
+const detectProvider = (reason: string): LocalProvider =>
+  /codex/i.test(reason) ? "codex"
+    : /gemini/i.test(reason) ? "gemini"
+    : /ollama/i.test(reason) ? "ollama"
+    : /opencode/i.test(reason) ? "opencode"
+    : "claude";
+
+const signIn = (provider: LocalProvider): Advice => {
+  switch (provider) {
+    case "codex":
+      return { text: tr("Codex may have no session. Check it with codex login status on the computer where it runs. If there is none, sign in with your ChatGPT plan:"), code: "codex login" };
+    case "gemini":
+      return { text: tr("Gemini CLI may have no session. Start it on the computer where it runs and sign in with Google:"), code: "gemini" };
+    case "ollama":
+      return { text: tr("Ollama may not be running on that computer. Start it and check your models:"), code: "ollama serve" };
+    case "opencode":
+      return { text: tr("OpenCode may have no provider connected. Connect one on the computer where it runs:"), code: "opencode auth login" };
+    default:
+      return { text: tr("Claude Code may have no session. Check it with claude auth status on the computer where it runs. If there is none, sign in with your Claude plan:"), code: "claude auth login" };
+  }
+};
+
+const versionCommand: Record<LocalProvider, string> = {
+  claude: "claude --version",
+  codex: "codex --version",
+  gemini: "gemini --version",
+  ollama: "ollama --version",
+  opencode: "opencode --version",
+};
 
 const inTerminal = (): Advice => ({ text: tr("Look at the terminal where your agent runs: the whole error is there.") });
 
 function fromModel(reason: string): Advice[] {
-  const codex = /codex/i.test(reason);
+  const provider = detectProvider(reason);
   if (/ENOENT|command not found|not on this machine/i.test(reason)) {
-    return [{ text: tr("A program or a file that the agent needs isn't there. If it uses your plan, install Claude Code or Codex on that computer and check that it answers:"), code: codex ? "codex --version" : "claude --version" }];
+    return [{ text: tr("A program or a file that the agent needs isn't there. If it uses a local provider, install it on that computer and check that it answers:"), code: versionCommand[provider] }];
   }
   if (/\b429\b|rate.?limit|usage limit|hit your .*limit|quota|overloaded|\b529\b/i.test(reason)) {
     return [
@@ -28,9 +56,9 @@ function fromModel(reason: string): Advice[] {
     ];
   }
   if (/api.?key|credentials/i.test(reason)) {
-    return [{ text: tr("The model's API key is missing or wrong. Set it where the agent or TraceBench starts, and start it again. If you use a plan instead of an API, you don't need one: choose Claude Code or Codex as the model.") }];
+    return [{ text: tr("The model's API key is missing or wrong. Set it where the agent or TraceBench starts, and start it again. If you use a local provider instead of an API, connect your computer in Account.") }];
   }
-  if (/\b401\b|not logged in|log ?in\b|unauthori[sz]ed|authenticat|oauth|session expired/i.test(reason)) return [signIn(codex)];
+  if (/\b401\b|not logged in|log ?in\b|unauthori[sz]ed|authenticat|oauth|session expired/i.test(reason)) return [signIn(provider)];
   if (/time[d]? ?out|ETIMEDOUT|in time/i.test(reason)) {
     return [{ text: tr("Something took too long. Try again and, if it repeats, use a faster model or give the agent fewer steps.") }];
   }
@@ -95,7 +123,7 @@ export function adviseError(reason: string, accounts = false): Advice[] {
   }
   const known = fromModel(reason);
   if (known.length > 0) return known;
-  if (/^(Claude Code|Codex)\b/.test(reason)) return [signIn(reason.startsWith("Codex"))];
+  if (/^(Claude Code|Codex|Gemini CLI|Ollama|OpenCode)\b/.test(reason)) return [signIn(detectProvider(reason))];
   return [];
 }
 

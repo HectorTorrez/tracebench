@@ -73,11 +73,16 @@ test("an invitation still works for someone who has to sign in first", async ({ 
   const team = (await (await page.request.post("/api/teams", { data: { name: "Bakers" } })).json()) as { id: string };
   const { url } = (await (await page.request.post(`/api/teams/${team.id}/invites`, { data: {} })).json()) as { url: string };
 
-  const guest = await (await browser.newContext()).newPage();
-  await guest.goto(new URL(url, site).href);
-  await expect(guest.getByRole("heading", { level: 1, name: "Sign in to join the team" })).toBeVisible();
-  await guest.getByRole("link", signIn).click();
-  await expect(guest.getByText("Joined Bakers")).toBeVisible();
+  const guestContext = await browser.newContext();
+  try {
+    const guest = await guestContext.newPage();
+    await guest.goto(new URL(url, site).href);
+    await expect(guest.getByRole("heading", { level: 1, name: "Sign in to join the team" })).toBeVisible();
+    await guest.getByRole("link", signIn).click();
+    await expect(guest.getByText("Joined Bakers")).toBeVisible();
+  } finally {
+    await guestContext.close();
+  }
 });
 
 test("the owner of a team, who can't leave it, deletes it after confirming", async ({ page }) => {
@@ -112,6 +117,16 @@ test("connects a computer with a plan, chooses its model and disconnects it", as
   await page.goto("/auth/login");
   await page.goto("/account");
   await expect(page.getByText("No computer is connected.")).toBeVisible();
+  await expect(page.getByText("claude auth status", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "ChatGPT", exact: true }).click();
+  await expect(page.getByText("codex login status", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Gemini", exact: true }).click();
+  await expect(page.getByText("gemini --version", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Ollama", exact: true }).click();
+  await expect(page.getByText("ollama list", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "OpenCode", exact: true }).click();
+  await expect(page.getByText("opencode models", { exact: true })).toBeVisible();
+
   const created = page.waitForResponse((r) => r.url().endsWith("/api/account/computer") && r.request().method() === "POST");
   await page.getByRole("button", { name: "Connect a computer" }).click();
   const { key } = (await (await created).json()) as { key: string };
@@ -120,12 +135,26 @@ test("connects a computer with a plan, chooses its model and disconnects it", as
 
   const alive = await page.request.post("/api/connect/alive", {
     headers: { Authorization: `Bearer ${key}` },
-    data: { computer: "pc", name: "laptop", models: ["claude-code/claude-opus-5-6", "codex/gpt-6-luna"], first: true },
+    data: {
+      computer: "pc",
+      name: "laptop",
+      models: [
+        "claude-code/claude-opus-5-6",
+        "codex/gpt-6-luna",
+        "gemini/gemini-2.5-pro",
+        "ollama/llama3.2",
+        "opencode/anthropic/claude-sonnet-4-5",
+      ],
+      first: true,
+    },
   });
   expect(alive.ok()).toBe(true);
-  await expect(page.getByText("Connected: laptop, with Claude Code, Codex.")).toBeVisible();
+  await expect(page.getByText("Connected: laptop, with Claude Code, Codex, Gemini CLI, Ollama, OpenCode.")).toBeVisible();
   await expect(page.getByText(key)).toBeHidden();
   await page.getByRole("combobox", { name: "Model" }).click();
+  await expect(page.getByRole("option", { name: "gemini-2.5-pro (your Gemini plan)" })).toBeVisible();
+  await expect(page.getByRole("option", { name: "llama3.2 (Ollama)" })).toBeVisible();
+  await expect(page.getByRole("option", { name: "anthropic/claude-sonnet-4-5 (OpenCode)" })).toBeVisible();
   await page.getByRole("option", { name: "gpt-6-luna (your ChatGPT plan)" }).click();
   await expect(page.getByLabel("Anthropic API key")).toBeHidden();
   await page.getByRole("button", { name: "Save model" }).click();
