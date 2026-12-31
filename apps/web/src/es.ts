@@ -279,6 +279,8 @@ export const es = {
   "Run {0}": "Ejecutar {0}",
   "No changes to run": "Sin cambios que ejecutar",
   "The simulated model is free and always answers the same. Its times and costs are estimates.": "El modelo simulado es gratis y siempre responde igual. Sus tiempos y costes son estimados.",
+  "This run used the simulated model, so it continues with it. To use {0}, run the tests again.": "Esta ejecución usó el modelo simulado, así que continúa con él. Para usar {0}, vuelve a ejecutar las pruebas.",
+  "Go to the tests": "Ir a las pruebas",
   "Instructions the simulated model understands:": "Instrucciones que entiende el modelo simulado:",
   "Instructions the simulated model understands": "Instrucciones que entiende el modelo simulado",
   "Ideas to add:": "Ideas para añadir:",

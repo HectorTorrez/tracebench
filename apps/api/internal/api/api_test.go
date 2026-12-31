@@ -122,6 +122,58 @@ type benchBody struct {
 
 const refunds = "/api/projects/refunds"
 
+// The examples come with simulated runs, and people choose a real model after that.
+func TestForkContinuesWithTheModelOfTheRun(t *testing.T) {
+	s, signIn, st := publicServerWith(t)
+	ana := signIn("1")
+	const opus, sonnet = "claude-code/opus", "claude-code/sonnet"
+	var projects []summary
+	ana.do("GET", "/api/projects", "", 200, &projects)
+	var b benchBody
+	ana.do("GET", "/api/projects/"+projects[0].ID, "", 200, &b)
+	var parent, forked trace.Trace
+	for _, run := range b.Versions[0].Results {
+		ana.do("GET", "/api/traces/"+run.ID, "", 200, &parent)
+		break
+	}
+	const me = "gh:1"
+	if err := st.As(me).SetModel(t.Context(), opus, ""); err != nil {
+		t.Fatal(err)
+	}
+	var turn string
+	for _, sp := range parent.Spans {
+		if sp.Kind == trace.KindLLM {
+			turn = sp.ID
+			break
+		}
+	}
+	ana.do("POST", "/api/traces/"+parent.ID+"/fork", `{"spanId":"`+turn+`","prompt":"Only refund within 30 days."}`, 200, &forked)
+	if want := (agent.SimModel{}).Name(); forked.Model != want {
+		t.Fatalf("the fork used %q, want %q", forked.Model, want)
+	}
+
+	r := withUser(httptest.NewRequest("POST", "/", nil), store.User{ID: me, Model: opus})
+	name := func(source, model string) string {
+		t.Helper()
+		m, err := s.forkModel(r, &trace.Trace{Source: source, Model: model})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return m.Name()
+	}
+	if got := name(trace.SourceDemo, sonnet); got != opus {
+		t.Errorf("without a computer that has it: got %q, want the chosen model", got)
+	}
+	s.computers.alive(me, "pc", "pc", []string{opus, sonnet})
+	defer s.Disconnect()
+	if got := name(trace.SourceDemo, sonnet); got != sonnet {
+		t.Errorf("another model of the plan: got %q", got)
+	}
+	if got := name(trace.SourceOTLP, sonnet); got != opus {
+		t.Errorf("a received trace: got %q, want the chosen model", got)
+	}
+}
+
 func TestVersionForkAndReset(t *testing.T) {
 	h := newServer(t)
 	do(t, h, "POST", refunds+"/versions", `{"text":"Only refund orders delivered in the last 30 days."}`, 200, nil)
