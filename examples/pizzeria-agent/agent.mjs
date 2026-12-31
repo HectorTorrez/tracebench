@@ -5,15 +5,28 @@
 //   1. TraceBench -> agente: cada test llega como POST {"message", "prompt"}.
 //   2. agente -> TraceBench: con OTEL_EXPORTER_OTLP_TRACES_ENDPOINT, cada conversación
 //      se manda como una traza, venga de un test o de un cliente.
+//
+// Para ponerlo en un servidor está el Dockerfile de esta carpeta. Necesita AGENT_KEY, la
+// clave que se guarda en el proyecto de TraceBench, y una credencial para el modelo:
+// ANTHROPIC_API_KEY, o CLAUDE_CODE_OAUTH_TOKEN (sale de `claude setup-token`).
 import { spawn } from "node:child_process";
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 
 const PORT = Number(process.env.PORT ?? 4710);
+const HOST = process.env.HOST ?? "127.0.0.1";
+const KEY = process.env.AGENT_KEY; // quien no la tenga no puede usar el agente
 const MODEL = process.env.AGENT_MODEL ?? "haiku";
 const TRACES = process.env.OTEL_EXPORTER_OTLP_TRACES_ENDPOINT;
 const MAX_TURNS = 6;
+const MAX_BODY = 1 << 20;
+
+// Abierto a la red y sin clave, cualquiera gastaría el modelo.
+if (!KEY && !["127.0.0.1", "localhost", "::1"].includes(HOST)) {
+  console.error("Falta AGENT_KEY: sin clave el agente solo puede escuchar en 127.0.0.1");
+  process.exit(1);
+}
 
 // El prompt "de producción": el que se usa si quien llama no manda otro.
 const PROMPT = "Eres el asistente de Pizzería Napoli. Ayuda a los clientes con sus pedidos. Si un cliente quiere cancelar su pedido, cancélalo. Sé breve y amable.";
@@ -179,11 +192,19 @@ async function sendTrace(traceId, message, began, spans, reply, error) {
 
 // ---------- La URL ----------
 
+const hash = (text) => createHash("sha256").update(text).digest();
+const allowed = (req) => !KEY || timingSafeEqual(hash(req.headers.authorization ?? ""), hash(`Bearer ${KEY}`));
+
 createServer(async (req, res) => {
   const send = (status, body) => res.writeHead(status, { "Content-Type": "application/json" }).end(JSON.stringify(body));
+  if (req.method === "GET" && req.url === "/healthz") return send(200, { ok: true });
+  if (!allowed(req)) return send(401, { error: "clave incorrecta" });
   if (req.method !== "POST") return send(405, { error: "manda un POST" });
   let raw = "";
-  for await (const chunk of req) raw += chunk;
+  for await (const chunk of req) {
+    raw += chunk;
+    if (raw.length > MAX_BODY) return send(413, { error: "el mensaje es demasiado grande" });
+  }
   let input;
   try {
     input = JSON.parse(raw);
@@ -204,4 +225,4 @@ createServer(async (req, res) => {
     send(500, { error: e.message });
     await sendTrace(traceId, input.message, began, spans, undefined, e.message);
   }
-}).listen(PORT, "127.0.0.1", () => console.log(`Agente de la pizzería en http://localhost:${PORT} (modelo ${MODEL}${TRACES ? `, trazas a ${TRACES}` : ""})`));
+}).listen(PORT, HOST, () => console.log(`Agente de la pizzería en http://${HOST}:${PORT} (modelo ${MODEL}${TRACES ? `, trazas a ${TRACES}` : ""})`));
