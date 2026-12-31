@@ -210,3 +210,7 @@ It asks for the key once. Then the models of your Claude and ChatGPT plans appea
 Check the provider's terms before offering this to other people: Anthropic doesn't let third-party developers route requests through their users' plans.
 
 See [`CONTRIBUTING.md`](CONTRIBUTING.md), [`SECURITY.md`](SECURITY.md), and [`CHANGELOG.md`](CHANGELOG.md) for development, security policy, and release history.
+
+## License
+
+[MIT](LICENSE)
