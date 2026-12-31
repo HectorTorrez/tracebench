@@ -19,7 +19,7 @@ import (
 const (
 	errNoComputer  = "your computer isn't connected: run tracebench connect on it"
 	errLostAnswer  = "your computer disconnected before the model answered"
-	maxPlanModels  = 100
+	maxPlanModels  = 500
 	maxComputerTag = 100
 )
 

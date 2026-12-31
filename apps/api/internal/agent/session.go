@@ -10,7 +10,11 @@ import (
 )
 
 func UsesSession(name string) bool {
-	return strings.HasPrefix(name, claudeCodePrefix) || strings.HasPrefix(name, codexPrefix)
+	return strings.HasPrefix(name, claudeCodePrefix) ||
+		strings.HasPrefix(name, codexPrefix) ||
+		strings.HasPrefix(name, geminiPrefix) ||
+		strings.HasPrefix(name, ollamaPrefix) ||
+		strings.HasPrefix(name, openCodePrefix)
 }
 
 func Sessions(ctx context.Context) (models map[string]Model, problems []error) {
@@ -30,6 +34,33 @@ func Sessions(ctx context.Context) (models map[string]Model, problems []error) {
 	} else {
 		for _, name := range names {
 			one := &Codex{bin: m.bin, model: name, slots: m.slots}
+			models[one.Name()] = one
+		}
+	}
+	if m, err := NewGemini(ctx, ""); err != nil {
+		problems = append(problems, err)
+	} else {
+		for _, name := range GeminiModels() {
+			one := &Gemini{bin: m.bin, model: name, slots: m.slots}
+			models[one.Name()] = one
+		}
+	}
+	base := ollamaBaseURL()
+	if names, err := ollamaModels(ctx, base); err != nil {
+		problems = append(problems, err)
+	} else {
+		for _, name := range names {
+			one := newOllamaModel(base, name)
+			models[one.Name()] = one
+		}
+	}
+	if m, err := NewOpenCode(ctx, ""); err != nil {
+		problems = append(problems, err)
+	} else if names, err := m.models(ctx); err != nil || len(names) == 0 {
+		problems = append(problems, errors.New("OpenCode has no models: run opencode auth login"))
+	} else {
+		for _, name := range names {
+			one := &OpenCode{bin: m.bin, model: name, slots: m.slots}
 			models[one.Name()] = one
 		}
 	}

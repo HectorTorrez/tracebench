@@ -107,12 +107,22 @@ func TestCodexFailures(t *testing.T) {
 func TestSessions(t *testing.T) {
 	fakeClaudeCode(t)
 	fakeCodex(t)
+	fakeGemini(t)
+	fakeOllama(t, []string{"llama3.2"})
+	fakeOpenCode(t)
 	models, problems := Sessions(t.Context())
-	if names := SessionNames(models); len(problems) > 0 || !slices.Contains(names, "codex/gpt-b") || !slices.Contains(names, "claude-code/claude-opus-5-6") || slices.Contains(names, "codex/gpt-hidden") {
+	names := SessionNames(models)
+	for _, want := range []string{"claude-code/claude-opus-5-6", "codex/gpt-b", "gemini/gemini-2.5-pro", "ollama/llama3.2", "opencode/anthropic/claude-sonnet-4-5"} {
+		if !slices.Contains(names, want) {
+			t.Errorf("missing %s in %v (problems: %v)", want, names, problems)
+		}
+	}
+	if len(problems) > 0 || slices.Contains(names, "codex/gpt-hidden") {
 		t.Errorf("got %v, %v", names, problems)
 	}
 	t.Setenv("PATH", t.TempDir())
-	if models, problems := Sessions(t.Context()); len(models) != 0 || len(problems) != 2 {
+	t.Setenv("OLLAMA_HOST", "http://127.0.0.1:1")
+	if models, problems := Sessions(t.Context()); len(models) != 0 || len(problems) != 5 {
 		t.Errorf("got %v, %v", models, problems)
 	}
 }

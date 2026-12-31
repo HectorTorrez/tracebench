@@ -24,12 +24,12 @@ import (
 
 const connectUsage = `Usage: tracebench connect [URL]
 
-Lets your account on a TraceBench server run models with the Claude or ChatGPT plan you
-already have, through the Claude Code or Codex signed in on this computer. Keep it open
-while you use TraceBench. Without a URL it connects to the last server.
+Lets your account on a TraceBench server run models from this computer, through Claude Code,
+Codex, Gemini CLI, Ollama or OpenCode. Keep it open while you use TraceBench. Without a URL
+it connects to the last server.
 
 The server sends prompts and gets the answers. It never gets your sign-in, and the models
-can't use anything on this computer. What they answer counts towards your plan.
+can't use anything on this computer. What they answer counts towards your plan or runs locally.
 
 Environment:
   TRACEBENCH_KEY  the key from Account in that server. It is asked for if there is none,

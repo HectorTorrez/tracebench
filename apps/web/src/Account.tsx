@@ -6,7 +6,7 @@ import { traceEnv } from "./api";
 import { useComputer, useConfig, useDeleteAccount, useDisconnectComputer, useLogout, useNewConnectKey, useNewTraceKey, useSaveModel } from "./data/account";
 import { confirm, Copy, Field, Hint, Icon, Page, Picker } from "./ui";
 import { tr } from "./i18n";
-import { SignedIn } from "./setup/PlanGuide";
+import { type Program, Programs, SignedIn } from "./setup/PlanGuide";
 
 export function AccountPage() {
   const config = useConfig();
@@ -23,10 +23,17 @@ export function AccountPage() {
   );
 }
 
-const usesPlan = (model: string) => /^(claude-code|codex)\//.test(model);
+const usesPlan = (model: string) => /^(claude-code|codex|gemini|ollama|opencode)\//.test(model);
 const planLabel = (model: string) => {
-  const [program, name] = model.split("/");
-  return `${name} (${program === "codex" ? tr("your ChatGPT plan") : tr("your Claude plan")})`;
+  const at = model.indexOf("/");
+  const program = model.slice(0, at);
+  const name = model.slice(at + 1);
+  const source = program === "codex" ? tr("your ChatGPT plan")
+    : program === "gemini" ? tr("your Gemini plan")
+    : program === "ollama" ? "Ollama"
+    : program === "opencode" ? "OpenCode"
+    : tr("your Claude plan");
+  return `${name} (${source})`;
 };
 
 function ModelForm({ saved, models }: { saved: string; models: string[] }) {
@@ -46,7 +53,7 @@ function ModelForm({ saved, models }: { saved: string; models: string[] }) {
     <section>
       <div className="heading">
         <h2>{tr("Model")}</h2>
-        <Hint>{tr("The simulated model is free and knows the two examples. Any other runs any project, with your own Claude or ChatGPT plan or with your API key.")}</Hint>
+        <Hint>{tr("The simulated model is free and knows the two examples. Any other runs any project, with a provider on your computer or with your API key.")}</Hint>
       </div>
       <form className="fields plain" onSubmit={(e) => {
         e.preventDefault();
@@ -73,18 +80,22 @@ function ModelForm({ saved, models }: { saved: string; models: string[] }) {
 }
 
 function Plan() {
+  const [program, setProgram] = useState<Program>("claude");
   const { data: computer } = useComputer();
   const create = useNewConnectKey();
   const disconnect = useDisconnectComputer();
   const programs = [
     computer?.models.some((m) => m.startsWith("claude-code/")) && "Claude Code",
     computer?.models.some((m) => m.startsWith("codex/")) && "Codex",
+    computer?.models.some((m) => m.startsWith("gemini/")) && "Gemini CLI",
+    computer?.models.some((m) => m.startsWith("ollama/")) && "Ollama",
+    computer?.models.some((m) => m.startsWith("opencode/")) && "OpenCode",
   ].filter(Boolean).join(", ");
   return (
     <section>
       <div className="heading">
-        <h2>{tr("Your Claude or ChatGPT plan")}</h2>
-        <Hint>{tr("Use the plan you already pay for, without an API key. The models run on your computer, with the Claude Code or Codex you are signed in to. TraceBench sends them the prompts and never sees your sign-in.")}</Hint>
+        <h2>{tr("Models on your computer")}</h2>
+        <Hint>{tr("Use the plans or local models you already have, without an API key. They run on your computer through Claude Code, Codex, Gemini CLI, Ollama or OpenCode. TraceBench sends them the prompts and never sees your sign-in.")}</Hint>
         <span className="status-pill ml-auto" data-on={computer?.connected || undefined}>
           {computer?.connected ? tr("Connected") : tr("Not connected")}
         </span>
@@ -95,25 +106,28 @@ function Plan() {
           : create.data ? tr("Waiting for your computer…") : tr("No computer is connected.")}
       </p>
       {!computer?.connected && (
-        <ol className="steps">
-          <SignedIn program="claude" />
-          {!create.data ? <li><p>{tr("Press Connect a computer. You get a command and a key to paste in that terminal.")}</p></li> : (
-            <>
-              <li>
-                <p>{computer?.installer
-                  ? tr("Run this in a terminal, on the computer where you use Claude Code or Codex. It installs the tracebench command and connects it. For macOS and Linux; on Windows, use WSL.")
-                  : tr("Run this from the TraceBench folder, on the computer where you use Claude Code or Codex. It builds the tracebench command and connects it.")}</p>
-                <Copy text={computer?.installer ? `curl -fsSL ${location.origin}/install.sh | sh -s -- ${location.origin}` : `make build && ./bin/tracebench connect ${location.origin}`} />
-              </li>
-              <li>
-                <p>{tr("When it says “Key from Account”, paste this key. It asks only once. Copy it now: it won't be shown again.")}</p>
-                <Copy text={create.data.key} />
-                <p className="fine">{tr("It isn't a Claude or OpenAI key: it only links that computer with your account here.")}</p>
-              </li>
-            </>
-          )}
-          <li><p>{tr("Leave that terminal open. When this page says Connected, choose a model of your plan above and save it.")}</p></li>
-        </ol>
+        <>
+          <Programs value={program} onChange={setProgram} />
+          <ol className="steps">
+            <SignedIn program={program} />
+            {!create.data ? <li><p>{tr("Press Connect a computer. You get a command and a key to paste in that terminal.")}</p></li> : (
+              <>
+                <li>
+                  <p>{computer?.installer
+                    ? tr("Run this in a terminal, on the computer where your provider is ready. It installs the tracebench command and connects it. For macOS and Linux; on Windows, use WSL.")
+                    : tr("Run this from the TraceBench folder, on the computer where your provider is ready. It builds the tracebench command and connects it.")}</p>
+                  <Copy text={computer?.installer ? `curl -fsSL ${location.origin}/install.sh | sh -s -- ${location.origin}` : `make build && ./bin/tracebench connect ${location.origin}`} />
+                </li>
+                <li>
+                  <p>{tr("When it says “Key from Account”, paste this key. It asks only once. Copy it now: it won't be shown again.")}</p>
+                  <Copy text={create.data.key} />
+                  <p className="fine">{tr("It isn't an API key: it only links that computer with your account here.")}</p>
+                </li>
+              </>
+            )}
+            <li><p>{tr("Leave that terminal open. When this page says Connected, choose a model from your computer above and save it.")}</p></li>
+          </ol>
+        </>
       )}
       {computer?.connected ? (
         <Button type="button" variant="outline" disabled={disconnect.isPending} onClick={async () => {
@@ -122,7 +136,6 @@ function Plan() {
       ) : !create.data && (
         <>
           <Button type="button" variant="outline" disabled={create.isPending} onClick={() => create.mutate()}>{tr("Connect a computer")}</Button>
-          <p className="fine">{tr("With ChatGPT it's the same with Codex: codex login status and codex login.")}</p>
           <p className="fine">{tr("If you connected it before, run tracebench connect there again. Connecting here creates a new key and the one before stops working.")}</p>
         </>
       )}
