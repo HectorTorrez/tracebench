@@ -3,28 +3,30 @@ WORKDIR /src
 RUN npm install --global pnpm@11.23.0
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY apps/web/package.json apps/web/
-RUN pnpm install --frozen-lockfile
+RUN --mount=type=cache,id=pnpm,target=/root/.local/share/pnpm/store \
+    pnpm install --frozen-lockfile
 COPY apps/web apps/web
 RUN pnpm --filter tracebench-web build
 
 FROM --platform=$BUILDPLATFORM golang:1.27-alpine AS api
 WORKDIR /src
 COPY apps/api/go.mod apps/api/go.sum ./
-RUN go mod download
-RUN for target in darwin/amd64 darwin/arm64 linux/amd64 linux/arm64; do \
-      CGO_ENABLED=0 GOOS="${target%/*}" GOARCH="${target#*/}" go build -trimpath \
-        modernc.org/sqlite github.com/anthropics/anthropic-sdk-go/v2 \
-        go.opentelemetry.io/proto/otlp/trace/v1 google.golang.org/protobuf/proto || exit 1; \
-    done
+RUN --mount=type=cache,id=gomod,target=/go/pkg/mod \
+    go mod download
 COPY apps/api ./
 COPY --from=web /src/apps/web/dist static/dist
 ARG TARGETOS TARGETARCH VERSION=dev
-RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH \
+RUN --mount=type=cache,id=gomod,target=/go/pkg/mod \
+    --mount=type=cache,id=gobuild,target=/root/.cache/go-build \
+    CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH \
     go build -trimpath -ldflags "-s -w -X main.version=$VERSION" -o /tracebench .
 
 FROM api AS downloads
 COPY scripts/downloads.sh /downloads.sh
-RUN sh /downloads.sh "$VERSION" /src /downloads
+ARG TARGETOS TARGETARCH VERSION=dev
+RUN --mount=type=cache,id=gomod,target=/go/pkg/mod \
+    --mount=type=cache,id=gobuild,target=/root/.cache/go-build \
+    sh /downloads.sh "$VERSION" /src /downloads /tracebench "$TARGETOS/$TARGETARCH"
 
 FROM alpine:3
 RUN adduser -D -H -u 10001 tracebench && install -d -o tracebench -g tracebench -m 700 /data
