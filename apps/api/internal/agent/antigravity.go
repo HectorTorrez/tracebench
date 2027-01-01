@@ -36,7 +36,7 @@ subagent: false
 %s
 `
 
-var antigravityModelLine = regexp.MustCompile(`(?m)^([a-z0-9][a-z0-9._-]*)[ \t]{2,}\S`)
+var antigravityModelLine = regexp.MustCompile(`(?m)^([a-z0-9][a-z0-9._-]*)(?:\t| {2,})\S`)
 
 type Antigravity struct {
 	bin, model string

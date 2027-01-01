@@ -112,7 +112,7 @@ func TestSessions(t *testing.T) {
 	fakeOpenCode(t)
 	models, problems := Sessions(t.Context())
 	names := SessionNames(models)
-	for _, want := range []string{"claude-code/claude-opus-5-6", "codex/gpt-b", "antigravity/gemini-helium-high", "ollama/llama3.2", "opencode/anthropic/claude-sonnet-4-5"} {
+	for _, want := range []string{"claude-code/claude-opus-5-6", "codex/gpt-b", "antigravity/gemini-helium-high", "antigravity/gemini-4-neon-low", "ollama/llama3.2", "opencode/anthropic/claude-sonnet-4-5"} {
 		if !slices.Contains(names, want) {
 			t.Errorf("missing %s in %v (problems: %v)", want, names, problems)
 		}
