@@ -107,24 +107,42 @@ func (s *Store) Teams(ctx context.Context, userID string) ([]Team, error) {
 	}
 	defer rows.Close()
 	out := []Team{}
+	index := map[string]int{}
+	args := []any{}
+	marks := []string{}
 	for rows.Next() {
 		var t Team
 		if err := rows.Scan(&t.ID, &t.Name, &t.Slug, &t.Model, &t.CreatedAt, &t.Role); err != nil {
 			return nil, err
 		}
+		t.Members = []TeamMember{}
+		index[t.ID] = len(out)
+		args = append(args, t.ID)
+		marks = append(marks, "?")
 		out = append(out, t)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
-	for i := range out {
-		members, err := s.teamMembers(ctx, out[i].ID)
-		if err != nil {
+	if len(out) == 0 {
+		return out, nil
+	}
+	mRows, err := s.reads.QueryContext(ctx, `SELECT team_id, user_id, login, role, joined_at FROM team_members WHERE team_id IN (`+strings.Join(marks, ",")+`) ORDER BY joined_at`, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer mRows.Close()
+	for mRows.Next() {
+		var teamID string
+		var m TeamMember
+		if err := mRows.Scan(&teamID, &m.UserID, &m.Login, &m.Role, &m.JoinedAt); err != nil {
 			return nil, err
 		}
-		out[i].Members = members
+		if idx, ok := index[teamID]; ok {
+			out[idx].Members = append(out[idx].Members, m)
+		}
 	}
-	return out, nil
+	return out, mRows.Err()
 }
 
 func (s *Store) teamMembers(ctx context.Context, teamID string) ([]TeamMember, error) {
@@ -144,7 +162,7 @@ func (s *Store) teamMembers(ctx context.Context, teamID string) ([]TeamMember, e
 	return out, rows.Err()
 }
 
-func (s *Store) TeamForMember(ctx context.Context, teamID, userID string) (Team, error) {
+func (s *Store) TeamSummaryForMember(ctx context.Context, teamID, userID string) (Team, error) {
 	var t Team
 	err := s.reads.QueryRowContext(ctx, `SELECT t.id, t.name, t.slug, t.model, t.created_at, m.role
 		FROM teams t JOIN team_members m ON m.team_id = t.id
@@ -152,6 +170,11 @@ func (s *Store) TeamForMember(ctx context.Context, teamID, userID string) (Team,
 	if errors.Is(err, sql.ErrNoRows) {
 		return Team{}, ErrNotFound
 	}
+	return t, err
+}
+
+func (s *Store) TeamForMember(ctx context.Context, teamID, userID string) (Team, error) {
+	t, err := s.TeamSummaryForMember(ctx, teamID, userID)
 	if err != nil {
 		return Team{}, err
 	}

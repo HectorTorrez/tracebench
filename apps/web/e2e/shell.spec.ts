@@ -71,9 +71,7 @@ test("the sidebar collapses, persists across reload, and expands again", async (
   const before = (await side.boundingBox())!.width;
   await page.getByRole("button", { name: "Collapse sidebar" }).click();
   await expect(page.getByRole("button", { name: "Expand sidebar" })).toBeVisible();
-  await page.waitForTimeout(220);
-  const collapsed = (await side.boundingBox())!.width;
-  expect(collapsed).toBeLessThan(before);
+  await expect.poll(async () => (await side.boundingBox())!.width).toBeLessThan(before);
   await page.reload();
   await expect(page.getByRole("button", { name: "Expand sidebar" })).toBeVisible();
   await menu(page, "Traces");

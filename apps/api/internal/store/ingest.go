@@ -95,11 +95,14 @@ func (s *Store) merge(ctx context.Context, tx *sql.Tx, in *trace.Trace, lim Limi
 		size -= len(data)
 	}
 
-	find, err := tx.PrepareContext(ctx, `SELECT data FROM spans WHERE trace_id = ? AND id = ?`)
-	if err != nil {
-		return false, err
+	var find *sql.Stmt
+	if exists {
+		find, err = tx.PrepareContext(ctx, `SELECT data FROM spans WHERE trace_id = ? AND id = ?`)
+		if err != nil {
+			return false, err
+		}
+		defer find.Close()
 	}
-	defer find.Close()
 	latest := map[string]trace.Span{}
 	for _, sp := range in.Spans {
 		latest[sp.ID] = sp
@@ -113,16 +116,20 @@ func (s *Store) merge(ctx context.Context, tx *sql.Tx, in *trace.Trace, lim Limi
 			return false, err
 		}
 		var old string
-		err = find.QueryRowContext(ctx, id, sp.ID).Scan(&old)
-		switch {
-		case errors.Is(err, sql.ErrNoRows):
+		if exists {
+			err = find.QueryRowContext(ctx, id, sp.ID).Scan(&old)
+			switch {
+			case errors.Is(err, sql.ErrNoRows):
+				added = append(added, sp)
+			case err != nil:
+				return false, err
+			case old == string(b):
+				continue
+			default:
+				replaced = true
+			}
+		} else {
 			added = append(added, sp)
-		case err != nil:
-			return false, err
-		case old == string(b):
-			continue
-		default:
-			replaced = true
 		}
 		write[sp.ID] = string(b)
 		size += len(b) - len(old)
@@ -160,9 +167,14 @@ func (s *Store) merge(ctx context.Context, tx *sql.Tx, in *trace.Trace, lim Limi
 		id, trace.SourceOTLP, t.CreatedAt, string(b), s.user, size+len(b)); err != nil {
 		return false, err
 	}
+	upsertSpan, err := tx.PrepareContext(ctx, `INSERT INTO spans (trace_id, id, data) VALUES (?, ?, ?)
+		ON CONFLICT(trace_id, id) DO UPDATE SET data = excluded.data`)
+	if err != nil {
+		return false, err
+	}
+	defer upsertSpan.Close()
 	for spanID, data := range write {
-		if _, err := tx.ExecContext(ctx, `INSERT INTO spans (trace_id, id, data) VALUES (?, ?, ?)
-			ON CONFLICT(trace_id, id) DO UPDATE SET data = excluded.data`, id, spanID, data); err != nil {
+		if _, err := upsertSpan.ExecContext(ctx, id, spanID, data); err != nil {
 			return false, err
 		}
 	}
@@ -178,6 +190,14 @@ func (s *Store) receivedID(id string) string {
 
 func (s *Store) prune(ctx context.Context, tx *sql.Tx, lim Limits) error {
 	if lim.Traces == 0 {
+		return nil
+	}
+	var count int
+	var total int64
+	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*), COALESCE(SUM(bytes), 0) FROM traces WHERE user_id = ? AND source = 'otlp'`, s.user).Scan(&count, &total); err != nil {
+		return err
+	}
+	if count <= lim.Traces && (lim.Bytes == 0 || total <= lim.Bytes) {
 		return nil
 	}
 	_, err := tx.ExecContext(ctx, `DELETE FROM traces WHERE id IN (

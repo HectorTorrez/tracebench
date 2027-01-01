@@ -272,9 +272,11 @@ func (g *GitHub) identify(ctx context.Context, code string) (id int64, login str
 	return user.ID, user.Login, nil
 }
 
+var githubHTTPClient = &http.Client{Timeout: 15 * time.Second}
+
 func fetchJSON(req *http.Request, v any) error {
 	req.Header.Set("Accept", "application/json")
-	res, err := http.DefaultClient.Do(req)
+	res, err := githubHTTPClient.Do(req)
 	if err != nil {
 		return err
 	}
@@ -355,18 +357,26 @@ func (s *Server) newTraceKey(r *http.Request) (any, error) {
 	return map[string]string{"key": key}, err
 }
 
-func (s *Server) deleteAccount(r *http.Request) (any, error) {
-	if err := decode(r, &struct{}{}); err != nil {
-		return nil, err
-	}
-	user := userOf(r).ID
-	defer s.lock(user)()
-	if err := s.stopJobs(r.Context(), errStopped, func(j *job) bool { return j.user == user }); err != nil {
-		return nil, err
-	}
-	if err := s.personal(r).DeleteUser(r.Context()); err != nil {
-		return nil, err
-	}
-	s.computers.drop(user, "")
-	return map[string]bool{"ok": true}, nil
+func (s *Server) deleteAccount(w http.ResponseWriter, r *http.Request) {
+	handle(func(r *http.Request) (any, error) {
+		if err := decode(r, &struct{}{}); err != nil {
+			return nil, err
+		}
+		user := userOf(r).ID
+		unlock := s.lock(user)
+		if err := s.stopJobs(r.Context(), errStopped, func(j *job) bool { return j.user == user }); err != nil {
+			unlock()
+			return nil, err
+		}
+		if err := s.personal(r).DeleteUser(r.Context()); err != nil {
+			unlock()
+			return nil, err
+		}
+		s.computers.drop(user, "")
+		unlock()
+		s.locks.Delete(user)
+		setCookie(w, r, sessionCookie, "", 0)
+		setCookie(w, r, teamCookie, "", 0)
+		return map[string]bool{"ok": true}, nil
+	})(w, r)
 }

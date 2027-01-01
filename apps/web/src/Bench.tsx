@@ -1,5 +1,5 @@
 import { Link, useNavigate, useParams, useSearch } from "@tanstack/react-router";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -7,6 +7,7 @@ import { adviseError } from "./advice";
 import { ApiError, type Bench, drafts, modelOf, passed, type TraceSummary, type Version } from "./api";
 import { useConfig } from "./data/account";
 import { useBench, useSaveProject } from "./data/projects";
+import { useCreateShare } from "./data/shares";
 import { PromptEditor } from "./PromptEditor";
 import { casesIn, changes, current, isUnstable, outcome, resultRows, type Show, repeatsOf, score, unstable, versionTotals } from "./results";
 import { type Run, useRun } from "./run";
@@ -40,7 +41,7 @@ function Changed({ bench, kind, runs }: { bench: Bench; kind: "broke" | "fixed" 
   );
 }
 
-function Summary({ bench, onCompare }: { bench: Bench; onCompare: (n: number) => void }) {
+const Summary = memo(function Summary({ bench, onCompare }: { bench: Bench; onCompare: (n: number) => void }) {
   const v = bench.versions.at(-1);
   const { cases } = bench.project;
   if (!v || cases.length === 0) return null;
@@ -96,7 +97,7 @@ function Summary({ bench, onCompare }: { bench: Bench; onCompare: (n: number) =>
       <Trend columns={SHOWN} onPick={onCompare} points={bench.versions.map((o) => ({ n: o.n, passing: score(bench, o), total: current(bench, o).length }))} />
     </section>
   );
-}
+});
 
 function Progress({ run, onStopped }: { run: Run; onStopped: () => void }) {
   const { done, total, repeats } = run.running!;
@@ -159,6 +160,15 @@ function Loaded({ bench }: { bench: Bench }) {
   const worthRunning = text.trim() !== latest?.text || outdated || !simulated || external || repeats > 1 || modelChanged;
   const ready = !!config && cases.length > 0 && !unsupported && (external || text.trim() !== "") && worthRunning;
   const run = useRun(project.id);
+  const shareVersion = useCreateShare({
+    onSuccess: (res) => {
+      const full = `${location.origin}${res.url}`;
+      navigator.clipboard?.writeText(full).then(
+        () => toast.success(tr("Share link copied"), { description: full }),
+        () => toast(tr("Share link created"), { description: full }),
+      );
+    },
+  });
   const promptTarget = bench.promptFile ?? bench.filePath;
   const promptDirty = draft !== null && draft.trim() !== project.prompt.trim();
   const savePrompt = useSaveProject(project.id, {
@@ -213,14 +223,16 @@ function Loaded({ bench }: { bench: Bench }) {
   const [search, setSearch] = useState("");
   const inShow = useMemo(() => ({ failing: casesIn(bench, "failing"), changed: casesIn(bench, "changed") }), [bench]);
   const showing: Show = show !== "all" && inShow[show].length === 0 ? "all" : show;
-  const rows = (showing === "all" ? cases : inShow[showing]).filter((c) => matches(`${c.title} ${c.message} ${c.expect}`, search.trim()));
+  const rows = useMemo(() => (showing === "all" ? cases : inShow[showing]).filter((c) => matches(`${c.title} ${c.message} ${c.expect}`, search.trim())), [showing, cases, inShow, search]);
   const exportCsv = () => download(fileName(`${project.name} v${latest!.n}`, "csv"), "text/csv;charset=utf-8", `\uFEFF${toCsv(resultRows(bench))}`);
 
-  const shown = all ? versions : versions.slice(-SHOWN);
+  const shown = useMemo(() => (all ? versions : versions.slice(-SHOWN)), [all, versions]);
   const modelsOf = (v: Version) => [...new Set(Object.values(v.results).map(modelOf))].join(", ");
-  const mixed = new Set(shown.map(modelsOf)).size > 1;
-  const before = (v: Version) => versions[versions.indexOf(v) - 1];
-  const totals = (v: Version) => versionTotals(bench, v);
+  const mixed = useMemo(() => new Set(shown.map(modelsOf)).size > 1, [shown]);
+  const beforeById = useMemo(() => new Map(versions.map((v, i) => [v.id, versions[i - 1]])), [versions]);
+  const before = (v: Version) => beforeById.get(v.id);
+  const totalsById = useMemo(() => new Map(shown.map((v) => [v.id, versionTotals(bench, v)])), [bench, shown]);
+  const totals = (v: Version) => totalsById.get(v.id)!;
 
   return (
     <>
@@ -259,6 +271,20 @@ function Loaded({ bench }: { bench: Bench }) {
               )}
               {cases.length >= MANY && <Input type="search" className="h-8 max-w-52" aria-label={tr("Search tests")} placeholder={tr("Search tests")} value={search} onChange={(e) => setSearch(e.target.value)} />}
               <span className="ml-auto" />
+              {inShow.failing.length > 0 && inShow.failing.length < cases.length && !unsupported && (external || text.trim() !== "") && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={run.busy}
+                  onClick={() => run.start(text, repeats, !external && availableModels ? selectedModel : undefined, inShow.failing.map((c) => c.id))}
+                >
+                  {tr("Run failing ({0})", inShow.failing.length)}
+                </Button>
+              )}
+              <Button type="button" variant="ghost" size="sm" loading={shareVersion.isPending} onClick={() => shareVersion.mutate({ kind: "version", targetId: String(latest.id), projectId: project.id })}>
+                <Icon name="share" /> {tr("Share v{0}", latest.n)}
+              </Button>
               {versions.length > 1 && <Button type="button" variant="ghost" size="sm" onClick={() => setComparing(latest.n)}>{tr("Compare versions")}</Button>}
               {versions.length > SHOWN && <Button type="button" variant="ghost" size="sm" onClick={() => setAll(!all)}>{all ? tr("Show only the latest versions") : tr("Show all {0} versions", versions.length)}</Button>}
               <Button type="button" variant="ghost" size="icon-sm" aria-label={tr("Export CSV")} title={tr("Export CSV")} onClick={exportCsv}><Icon name="download" /></Button>

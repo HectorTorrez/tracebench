@@ -142,6 +142,8 @@ func newCipher(path, secretKey string) (cipher.AEAD, error) {
 		if errors.Is(err, os.ErrNotExist) {
 			data = []byte(rand.Text())
 			err = os.WriteFile(file, data, 0o600)
+		} else if err == nil {
+			_ = os.Chmod(file, 0o600)
 		}
 		if err != nil {
 			return nil, fmt.Errorf("can't use the key file: %w", err)

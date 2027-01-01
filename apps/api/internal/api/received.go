@@ -3,14 +3,12 @@ package api
 import (
 	"cmp"
 	"encoding/json"
-	"errors"
 	"net/http"
 	"strings"
 	"time"
 
 	"tracebench/internal/agent"
 	"tracebench/internal/project"
-	"tracebench/internal/store"
 	"tracebench/internal/trace"
 )
 
@@ -84,21 +82,32 @@ func (s *Server) addCase(r *http.Request) (any, error) {
 }
 
 func (s *Server) origins(r *http.Request, p project.Project) (map[string]*trace.Trace, error) {
-	out := map[string]*trace.Trace{}
+	ids := make([]string, 0, len(p.Cases))
+	for _, c := range p.Cases {
+		if c.TraceID != "" {
+			ids = append(ids, c.TraceID)
+		}
+	}
+	if len(ids) == 0 {
+		return map[string]*trace.Trace{}, nil
+	}
+	loaded, err := s.data(r).TracesByIDs(r.Context(), ids)
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[string]*trace.Trace, len(loaded))
 	for _, c := range p.Cases {
 		if c.TraceID == "" {
 			continue
 		}
-		t, err := s.data(r).Trace(r.Context(), c.TraceID)
-		if errors.Is(err, store.ErrNotFound) {
+		orig := loaded[c.TraceID]
+		if orig == nil {
 			continue
 		}
-		if err != nil {
-			return nil, err
-		}
-		t.Checks = agent.EvaluateReceived(p.Setup(c), t)
-		t.Spans = nil
-		out[c.ID] = t
+		copyTrace := *orig
+		copyTrace.Checks = agent.EvaluateReceived(p.Setup(c), &copyTrace)
+		copyTrace.Spans = nil
+		out[c.ID] = &copyTrace
 	}
 	return out, nil
 }

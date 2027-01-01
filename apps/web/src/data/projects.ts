@@ -51,7 +51,7 @@ export function useRunTests(id: string, { onSaved, onSuccess }: {
   const client = useQueryClient();
   return useMutation({
     mutationKey: keys.projects.run(id),
-    mutationFn: ({ text, repeats, model }: { text: string; repeats?: number; model?: string }) => api.addVersion(id, text, repeats, model).catch((e: Error) => {
+    mutationFn: ({ text, repeats, model, caseIds }: { text: string; repeats?: number; model?: string; caseIds?: string[] }) => api.addVersion(id, text, repeats, model, caseIds).catch((e: Error) => {
       if (e.message === fromServer("the run was stopped")) return null;
       throw e;
     }),

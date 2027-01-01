@@ -40,7 +40,10 @@ function Form({ traceId, draft, onClose }: { traceId: string; draft: CaseDraft; 
   const [title, setTitle] = useState(draft.title);
   const [message, setMessage] = useState(draft.message);
   const [expect, setExpect] = useState("");
-  const [checks, setChecks] = useState<Keyed<CheckDef>[]>(() => [keyed<CheckDef>({ kind: "replies" })]);
+  const [checks, setChecks] = useState<Keyed<CheckDef>[]>(() => [
+    keyed<CheckDef>({ kind: "replies" }),
+    ...draft.tools.slice(0, 3).map((t) => keyed<CheckDef>({ kind: "called", tool: t.name })),
+  ]);
   const target = useProject(projectId);
   const own = projectId === "" ? [] : target.data?.project.tools ?? [];
   const added = draft.tools.filter((t) => !own.some((o) => o.name === t.name));

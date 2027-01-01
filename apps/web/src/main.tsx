@@ -4,8 +4,8 @@ import "@fontsource/ibm-plex-mono/latin-500.css";
 import "./styles.css";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { createRootRoute, createRoute, createRouter, type ErrorComponentProps, lazyRouteComponent, Link, Outlet, RouterProvider, useRouterState } from "@tanstack/react-router";
-import { Popover } from "radix-ui";
-import { type ComponentType, type CSSProperties, lazy, type PointerEvent as ReactPointerEvent, StrictMode, Suspense, useEffect, useRef, useState } from "react";
+import { Popover, Tooltip } from "radix-ui";
+import { Component, type ComponentType, type CSSProperties, lazy, type PointerEvent as ReactPointerEvent, type ReactNode, StrictMode, Suspense, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { toast } from "sonner";
 import { Toaster } from "@/components/ui/sonner";
@@ -39,22 +39,39 @@ const SIDE_MIN_W = 196;
 const SIDE_MAX_W = 340;
 const SIDE_COLLAPSED_W = 60;
 
+function readStorage(key: string): string | null {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+function writeStorage(key: string, value: string) {
+  try {
+    localStorage.setItem(key, value);
+  } catch {}
+}
+
 function readSideWidth() {
-  const n = Number(localStorage.getItem(SIDE_WIDTH_KEY));
+  const n = Number(readStorage(SIDE_WIDTH_KEY));
   return Number.isFinite(n) && n >= SIDE_MIN_W && n <= SIDE_MAX_W ? n : SIDE_DEFAULT_W;
 }
 
 function App() {
   const { data: config, error, refetch } = useConfigQuery();
   const home = useRouterState({ select: (s) => s.location.pathname === "/" });
-  const [collapsed, setCollapsed] = useState(() => localStorage.getItem(SIDE_COLLAPSED_KEY) === "1");
+  const [collapsed, setCollapsed] = useState(() => readStorage(SIDE_COLLAPSED_KEY) === "1");
   const [sideWidth, setSideWidth] = useState(readSideWidth);
   const [resizing, setResizing] = useState(false);
+  const stopResizeRef = useRef<(() => void) | null>(null);
+
+  useEffect(() => () => stopResizeRef.current?.(), []);
 
   const toggleCollapsed = () => {
     setCollapsed((was) => {
       const next = !was;
-      localStorage.setItem(SIDE_COLLAPSED_KEY, next ? "1" : "0");
+      writeStorage(SIDE_COLLAPSED_KEY, next ? "1" : "0");
       return next;
     });
   };
@@ -88,14 +105,19 @@ function App() {
       latest = Math.round(Math.min(SIDE_MAX_W, Math.max(SIDE_MIN_W, startW + ev.clientX - startX)));
       setSideWidth(latest);
     };
-    const onUp = () => {
+    const cleanup = () => {
       setResizing(false);
       document.body.style.userSelect = "";
       document.body.style.cursor = "";
-      localStorage.setItem(SIDE_WIDTH_KEY, String(latest));
       removeEventListener("pointermove", onMove);
       removeEventListener("pointerup", onUp);
+      stopResizeRef.current = null;
     };
+    const onUp = () => {
+      cleanup();
+      writeStorage(SIDE_WIDTH_KEY, String(latest));
+    };
+    stopResizeRef.current = cleanup;
     addEventListener("pointermove", onMove);
     addEventListener("pointerup", onUp);
   };
@@ -484,12 +506,33 @@ function Toasts() {
   );
 }
 
+class RootErrorBoundary extends Component<{ children: ReactNode }, { error: Error | null }> {
+  state: { error: Error | null } = { error: null };
+  static getDerivedStateFromError(error: unknown) {
+    return { error: error instanceof Error ? error : new Error(String(error)) };
+  }
+  render() {
+    if (this.state.error) {
+      return (
+        <main className="alone">
+          <Failed title={tr("Something broke on this page")} error={this.state.error} retry={() => location.reload()} />
+        </main>
+      );
+    }
+    return this.props.children;
+  }
+}
+
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    <QueryClientProvider client={client}>
-      <RouterProvider router={router} />
-      <Confirm />
-      <Toasts />
-    </QueryClientProvider>
+    <RootErrorBoundary>
+      <QueryClientProvider client={client}>
+        <Tooltip.Provider delayDuration={150}>
+          <RouterProvider router={router} />
+          <Confirm />
+          <Toasts />
+        </Tooltip.Provider>
+      </QueryClientProvider>
+    </RootErrorBoundary>
   </StrictMode>,
 );

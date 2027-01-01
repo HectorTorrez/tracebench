@@ -54,7 +54,7 @@ func (s *Server) resolveActiveTeam(r *http.Request, userID string) *store.Team {
 	if id == "" || userID == "" {
 		return nil
 	}
-	t, err := s.store.TeamForMember(r.Context(), id, userID)
+	t, err := s.store.TeamSummaryForMember(r.Context(), id, userID)
 	if err != nil {
 		return nil
 	}
@@ -156,6 +156,13 @@ func (s *Server) deleteTeam(w http.ResponseWriter, r *http.Request) {
 			return nil, err
 		}
 		teamID := r.PathValue("id")
+		t, err := s.store.TeamSummaryForMember(r.Context(), teamID, userOf(r).ID)
+		if err != nil {
+			return nil, err
+		}
+		if t.Role != store.RoleOwner {
+			return nil, store.ErrForbidden
+		}
 		ownerNS := store.TeamOwnerID(teamID)
 		if err := s.stopJobs(r.Context(), errStopped, func(j *job) bool { return j.user == ownerNS }); err != nil {
 			return nil, err

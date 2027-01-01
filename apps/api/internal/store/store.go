@@ -37,7 +37,7 @@ CREATE TABLE IF NOT EXISTS prompts (
 	text TEXT NOT NULL,
 	created_at INTEGER NOT NULL,
 	meta TEXT NOT NULL DEFAULT '',
-	passing INTEGER NOT NULL DEFAULT 0, -- cases that passed every attempt, of the total that ran
+	passing INTEGER NOT NULL DEFAULT 0,
 	total INTEGER NOT NULL DEFAULT 0,
 	UNIQUE (project_id, n)
 );
@@ -49,9 +49,9 @@ CREATE TABLE IF NOT EXISTS traces (
 	created_at INTEGER NOT NULL,
 	data TEXT NOT NULL,
 	user_id TEXT NOT NULL DEFAULT '',
-	tools TEXT NOT NULL DEFAULT '', -- the toolset taken out of data, if any
-	bytes INTEGER NOT NULL DEFAULT 0, -- what it takes with its spans
-	case_id TEXT NOT NULL DEFAULT '', -- these three repeat what data has, to add up runs without reading it
+	tools TEXT NOT NULL DEFAULT '',
+	bytes INTEGER NOT NULL DEFAULT 0,
+	case_id TEXT NOT NULL DEFAULT '',
 	setup_key TEXT NOT NULL DEFAULT '',
 	passed INTEGER NOT NULL DEFAULT 0
 );
@@ -63,6 +63,7 @@ CREATE TABLE IF NOT EXISTS toolsets (
 );
 DROP INDEX IF EXISTS traces_created;
 CREATE INDEX IF NOT EXISTS traces_user ON traces(user_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS traces_user_project ON traces(user_id, project_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS traces_usage ON traces(user_id, source, created_at DESC, bytes);
 CREATE INDEX IF NOT EXISTS traces_prompt ON traces(prompt_id);
 CREATE INDEX IF NOT EXISTS traces_project ON traces(project_id);
@@ -519,17 +520,109 @@ func scanJSON[T any](rows *sql.Rows) ([]T, error) {
 	defer rows.Close()
 	out := []T{}
 	for rows.Next() {
-		var data string
+		var data []byte
 		var v T
 		if err := rows.Scan(&data); err != nil {
 			return nil, err
 		}
-		if err := json.Unmarshal([]byte(data), &v); err != nil {
+		if err := json.Unmarshal(data, &v); err != nil {
 			return nil, err
 		}
 		out = append(out, v)
 	}
 	return out, rows.Err()
+}
+
+func (s *Store) TracesByIDs(ctx context.Context, ids []string) (map[string]*trace.Trace, error) {
+	out := make(map[string]*trace.Trace, len(ids))
+	if len(ids) == 0 {
+		return out, nil
+	}
+	seen := make(map[string]struct{}, len(ids))
+	args := make([]any, 0, len(ids)+1)
+	args = append(args, s.user)
+	marks := make([]string, 0, len(ids))
+	for _, id := range ids {
+		if id == "" {
+			continue
+		}
+		if _, ok := seen[id]; ok {
+			continue
+		}
+		seen[id] = struct{}{}
+		args = append(args, id)
+		marks = append(marks, "?")
+	}
+	if len(marks) == 0 {
+		return out, nil
+	}
+	inClause := strings.Join(marks, ",")
+	rows, err := s.reads.QueryContext(ctx, `SELECT t.id, t.data, s.data FROM traces t LEFT JOIN toolsets s ON s.project_id = t.project_id AND s.id = t.tools WHERE t.user_id = ? AND t.id IN (`+inClause+`)`, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	foundIDs := make([]any, 0, len(marks))
+	foundMarks := make([]string, 0, len(marks))
+	for rows.Next() {
+		var id string
+		var data []byte
+		var tools sql.NullString
+		if err := rows.Scan(&id, &data, &tools); err != nil {
+			return nil, err
+		}
+		t := &trace.Trace{}
+		if err := json.Unmarshal(data, t); err != nil {
+			return nil, err
+		}
+		if tools.Valid && t.Setup != nil {
+			if err := json.Unmarshal([]byte(tools.String), &t.Setup.Tools); err != nil {
+				return nil, err
+			}
+		}
+		out[id] = t
+		foundIDs = append(foundIDs, id)
+		foundMarks = append(foundMarks, "?")
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	if len(foundIDs) == 0 {
+		return out, nil
+	}
+	spanRows, err := s.reads.QueryContext(ctx, `SELECT trace_id, data FROM spans WHERE trace_id IN (`+strings.Join(foundMarks, ",")+`)`, foundIDs...)
+	if err != nil {
+		return nil, err
+	}
+	defer spanRows.Close()
+	for spanRows.Next() {
+		var traceID string
+		var data []byte
+		if err := spanRows.Scan(&traceID, &data); err != nil {
+			return nil, err
+		}
+		var sp trace.Span
+		if err := json.Unmarshal(data, &sp); err != nil {
+			return nil, err
+		}
+		if t := out[traceID]; t != nil {
+			t.Spans = append(t.Spans, sp)
+		}
+	}
+	if err := spanRows.Err(); err != nil {
+		return nil, err
+	}
+	for _, t := range out {
+		sortSpans(t.Spans)
+		if len(t.Spans) > 0 {
+			start := t.Spans[0].StartMs
+			for i := range t.Spans {
+				t.Spans[i].StartMs -= start
+				t.Spans[i].EndMs -= start
+			}
+		}
+	}
+	return out, nil
 }
 
 func sortSpans(spans []trace.Span) {

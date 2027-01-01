@@ -53,6 +53,11 @@ jobs:
           code=0
           ./bin/tracebench test examples/refund-store/refund-store.tracebench.json --baseline baseline.json || code=$?
           test "$code" -eq 1
+          git checkout -- examples/refund-store/prompt.md
+      - name: End-to-end tests
+        run: |
+          pnpm --filter tracebench-web exec playwright install --with-deps chromium
+          pnpm --filter tracebench-web test:e2e
       - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         if: github.ref == 'refs/heads/main'
         with:

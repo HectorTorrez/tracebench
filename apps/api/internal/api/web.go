@@ -15,12 +15,18 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 )
 
 const contentPolicy = "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; " +
 	"object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
 
 func (s *Server) guard(next http.Handler) http.Handler {
+	cop := http.NewCrossOriginProtection()
+	cop.AddInsecureBypassPattern("/v1/traces")
+	cop.AddInsecureBypassPattern("/api/ci/publish")
+	cop.AddInsecureBypassPattern("/api/connect/")
+	protected := cop.Handler(next)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h := w.Header()
 		h.Set("X-Content-Type-Options", "nosniff")
@@ -36,7 +42,7 @@ func (s *Server) guard(next http.Handler) http.Handler {
 			writeJSON(w, r, http.StatusForbidden, map[string]string{"error": "TraceBench doesn't answer to this address: use localhost, or add the name to ALLOWED_HOSTS"})
 			return
 		}
-		next.ServeHTTP(w, r)
+		protected.ServeHTTP(w, r)
 	})
 }
 
@@ -52,7 +58,7 @@ func (s *Server) knownHost(host string) bool {
 }
 
 func secure(r *http.Request) bool {
-	return r.TLS != nil || r.Header.Get("X-Forwarded-Proto") == "https"
+	return r.TLS != nil || strings.EqualFold(r.Header.Get("X-Forwarded-Proto"), "https")
 }
 
 const minGzip = 1 << 10
@@ -67,6 +73,23 @@ func acceptsGzip(r *http.Request) bool {
 		}
 	}
 	return false
+}
+
+var fastGzipPool = sync.Pool{
+	New: func() any {
+		gz, _ := gzip.NewWriterLevel(nil, gzip.BestSpeed)
+		return gz
+	},
+}
+
+func packFast(data []byte) []byte {
+	var b bytes.Buffer
+	gz := fastGzipPool.Get().(*gzip.Writer)
+	gz.Reset(&b)
+	_, _ = gz.Write(data)
+	_ = gz.Close()
+	fastGzipPool.Put(gz)
+	return b.Bytes()
 }
 
 func pack(data []byte, level int) []byte {
@@ -95,7 +118,7 @@ func writeJSON(w http.ResponseWriter, r *http.Request, code int, v any) {
 		}
 	}
 	if len(data) >= minGzip && acceptsGzip(r) {
-		data = pack(data, gzip.BestSpeed)
+		data = packFast(data)
 		w.Header().Set("Content-Encoding", "gzip")
 	}
 	w.WriteHeader(code)

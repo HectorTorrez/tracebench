@@ -8,14 +8,25 @@ import { Loading } from "./Loading";
 import { describe, firstStep, pretty, StepIcon } from "./step";
 import { Icon, Status } from "./ui";
 
+function safeHttpUrl(raw?: string): string | undefined {
+  if (!raw) return undefined;
+  try {
+    const u = new URL(raw);
+    return u.protocol === "http:" || u.protocol === "https:" ? u.toString() : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 export function Meta({ meta }: { meta?: RunMeta }) {
   if (!meta) return null;
+  const ciUrl = safeHttpUrl(meta.ciUrl);
   return (
     <>
       {meta.pr && <span>PR #{meta.pr}</span>}
       {meta.branch && <code>{meta.branch}</code>}
       {meta.commit && <code>{meta.commit.slice(0, 8)}</code>}
-      {meta.ciUrl && <a href={meta.ciUrl} target="_blank" rel="noreferrer">{tr("CI run")}</a>}
+      {ciUrl && <a href={ciUrl} target="_blank" rel="noreferrer">{tr("CI run")}</a>}
     </>
   );
 }

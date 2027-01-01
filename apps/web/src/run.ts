@@ -30,7 +30,7 @@ export function useRun(id: string, shownAt?: string) {
     },
   });
   const stop = useStopRun(id, { onSuccess: stopped });
-  return { start: (text: string, repeats?: number, model?: string) => run.mutate({ text, repeats, model }), error: run.error, busy: sent || !!running, sent, running, stop };
+  return { start: (text: string, repeats?: number, model?: string, caseIds?: string[]) => run.mutate({ text, repeats, model, caseIds }), error: run.error, busy: sent || !!running, sent, running, stop };
 }
 
 export type Run = ReturnType<typeof useRun>;
