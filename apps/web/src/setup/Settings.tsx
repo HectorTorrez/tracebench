@@ -11,7 +11,7 @@ import { useConfig } from "../data/account";
 import { useAddProject, useSaveAgentKey, useTryAgent } from "../data/projects";
 import { Fixes } from "../Fixes";
 import { fromServer, tr } from "../i18n";
-import { Choice, confirm, Field, Status } from "../ui";
+import { Choice, confirm, Copy, Field, Status } from "../ui";
 import type { Draft, Edit } from "./draft";
 import { HowToRun } from "./HowToRun";
 import { AgentWithPlan } from "./PlanGuide";
@@ -43,7 +43,7 @@ export function Settings({ draft, savedUrl, external, setExternal, hasAgentKey, 
           <Field label={tr("Agent URL")} required hint={tr("The address where your agent listens. It has to be running, in a terminal or on a server.")}>
             <Input type="url" required pattern="https?://.+" placeholder="https://" value={draft.agentUrl ?? ""} onChange={(e) => edit((d) => ({ ...d, agentUrl: e.target.value }))} />
           </Field>
-          <AgentKey id={draft.id} saved={hasAgentKey} />
+          <AgentKey id={draft.id} saved={hasAgentKey} ready={!!savedUrl && savedUrl === draft.agentUrl?.trim()} />
           <TryAgent id={draft.id} ready={!!savedUrl && savedUrl === draft.agentUrl?.trim()} message={draft.cases[0]?.message} />
           <details>
             <summary>{tr("What your agent receives and answers")}</summary>
@@ -70,22 +70,34 @@ Authorization: Bearer <${tr("the key, if you saved one")}>
   "model": "…", "tokensIn": 120, "tokensOut": 18, "costUsd": 0.0004
 }`;
 
-function AgentKey({ id, saved }: { id: string; saved: boolean }) {
+const newAgentKey = () => Array.from(crypto.getRandomValues(new Uint8Array(24)), (byte) => byte.toString(16).padStart(2, "0")).join("");
+
+function AgentKey({ id, saved, ready }: { id: string; saved: boolean; ready: boolean }) {
   const [key, setKey] = useState("");
+  const [created, setCreated] = useState("");
+  const accounts = useConfig()?.accounts;
   const save = useSaveAgentKey(id, {
     onSuccess: (_, value) => {
       setKey("");
+      setCreated("");
       toast.success(value ? tr("Key saved") : tr("Key removed"));
     },
   });
+  const create = async () => {
+    if (saved && !(await confirm({ title: tr("Create a new key"), text: tr("The saved key stops working. Start your agent again with the new one."), action: tr("Create a new key") }))) return;
+    const value = newAgentKey();
+    save.mutate(value, { onSuccess: () => setCreated(value) });
+  };
   return (
     <div className="field">
-      <Field label={tr("Agent key (optional)")} hint={tr("A password you make up so your agent can refuse anyone else. It isn't your Claude or OpenAI key: if your agent doesn't ask for one, leave it empty. Sent as a Bearer token, stored encrypted and never shown again.")}>
+      <Field label={tr("Agent key (optional)")} hint={accounts
+        ? tr("Create one so that nobody else can use your agent, which has a public address. It isn't your Claude or OpenAI key.")
+        : tr("If your agent runs on this computer, leave it empty. If it has a public address, create one so that nobody else can use it. It isn't your Claude or OpenAI key.")}>
         <Input
           type="password"
           autoComplete="off"
           value={key}
-          placeholder={saved ? tr("Saved. Write another to replace it") : ""}
+          placeholder={saved ? tr("Saved. Write another to replace it") : tr("Paste it here only if your agent already has one")}
           onChange={(e) => setKey(e.target.value)}
           onKeyDown={(e) => {
             if (e.key !== "Enter") return;
@@ -95,9 +107,18 @@ function AgentKey({ id, saved }: { id: string; saved: boolean }) {
         />
       </Field>
       <div className="row">
+        <Button type="button" variant="outline" size="sm" disabled={!ready || save.isPending} onClick={create}>{saved ? tr("Create a new key") : tr("Create a key")}</Button>
         <Button type="button" variant="outline" size="sm" disabled={!key || save.isPending} onClick={() => save.mutate(key)}>{tr("Save key")}</Button>
         {saved && <Button type="button" variant="ghost" size="sm" disabled={save.isPending} onClick={() => save.mutate("")}>{tr("Remove key")}</Button>}
       </div>
+      {!ready && <p className="fine">{tr("Available once the URL is saved.")}</p>}
+      {created && saved && (
+        <div role="status" className="grid gap-2">
+          <p>{tr("The key is already saved here. Start the example agent with this command, from the TraceBench folder. Copy it now: it won't be shown again.")}</p>
+          <Copy text={`AGENT_KEY="${created}" node examples/pizzeria-agent/agent.mjs`} />
+          <p className="fine">{tr("With another agent, set that AGENT_KEY where it runs, and make it refuse requests without the header Authorization: Bearer and the key.")}</p>
+        </div>
+      )}
     </div>
   );
 }

@@ -86,7 +86,8 @@ export function adviseError(reason: string, accounts = false): Advice[] {
   }
   if (/^your agent answered 40[13]\b/.test(reason)) {
     return [
-      { text: tr("Save in Settings, Agent key, the same key that your agent expects. In the examples it is AGENT_KEY:"), code: `AGENT_KEY="${tr("a password you make up")}" node examples/pizzeria-agent/agent.mjs` },
+      { text: tr("The key of your agent and the one saved here don't match. In Settings, Agent key, press Create a key and start your agent again with the command it gives you.") },
+      { text: tr("If you changed the address of the agent, its key was removed: create another one.") },
       { text: tr("It isn't your Claude or OpenAI key. If your agent doesn't ask for one, remove the saved key.") },
     ];
   }

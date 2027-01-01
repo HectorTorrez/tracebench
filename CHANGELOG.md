@@ -6,6 +6,7 @@ Notable changes to TraceBench. Versions follow [Semantic Versioning](https://sem
 
 ### Added
 
+- "Create a key", in the settings of an agent of your own: TraceBench makes the key, saves it and gives you the command that starts the example agent with it. You no longer make up a password and write it in two places.
 - "Run failing" runs only the tests that fail, and "Share" in the results copies a link to the latest version.
 - Provider switcher in Account and plan guides for connecting a computer with Claude Code, Codex (ChatGPT), Antigravity CLI (Google, the replacement of Gemini CLI), Ollama or OpenCode, plus full `tracebench connect` and `MODEL=` support for `antigravity/`, `ollama/` and `opencode/`.
 - "How to fix it", under a run of a real agent or model that failed, and under the errors of an agent that can't run: a rule to add to the prompt, what to check in the tool, or the command to start it or sign in.

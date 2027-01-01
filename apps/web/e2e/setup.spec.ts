@@ -158,10 +158,39 @@ test("an agent on a subscription is explained, and one that is off says how to s
   await page.goto(`/projects/${id}/setup?tab=settings`);
   await page.getByText("My agent uses my Claude or ChatGPT subscription").click();
   await expect(page.getByText("claude auth status", { exact: true })).toBeVisible();
-  await expect(page.getByText("Leave Agent key empty.")).toBeVisible();
+  await expect(page.getByText("Leave Agent key empty:")).toBeVisible();
   await page.getByRole("button", { name: "Send message" }).click();
   const fixes = page.getByRole("region", { name: "How to fix it" });
   await expect(fixes.getByText("node examples/pizzeria-agent/agent.mjs")).toBeVisible();
+});
+
+test("a created agent key is saved, comes inside the command and is the one the agent receives", async ({ page, request }) => {
+  let received: string | undefined;
+  const agent = createServer((req, res) => {
+    received = req.headers.authorization;
+    res.setHeader("Content-Type", "application/json").end(JSON.stringify({ reply: "Hi" }));
+  });
+  await new Promise<void>((ready) => agent.listen(0, "127.0.0.1", ready));
+  try {
+    const port = (agent.address() as AddressInfo).port;
+    const { id } = (await (await request.post("/api/projects", { data: { name: "Keyed", agentUrl: `http://127.0.0.1:${port}` } })).json()) as { id: string };
+    await page.goto(`/projects/${id}/setup?tab=settings`);
+    await page.getByRole("button", { name: "Create a key" }).click();
+    const command = page.getByText(/^AGENT_KEY="[0-9a-f]{48}" node examples/);
+    await expect(command).toBeVisible();
+    const key = (await command.innerText()).split('"')[1];
+    await page.getByRole("button", { name: "Send message" }).click();
+    await expect(page.getByText("It answered")).toBeVisible();
+    expect(received).toBe(`Bearer ${key}`);
+
+    const url = page.getByLabel("Agent URL");
+    await url.fill(`http://localhost:${port}`);
+    await saved(page);
+    await expect(command).toBeHidden();
+    await expect(page.getByRole("button", { name: "Create a key" })).toBeEnabled();
+  } finally {
+    agent.close();
+  }
 });
 
 test("a failed run of a real agent suggests a rule, which goes to the prompt", async ({ page, request }) => {

@@ -164,7 +164,7 @@ claude auth status                         # if there is no session: claude auth
 node examples/pizzeria-agent/agent.mjs     # leave it open
 ```
 
-Set the project's **Agent URL** to `http://localhost:4710` and leave **Agent key** empty: that key isn't Claude's, it's a password you make up (`AGENT_KEY` in the examples) so that the agent refuses anyone else. **Settings → My own agent** has these steps, also for a server with accounts, which needs a public `https` address.
+Set the project's **Agent URL** to `http://localhost:4710` and leave **Agent key** empty. You only need one when the agent has a public address: save its URL, press **Create a key** and run the command you get, which already has the key in it. **Settings → My own agent** has these steps, also for a server with accounts, which needs a public `https` address.
 
 When a run fails, its page suggests **how to fix it**: a rule for the prompt, what to check in the tool or how to start the agent again.
 

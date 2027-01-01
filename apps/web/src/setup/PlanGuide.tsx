@@ -109,7 +109,6 @@ export function ModelWithPlan() {
 export function AgentWithPlan() {
   const [program, setProgram] = useState<Program>("claude");
   const accounts = useConfig()?.accounts;
-  const start = "node examples/pizzeria-agent/agent.mjs";
   const agentCommand = () => {
     switch (program) {
       case "codex":
@@ -155,25 +154,29 @@ export function AgentWithPlan() {
             <Copy text={agentCommand()} />
             <p className="fine">{agentNote()}</p>
           </li>
-          <li>
-            <p>{tr("Start your agent in a terminal and leave it open. To try it now, TraceBench's folder has a complete one that uses Claude Code:")}</p>
-            <Copy text={accounts ? `AGENT_KEY="${tr("a password you make up")}" ${start}` : start} />
-          </li>
           {accounts ? (
             <>
               <li>
-                <p>{tr("This server can't see your localhost. Give the agent a public https address, such as with a tunnel, in another terminal:")}</p>
+                <p>{tr("This server can't see your localhost. In a terminal, open a tunnel, which gives your agent a public https address, and leave it open:")}</p>
                 <Copy text="cloudflared tunnel --url http://localhost:4710" />
               </li>
-              <li><p>{tr("Put that https address in Agent URL, and in Agent key the same password you made up. Anyone could use your plan without it.")}</p></li>
+              <li><p>{tr("Paste that https address in Agent URL, below.")}</p></li>
+              <li>
+                <p>{tr("In Agent key, press Create a key. It is saved here and you get the command that starts the example agent, with the key in it. Run it in another terminal and leave it open.")}</p>
+                <p className="fine">{tr("If the address changes, the key is removed: create another one.")}</p>
+              </li>
             </>
           ) : (
             <>
               <li>
+                <p>{tr("Start your agent in a terminal and leave it open. To try it now, TraceBench's folder has a complete one that uses Claude Code:")}</p>
+                <Copy text="node examples/pizzeria-agent/agent.mjs" />
+              </li>
+              <li>
                 <p>{tr("Put in Agent URL the address it says when it starts. The example's is:")}</p>
                 <Copy text="http://localhost:4710" />
               </li>
-              <li><p>{tr("Leave Agent key empty. It isn't the key of Claude or ChatGPT: it's a password that you make up, only if you want your agent to refuse others.")}</p></li>
+              <li><p>{tr("Leave Agent key empty: on your own computer you don't need it.")}</p></li>
             </>
           )}
           <li><p>{tr("Press Send message below. If it answers, you can run the tests.")}</p></li>
