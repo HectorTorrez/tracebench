@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"math"
 	"strings"
-	"sync"
 
 	"tracebench/internal/trace"
 )
@@ -33,11 +32,7 @@ type event struct {
 	attrs map[string]any
 }
 
-var decoding sync.Mutex
-
 func Decode(body []byte, protobuf bool) (Export, error) {
-	decoding.Lock()
-	defer decoding.Unlock()
 	var out Export
 	traces := map[string]*trace.Trace{}
 	at := map[[2]string]int{}

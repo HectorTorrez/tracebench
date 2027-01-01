@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"strings"
@@ -52,6 +53,9 @@ func (a App) dev(ctx context.Context, args []string) error {
 	if *langFlag != project.Spanish && *langFlag != project.English {
 		return misused("--lang must be es or en")
 	}
+	if a.Getenv("ALLOW_NO_ACCOUNTS") != "1" && !isLoopbackAddr(*addrFlag) {
+		return misused("--addr %s lets other machines write to your workspace: bind to 127.0.0.1 or set ALLOW_NO_ACCOUNTS=1", *addrFlag)
+	}
 
 	root, err := os.Getwd()
 	if err != nil {
@@ -77,7 +81,7 @@ func (a App) dev(ctx context.Context, args []string) error {
 
 	dbPath := *dbFlag
 	if dir := filepath.Dir(dbPath); dir != "" && dir != "." {
-		if err := os.MkdirAll(dir, 0o755); err != nil {
+		if err := os.MkdirAll(dir, 0o700); err != nil {
 			return broken("can't create %s: %w", dir, err)
 		}
 	}
@@ -177,4 +181,13 @@ func unwrapPathErr(err error) error {
 		return pe.Err
 	}
 	return err
+}
+
+func isLoopbackAddr(addr string) bool {
+	host, _, err := net.SplitHostPort(addr)
+	if err != nil {
+		return true
+	}
+	ip, err := netip.ParseAddr(host)
+	return host == "localhost" || err == nil && ip.Unmap().IsLoopback()
 }

@@ -168,7 +168,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/config", handle(s.config))
 	mux.HandleFunc("GET /api/share/{token}", handle(s.publicShare))
 	mux.HandleFunc("GET /api/share/{token}/traces/{id}", handle(s.publicShareTrace))
-	mux.HandleFunc("POST /api/ci/publish", slow(handle(s.publishCI)))
+	mux.HandleFunc("POST /api/ci/publish", s.ciAuth(slow(handle(s.publishCI))))
 	private := func(pattern string, h http.HandlerFunc) { mux.HandleFunc(pattern, s.private(h)) }
 	private("GET /api/workspace", handle(s.workspaceInfo))
 	private("GET /api/projects", handle(s.projects))
@@ -219,7 +219,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/connect/answer", s.accountsOnly(handle(s.connectAnswer)))
 	mux.HandleFunc("POST /api/connect/leave", s.accountsOnly(handle(s.connectLeave)))
 	private("POST /api/account/trace-key", s.accountsOnly(handle(s.newTraceKey)))
-	private("DELETE /api/account", s.accountsOnly(handle(s.deleteAccount)))
+	private("DELETE /api/account", s.accountsOnly(s.deleteAccount))
 	mux.HandleFunc("GET /api/", handle(func(*http.Request) (any, error) { return nil, store.ErrNotFound }))
 	mux.HandleFunc("GET /install.sh", s.install)
 	mux.HandleFunc("GET /download/{name}", s.download)
@@ -241,7 +241,12 @@ func slow(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxProject))
 		if err != nil {
-			http.Error(w, `{"error":"could not read the body"}`, http.StatusBadRequest)
+			var tooLarge *http.MaxBytesError
+			if errors.As(err, &tooLarge) {
+				writeJSON(w, r, http.StatusRequestEntityTooLarge, map[string]string{"error": "request body too large"})
+				return
+			}
+			writeJSON(w, r, http.StatusBadRequest, map[string]string{"error": "could not read the body"})
 			return
 		}
 		r.Body = io.NopCloser(bytes.NewReader(body))
@@ -295,6 +300,10 @@ func decode(r *http.Request, v any) error {
 		return httpError{http.StatusUnsupportedMediaType, "send application/json"}
 	}
 	if err := json.NewDecoder(io.LimitReader(r.Body, maxProject)).Decode(v); err != nil {
+		var tooLarge *http.MaxBytesError
+		if errors.As(err, &tooLarge) {
+			return httpError{http.StatusRequestEntityTooLarge, "request body too large"}
+		}
 		return httpError{http.StatusBadRequest, "invalid JSON body"}
 	}
 	return nil

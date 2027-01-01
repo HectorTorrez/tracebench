@@ -208,7 +208,11 @@ func (s *Server) runCases(ctx context.Context, st *store.Store, m agent.Model, p
 	for i := range traces {
 		c := p.Cases[i%len(p.Cases)]
 		wg.Go(func() {
-			slots <- struct{}{}
+			select {
+			case slots <- struct{}{}:
+			case <-ctx.Done():
+				return
+			}
 			defer func() { <-slots }()
 			if ctx.Err() != nil {
 				return
@@ -257,6 +261,7 @@ func (s *Server) addVersion(r *http.Request) (any, error) {
 		Text    string
 		Repeats int
 		Model   string
+		CaseIDs []string
 	}{Repeats: 1}
 	if err := decode(r, &in); err != nil {
 		return nil, err
@@ -285,12 +290,29 @@ func (s *Server) addVersion(r *http.Request) (any, error) {
 	if len(p.Cases) == 0 {
 		return nil, httpError{http.StatusUnprocessableEntity, "add a case to this project first"}
 	}
+	runProject := p
+	if len(in.CaseIDs) > 0 {
+		want := make(map[string]bool, len(in.CaseIDs))
+		for _, id := range in.CaseIDs {
+			want[id] = true
+		}
+		var picked []project.Case
+		for _, c := range p.Cases {
+			if want[c.ID] {
+				picked = append(picked, c)
+			}
+		}
+		if len(picked) == 0 {
+			return nil, httpError{http.StatusBadRequest, "no matching cases"}
+		}
+		runProject.Cases = picked
+	}
 	model, err := s.payForModel(r, in.Repeats, in.Model)
 	if err != nil {
 		return nil, err
 	}
-	s.expect(j, len(p.Cases), in.Repeats)
-	traces, err := s.runCases(ctx, st, model, p, text, in.Repeats, func() { s.attemptDone(j) })
+	s.expect(j, len(runProject.Cases), in.Repeats)
+	traces, err := s.runCases(ctx, st, model, runProject, text, in.Repeats, func() { s.attemptDone(j) })
 	if err != nil {
 		return nil, because(ctx, err)
 	}

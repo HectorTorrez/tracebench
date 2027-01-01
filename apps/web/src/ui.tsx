@@ -36,33 +36,29 @@ export function Icon({ name }: { name: IconName }) {
 export function Tip({ label, side = "right", enabled = true, children }: { label: string; side?: "top" | "right" | "bottom" | "left"; enabled?: boolean; children: ReactNode }) {
   if (!enabled) return <>{children}</>;
   return (
-    <Tooltip.Provider delayDuration={120}>
-      <Tooltip.Root>
-        <Tooltip.Trigger asChild>{children}</Tooltip.Trigger>
-        <Tooltip.Portal>
-          <Tooltip.Content className="hint-text" side={side} sideOffset={8} collisionPadding={12}>{label}</Tooltip.Content>
-        </Tooltip.Portal>
-      </Tooltip.Root>
-    </Tooltip.Provider>
+    <Tooltip.Root delayDuration={120}>
+      <Tooltip.Trigger asChild>{children}</Tooltip.Trigger>
+      <Tooltip.Portal>
+        <Tooltip.Content className="hint-text" side={side} sideOffset={8} collisionPadding={12}>{label}</Tooltip.Content>
+      </Tooltip.Portal>
+    </Tooltip.Root>
   );
 }
 
 export function Hint({ children }: { children: string }) {
   const [open, setOpen] = useState(false);
   return (
-    <Tooltip.Provider delayDuration={150}>
-      <Tooltip.Root open={open} onOpenChange={setOpen}>
-        <Tooltip.Trigger asChild>
-          <button type="button" className="hint" aria-label={children} onPointerDown={(e) => e.preventDefault()} onClick={(e) => {
-            e.preventDefault();
-            setOpen(true);
-          }}><CircleQuestionMarkIcon aria-hidden="true" /></button>
-        </Tooltip.Trigger>
-        <Tooltip.Portal>
-          <Tooltip.Content className="hint-text" sideOffset={6} collisionPadding={12}>{children}</Tooltip.Content>
-        </Tooltip.Portal>
-      </Tooltip.Root>
-    </Tooltip.Provider>
+    <Tooltip.Root open={open} onOpenChange={setOpen} delayDuration={150}>
+      <Tooltip.Trigger asChild>
+        <button type="button" className="hint" aria-label={children} onPointerDown={(e) => e.preventDefault()} onClick={(e) => {
+          e.preventDefault();
+          setOpen(true);
+        }}><CircleQuestionMarkIcon aria-hidden="true" /></button>
+      </Tooltip.Trigger>
+      <Tooltip.Portal>
+        <Tooltip.Content className="hint-text" sideOffset={6} collisionPadding={12}>{children}</Tooltip.Content>
+      </Tooltip.Portal>
+    </Tooltip.Root>
   );
 }
 

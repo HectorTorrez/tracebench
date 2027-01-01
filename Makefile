@@ -22,6 +22,7 @@ test:
 	$(MAKE) -j2 test-api test-web
 
 test-api:
+	test -z "$$(gofmt -l apps/api)"
 	go vet -C apps/api ./... && go test -C apps/api $(GOTESTFLAGS) ./...
 
 smoke:

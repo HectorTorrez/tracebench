@@ -213,21 +213,26 @@ function Replay({ trace }: { trace: Trace }) {
     return () => clearTimeout(t);
   }, [playing, step, last]);
 
+  const keyActions = useRef({ go, toggle, step });
+  keyActions.current = { go, toggle, step };
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement;
       if (e.metaKey || e.ctrlKey || e.altKey || el.closest("textarea, input, select, button, a, summary, [role=dialog], [role=alertdialog], [role=listbox], [data-sonner-toaster]")) {
         if (!el.matches(".waterfall button[data-kind]") || !e.key.startsWith("Arrow") || e.metaKey || e.ctrlKey || e.altKey) return;
       }
-      if (e.key === "ArrowRight" || e.key === "ArrowDown") go(step + 1);
-      else if (e.key === "ArrowLeft" || e.key === "ArrowUp") go(step - 1);
-      else if (e.key === " ") toggle();
+      const cur = keyActions.current;
+      if (e.key === "ArrowRight" || e.key === "ArrowDown") cur.go(cur.step + 1);
+      else if (e.key === "ArrowLeft" || e.key === "ArrowUp") cur.go(cur.step - 1);
+      else if (e.key === " ") cur.toggle();
       else return;
       e.preventDefault();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  });
+  }, []);
+
+  const spanDescriptions = useMemo(() => new Map(spans.map((s) => [s.id, describe(s, demo)])), [spans, demo]);
 
   if (!span) return <p className="notice">{tr("This trace has no steps yet.")}</p>;
   const inspector = <Inspector key={span.id} trace={trace} span={span} fork={fork} />;
@@ -352,7 +357,7 @@ function Replay({ trace }: { trace: Trace }) {
                 >
                   <span className="mark"><StepIcon span={s} wrong={s.id === culprit || s.status === "error"} /></span>
                   <span className="what">
-                    <span title={s.name}>{describe(s, demo)}</span>
+                    <span title={s.name}>{spanDescriptions.get(s.id)}</span>
                     {s.id === culprit && s.status !== "error" && <small className="bad">{tr("Went wrong here")}</small>}
                     {s.status === "error" && <small className="bad">{tr("Returned an error")}</small>}
                     {s.inherited && <small>{tr("Same as the original run")}</small>}
@@ -458,12 +463,16 @@ function Comparison({ fork }: { fork: Trace }) {
 
 function Inspector({ trace, span, fork }: { trace: Trace; span: Span; fork: Fork }) {
   const demo = trace.source === "demo";
-  const decision = demo && span.kind === "llm" ? parse<Decision>(span.output) : null;
-  const messages = demo && span.kind === "llm" ? parse<Message[]>(span.input) : null;
+  const decision = useMemo(() => (demo && span.kind === "llm" ? parse<Decision>(span.output) : null), [demo, span.kind, span.output]);
+  const messages = useMemo(() => (demo && span.kind === "llm" ? parse<Message[]>(span.input) : null), [demo, span.kind, span.input]);
+  const title = useMemo(() => describe(span, demo), [span, demo]);
+  const formattedInput = useMemo(() => (span.input ? pretty(span.input) : ""), [span.input]);
+  const formattedOutput = useMemo(() => (span.output ? pretty(span.output) : ""), [span.output]);
+  const formattedAttrs = useMemo(() => (!demo && span.attrs && Object.keys(span.attrs).length > 0 ? JSON.stringify(span.attrs, null, 2) : ""), [demo, span.attrs]);
 
   return (
     <section className="inspector panel" aria-label={tr("Selected step")} tabIndex={0}>
-      <h2>{describe(span, demo)}</h2>
+      <h2>{title}</h2>
       {decision ? (
         <>
           {decision.thought && <><h3>{tr("Why")}</h3><p className="thought">{decision.thought}</p></>}
@@ -483,12 +492,12 @@ function Inspector({ trace, span, fork }: { trace: Trace; span: Span; fork: Fork
         </>
       ) : (
         <>
-          {span.input && <><h3>{tr("Input")}</h3><pre>{pretty(span.input)}</pre></>}
-          {span.output && <><h3>{span.status === "error" ? tr("Error") : tr("Output")}</h3><pre>{pretty(span.output)}</pre></>}
-          {!span.input && !span.output && <p className="fine">{tr("This step has no input or output.")}</p>}
+          {formattedInput && <><h3>{tr("Input")}</h3><pre>{formattedInput}</pre></>}
+          {formattedOutput && <><h3>{span.status === "error" ? tr("Error") : tr("Output")}</h3><pre>{formattedOutput}</pre></>}
+          {!formattedInput && !formattedOutput && <p className="fine">{tr("This step has no input or output.")}</p>}
           {span.kind === "llm" && <p className="fine">{tr("{0} tokens in, {1} out", count(span.tokensIn), count(span.tokensOut))}</p>}
-          {!demo && span.attrs && Object.keys(span.attrs).length > 0 && (
-            <details><summary>{tr("Attributes")}</summary><pre>{JSON.stringify(span.attrs, null, 2)}</pre></details>
+          {formattedAttrs && (
+            <details><summary>{tr("Attributes")}</summary><pre>{formattedAttrs}</pre></details>
           )}
           {!demo && canForkReceived(span) && (
             <ForkEditor trace={trace} fork={fork} prompt={receivedPrompt(trace, span)} />

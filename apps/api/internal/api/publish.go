@@ -2,7 +2,9 @@ package api
 
 import (
 	"cmp"
+	"log"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -21,14 +23,43 @@ type publishRequest struct {
 	CreateShare bool            `json:"createShare,omitempty"`
 }
 
+func (s *Server) ciAuth(next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		ownerID, err := s.namespaceFromBearer(r.Context(), r)
+		if err != nil {
+			handle(func(*http.Request) (any, error) { return nil, err })(w, r)
+			return
+		}
+		next(w, withOwner(r, ownerID))
+	}
+}
+
+func validCIURL(raw string) bool {
+	if raw == "" {
+		return true
+	}
+	if len(raw) > 2048 || strings.ContainsAny(raw, " \t\r\n") {
+		return false
+	}
+	u, err := url.Parse(raw)
+	return err == nil && (u.Scheme == "http" || u.Scheme == "https") && u.Host != ""
+}
+
 func (s *Server) publishCI(r *http.Request) (any, error) {
-	ownerID, err := s.namespaceFromBearer(r.Context(), r)
-	if err != nil {
-		return nil, err
+	ownerID := s.ownerID(r)
+	if ownerID == "" {
+		var err error
+		ownerID, err = s.namespaceFromBearer(r.Context(), r)
+		if err != nil {
+			return nil, err
+		}
 	}
 	var in publishRequest
 	if err := decode(r, &in); err != nil {
 		return nil, err
+	}
+	if in.Meta != nil && !validCIURL(in.Meta.CIURL) {
+		return nil, httpError{http.StatusBadRequest, "invalid ciUrl"}
 	}
 	in.Project.Prompt = cmp.Or(strings.TrimSpace(in.Prompt), strings.TrimSpace(in.Project.Prompt))
 	if err := in.Project.Clean(); err != nil {
@@ -141,7 +172,11 @@ func (s *Server) publishCI(r *http.Request) (any, error) {
 		"total":       passed + failed,
 	}
 	if in.CreateShare {
-		if sh, serr := st.CreateShare(r.Context(), store.ShareVersion, strconv.FormatInt(v.ID, 10), saved.ID, meta.Author); serr == nil {
+		sh, serr := st.CreateShare(r.Context(), store.ShareVersion, strconv.FormatInt(v.ID, 10), saved.ID, meta.Author)
+		if serr != nil {
+			log.Printf("publish share: %v", serr)
+			out["shareError"] = serr.Error()
+		} else {
 			out["shareToken"] = sh.Token
 			out["shareUrl"] = "/share/" + sh.Token
 		}

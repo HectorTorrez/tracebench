@@ -155,6 +155,7 @@ export class ApiError extends Error {
 }
 
 let signedIn = false;
+let reloading = false;
 
 async function request<T>(path: string, body?: unknown, method = "POST", signal?: AbortSignal): Promise<T> {
   const res = await fetch(path, body === undefined ? { signal } : {
@@ -167,7 +168,13 @@ async function request<T>(path: string, body?: unknown, method = "POST", signal?
     throw new Error(tr("Couldn't reach the server. Check that TraceBench is running."));
   });
   const data = await res.json().catch(() => null);
-  if (res.status === 401 && signedIn) location.reload();
+  if (res.status === 401 && signedIn) {
+    if (!reloading) {
+      reloading = true;
+      location.reload();
+    }
+    return new Promise<T>(() => {});
+  }
   if (!res.ok) throw new ApiError(data?.error ? fromServer(data.error) : tr("The server answered {0}", res.status), res.status, data?.error);
   return data as T;
 }
@@ -197,11 +204,12 @@ export const api = {
   deleteTraces: (ids: string[]) => request<{ deleted: number }>("/api/traces/delete", { ids }),
   trace: (id: string) => request<Trace>(`/api/traces/${encodeURIComponent(id)}`),
   rules: (example: string, text: string, signal?: AbortSignal) => request<Rule[]>("/api/rules", { example, text }, "POST", signal),
-  addVersion: (id: string, text: string, repeats = 1, model?: string) =>
+  addVersion: (id: string, text: string, repeats = 1, model?: string, caseIds?: string[]) =>
     request<{ id: number; n: number }>(`${at(id)}/versions`, {
       text,
       ...(repeats > 1 ? { repeats } : {}),
       ...(model ? { model } : {}),
+      ...(caseIds && caseIds.length > 0 ? { caseIds } : {}),
     }),
   stopRun: (id: string) => request<{ ok: true }>(`${at(id)}/run`, {}, "DELETE"),
   fork: (id: string, spanId: string, prompt: string) =>
@@ -245,9 +253,23 @@ export const traceEnv = (key?: string) => [
 ].join("\n");
 
 export const drafts = {
-  get: (id: string) => sessionStorage.getItem(`draft:${id}`),
-  set: (id: string, text: string) => sessionStorage.setItem(`draft:${id}`, text),
-  delete: (id: string) => sessionStorage.removeItem(`draft:${id}`),
+  get: (id: string) => {
+    try {
+      return sessionStorage.getItem(`draft:${id}`);
+    } catch {
+      return null;
+    }
+  },
+  set: (id: string, text: string) => {
+    try {
+      sessionStorage.setItem(`draft:${id}`, text);
+    } catch {}
+  },
+  delete: (id: string) => {
+    try {
+      sessionStorage.removeItem(`draft:${id}`);
+    } catch {}
+  },
 };
 
 export const passed = (t: TraceSummary) => t.checks.length > 0 && t.checks.every((c) => c.pass);

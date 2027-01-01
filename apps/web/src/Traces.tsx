@@ -1,5 +1,5 @@
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -28,11 +28,11 @@ function Traces({ received }: { received: boolean }) {
   const filtered = q !== "" || !!status || !!project;
   const traces = useTraces({ source, search: q, status, project });
   const projects = useProjects();
-  const names = new Map(projects.data?.map((p) => [p.id, p.name]));
+  const names = useMemo(() => new Map(projects.data?.map((p) => [p.id, p.name])), [projects.data]);
   const [connecting, setConnecting] = useState(false);
   const [testing, setTesting] = useState<string>();
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
-  const list = traces.data && [...new Map(traces.data.pages.flat().map((t) => [t.id, t])).values()];
+  const list = useMemo(() => traces.data && [...new Map(traces.data.pages.flat().map((t) => [t.id, t])).values()], [traces.data]);
   const chosen = list?.filter((t) => picked.has(t.id)) ?? [];
 
   const filter = (change: { q?: string; status?: "failed" | "ok"; project?: string }) => void navigate({

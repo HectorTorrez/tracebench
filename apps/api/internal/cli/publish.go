@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"os/exec"
 	"strings"
@@ -33,10 +34,21 @@ type publishResponse struct {
 
 func validatePublishURL(raw string) (string, error) {
 	u, err := url.Parse(raw)
-	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || u.User != nil {
 		return "", misused("--publish must be a URL like %s", defaultServer)
 	}
+	if ip, err := netip.ParseAddr(u.Hostname()); u.Scheme == "http" && u.Hostname() != "localhost" && (err != nil || !ip.Unmap().IsLoopback()) {
+		return "", misused("%s must start with https://, or anyone on the way could read your token", raw)
+	}
 	return strings.TrimRight(raw, "/"), nil
+}
+
+func safeMarkdownURL(raw string) bool {
+	if raw == "" || len(raw) > 2048 || strings.ContainsAny(raw, " \t\r\n()") {
+		return false
+	}
+	u, err := url.Parse(raw)
+	return err == nil && (u.Scheme == "http" || u.Scheme == "https") && u.Host != ""
 }
 
 func detectRunMeta(getenv func(string) string) *store.RunMeta {
@@ -113,7 +125,12 @@ func publishRun(ctx context.Context, baseURL, token string, p project.Project, t
 	if token != "" {
 		req.Header.Set("Authorization", "Bearer "+token)
 	}
-	client := &http.Client{Timeout: 60 * time.Second}
+	client := &http.Client{
+		Timeout: 60 * time.Second,
+		CheckRedirect: func(*http.Request, []*http.Request) error {
+			return http.ErrUseLastResponse
+		},
+	}
 	res, err := client.Do(req)
 	if err != nil {
 		return publishResponse{}, broken("can't publish to %s: %w", baseURL, err)
@@ -149,7 +166,7 @@ func (r results) writeMarkdown(w io.Writer, meta *store.RunMeta) error {
 		if meta.Commit != "" {
 			metaParts = append(metaParts, fmt.Sprintf("Commit `%s`", oneLine(meta.Commit)))
 		}
-		if meta.CIURL != "" {
+		if safeMarkdownURL(meta.CIURL) {
 			metaParts = append(metaParts, fmt.Sprintf("[CI Run](%s)", meta.CIURL))
 		}
 	}

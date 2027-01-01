@@ -56,10 +56,13 @@ func (c *computers) of(user string) *computer {
 	return c.all[user]
 }
 
-func (c *computers) alive(user, id, name string, models []string) *computer {
+func (c *computers) alive(user, id, name string, models []string, first bool) (*computer, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	pc := c.all[user]
+	if !first && pc != nil && pc.id != id {
+		return nil, httpError{http.StatusConflict, "another computer connected with this key"}
+	}
 	if pc == nil || pc.id != id {
 		if pc != nil {
 			c.remove(user, pc, agent.Unavailable(errLostAnswer))
@@ -73,7 +76,7 @@ func (c *computers) alive(user, id, name string, models []string) *computer {
 		pc.name, pc.models = name, models
 	}
 	pc.timer.Reset(computerGone)
-	return pc
+	return pc, nil
 }
 
 func (c *computers) drop(user, id string) {
@@ -189,10 +192,10 @@ func (s *Server) connectAlive(r *http.Request) (any, error) {
 		slices.ContainsFunc(in.Models, func(m string) bool { return !agent.UsesSession(m) || len(m) > maxComputerTag }) {
 		return nil, httpError{http.StatusBadRequest, "invalid computer"}
 	}
-	if now := s.computers.of(user); !in.First && now != nil && now.id != in.Computer {
-		return nil, httpError{http.StatusConflict, "another computer connected with this key"}
+	pc, err := s.computers.alive(user, in.Computer, in.Name, in.Models, in.First)
+	if err != nil {
+		return nil, err
 	}
-	pc := s.computers.alive(user, in.Computer, in.Name, in.Models)
 	pending := []string{}
 	s.computers.mu.Lock()
 	for id := range pc.pending {
