@@ -51,6 +51,7 @@ type Server struct {
 	jobs         jobs
 	decoding     chan struct{}
 	computers    computers
+	modelTokens  modelTokens
 	downloads    string
 }
 
@@ -197,6 +198,8 @@ func (s *Server) Handler() http.Handler {
 	private("POST /api/tokens", handle(s.createToken))
 	private("DELETE /api/tokens/{id}", handle(s.deleteToken))
 	mux.HandleFunc("POST /v1/traces", handleExport(s.ingest))
+	mux.HandleFunc("GET /v1/models", handle(s.proxyModels))
+	mux.HandleFunc("POST /v1/chat/completions", slow(s.proxyChat))
 
 	mux.HandleFunc("GET /auth/login", s.accountsOnly(s.login))
 	mux.HandleFunc("GET /auth/callback", s.accountsOnly(s.callback))

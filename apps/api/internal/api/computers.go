@@ -19,6 +19,7 @@ import (
 const (
 	errNoComputer  = "your computer isn't connected: run tracebench connect on it"
 	errLostAnswer  = "your computer disconnected before the model answered"
+	errOldComputer = "update tracebench on your computer to run local agents"
 	maxPlanModels  = 500
 	maxComputerTag = 100
 )
@@ -35,18 +36,27 @@ type computers struct {
 }
 
 type computer struct {
-	id, name string
-	models   []string
-	turns    chan *turn
-	gone     chan struct{}
-	why      error
-	timer    *time.Timer
-	pending  map[string]*turn
+	id, name      string
+	models        []string
+	agents        bool
+	turns         chan *turn
+	agentCalls    chan *agentCall
+	gone          chan struct{}
+	why           error
+	timer         *time.Timer
+	pending       map[string]*turn
+	pendingAgents map[string]*agentCall
 }
 
 type turn struct {
 	agent.TurnRequest
 	answer chan agent.TurnAnswer
+	lost   chan struct{}
+}
+
+type agentCall struct {
+	agent.AgentRequest
+	answer chan agent.AgentAnswer
 	lost   chan struct{}
 }
 
@@ -56,7 +66,7 @@ func (c *computers) of(user string) *computer {
 	return c.all[user]
 }
 
-func (c *computers) alive(user, id, name string, models []string, first bool) (*computer, error) {
+func (c *computers) alive(user, id, name string, models []string, agents, first bool) (*computer, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	pc := c.all[user]
@@ -67,7 +77,8 @@ func (c *computers) alive(user, id, name string, models []string, first bool) (*
 		if pc != nil {
 			c.remove(user, pc, agent.Unavailable(errLostAnswer))
 		}
-		pc = &computer{id: id, turns: make(chan *turn), gone: make(chan struct{}), pending: map[string]*turn{}}
+		pc = &computer{id: id, agents: agents, turns: make(chan *turn), agentCalls: make(chan *agentCall), gone: make(chan struct{}),
+			pending: map[string]*turn{}, pendingAgents: map[string]*agentCall{}}
 		pc.timer = time.AfterFunc(computerGone, func() { c.drop(user, id) })
 		if c.all == nil {
 			c.all = map[string]*computer{}
@@ -103,6 +114,50 @@ func (c *computers) remove(user string, pc *computer, why error) {
 }
 
 func (c *computers) model(user, name string) agent.Model { return planModel{c, user, name} }
+
+func (c *computers) runAgent(ctx context.Context, user string, req agent.AgentRequest) (agent.AgentAnswer, error) {
+	pc := c.of(user)
+	if pc == nil {
+		return agent.AgentAnswer{}, agent.Unavailable(errNoComputer)
+	}
+	if !pc.agents {
+		return agent.AgentAnswer{}, agent.Unavailable(errOldComputer)
+	}
+	call := &agentCall{AgentRequest: req, answer: make(chan agent.AgentAnswer, 1), lost: make(chan struct{}, 1)}
+	c.mu.Lock()
+	pc.pendingAgents[call.ID] = call
+	c.mu.Unlock()
+	defer func() {
+		c.mu.Lock()
+		delete(pc.pendingAgents, call.ID)
+		c.mu.Unlock()
+	}()
+	for {
+		select {
+		case pc.agentCalls <- call:
+		case <-pc.gone:
+			return agent.AgentAnswer{}, pc.why
+		case <-ctx.Done():
+			return agent.AgentAnswer{}, ctx.Err()
+		}
+		limit := time.NewTimer(turnTimeout)
+		select {
+		case a := <-call.answer:
+			limit.Stop()
+			return a, nil
+		case <-call.lost:
+			limit.Stop()
+		case <-pc.gone:
+			limit.Stop()
+			return agent.AgentAnswer{}, pc.why
+		case <-limit.C:
+			return agent.AgentAnswer{}, agent.CaseError{Msg: "your computer didn't answer in time"}
+		case <-ctx.Done():
+			limit.Stop()
+			return agent.AgentAnswer{}, ctx.Err()
+		}
+	}
+}
 
 type planModel struct {
 	computers  *computers
@@ -183,6 +238,7 @@ func (s *Server) connectAlive(r *http.Request) (any, error) {
 	var in struct {
 		Computer, Name string
 		Models         []string
+		Agents         bool
 		First          bool
 	}
 	if err := decode(r, &in); err != nil {
@@ -192,21 +248,28 @@ func (s *Server) connectAlive(r *http.Request) (any, error) {
 		slices.ContainsFunc(in.Models, func(m string) bool { return !agent.UsesSession(m) || len(m) > maxComputerTag }) {
 		return nil, httpError{http.StatusBadRequest, "invalid computer"}
 	}
-	pc, err := s.computers.alive(user, in.Computer, in.Name, in.Models, in.First)
+	pc, err := s.computers.alive(user, in.Computer, in.Name, in.Models, in.Agents, in.First)
 	if err != nil {
 		return nil, err
 	}
 	pending := []string{}
+	pendingAgents := []string{}
 	s.computers.mu.Lock()
 	for id := range pc.pending {
 		pending = append(pending, id)
 	}
+	for id := range pc.pendingAgents {
+		pendingAgents = append(pendingAgents, id)
+	}
 	s.computers.mu.Unlock()
-	return map[string]any{"pending": pending}, nil
+	return map[string]any{"pending": pending, "pendingAgents": pendingAgents}, nil
 }
 
 func (s *Server) connectNext(r *http.Request) (any, error) {
-	var in struct{ Computer string }
+	var in struct {
+		Computer string
+		Kind     string
+	}
 	if err := decode(r, &in); err != nil {
 		return nil, err
 	}
@@ -216,6 +279,20 @@ func (s *Server) connectNext(r *http.Request) (any, error) {
 	}
 	wait := time.NewTimer(turnWait)
 	defer wait.Stop()
+	if in.Kind == "agent" {
+		select {
+		case call := <-pc.agentCalls:
+			if r.Context().Err() != nil {
+				call.lost <- struct{}{}
+				return nil, r.Context().Err()
+			}
+			return map[string]any{"agent": call.AgentRequest}, nil
+		case <-pc.gone:
+		case <-wait.C:
+		case <-r.Context().Done():
+		}
+		return map[string]any{}, nil
+	}
 	select {
 	case t := <-pc.turns:
 		if r.Context().Err() != nil {
@@ -236,7 +313,8 @@ func (s *Server) connectAnswer(r *http.Request) (any, error) {
 	}
 	var in struct {
 		Computer string
-		Answer   agent.TurnAnswer
+		Answer   *agent.TurnAnswer
+		Agent    *agent.AgentAnswer
 	}
 	d := json.NewDecoder(io.LimitReader(r.Body, maxProject))
 	d.UseNumber()
@@ -247,12 +325,24 @@ func (s *Server) connectAnswer(r *http.Request) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	s.computers.mu.Lock()
-	t := pc.pending[in.Answer.ID]
-	delete(pc.pending, in.Answer.ID)
-	s.computers.mu.Unlock()
-	if t != nil {
-		t.answer <- in.Answer
+	if in.Agent != nil {
+		s.computers.mu.Lock()
+		call := pc.pendingAgents[in.Agent.ID]
+		delete(pc.pendingAgents, in.Agent.ID)
+		s.computers.mu.Unlock()
+		if call != nil {
+			call.answer <- *in.Agent
+		}
+		return map[string]bool{"ok": true}, nil
+	}
+	if in.Answer != nil {
+		s.computers.mu.Lock()
+		t := pc.pending[in.Answer.ID]
+		delete(pc.pending, in.Answer.ID)
+		s.computers.mu.Unlock()
+		if t != nil {
+			t.answer <- *in.Answer
+		}
 	}
 	return map[string]bool{"ok": true}, nil
 }

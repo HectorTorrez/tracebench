@@ -852,6 +852,17 @@ export const es = {
   "This example uses an API key, which is charged apart from your Claude or ChatGPT subscription. If you only have a Claude subscription, choose Claude Code.": "Este ejemplo usa una clave de API, que se cobra aparte de tu suscripción de Claude o ChatGPT. Si solo tienes la suscripción de Claude, elige Claude Code.",
   "The trace key only lets your agent send traces here: it isn't the key of a model. Create it in": "La clave de trazas solo permite que tu agente envíe trazas aquí: no es la clave de un modelo. Créala en",
   "Run failing ({0})": "Ejecutar fallidas ({0})",
+  "This server requires a public https:// address or a localhost address (via your connected computer).": "Este servidor requiere una dirección https:// pública o una dirección localhost (a través de tu computadora conectada).",
+  "Enter a valid https:// or localhost address.": "Escribe una dirección https:// o localhost válida.",
+  "Use http://localhost:4710 if your computer is connected, or paste a public https:// address.": "Usa http://localhost:4710 si tu computadora está conectada, o pega una dirección https:// pública.",
+  "Connect your computer or use a public https address": "Conecta tu computadora o usa una dirección https pública",
+  "Your computer ({0}) is connected: you can point directly to http://localhost:4710 without opening a tunnel, and your agent automatically receives your subscription model.": "Tu computadora ({0}) está conectada: puedes apuntar directamente a http://localhost:4710 sin abrir un túnel, y tu agente recibe automáticamente el modelo de tu suscripción.",
+  "If your agent runs on your computer, connect it in": "Si tu agente corre en tu computadora, conéctala en",
+  "and use http://localhost:4710 — no tunnel needed. If it is already deployed, paste its public https URL below.": "y usa http://localhost:4710 — sin necesidad de túnel. Si ya está desplegado, pega su URL https pública abajo.",
+  "OpenAI-compatible /v1 endpoint, if a model is connected": "endpoint /v1 compatible con OpenAI, si hay un modelo conectado",
+  "temporary token for this run": "token temporal para esta ejecución",
+  "model name": "nombre del modelo",
+  "When your computer is connected in Account, TraceBench automatically sends X-Tracebench-Model-Url and X-Tracebench-Model-Token on each test: an OpenAI-compatible /chat/completions endpoint backed by your subscription. You can also call Claude Code, Codex, Antigravity CLI, Ollama or OpenCode directly from your agent.": "Cuando tu computadora está conectada en Cuenta, TraceBench envía automáticamente X-Tracebench-Model-Url y X-Tracebench-Model-Token en cada prueba: un endpoint /chat/completions compatible con OpenAI respaldado por tu suscripción. También puedes llamar a Claude Code, Codex, Antigravity CLI, Ollama u OpenCode directamente desde tu agente.",
 } as const;
 
 export type Text = keyof typeof es;
@@ -898,6 +909,8 @@ export const esServer: Record<string, string> = {
   "{0} was called before {1}": "usó {0} antes que {1}",
   "invalid regular expression": "la expresión regular no es válida",
   "judge unavailable: {0}": "no hay juez disponible: {0}",
+  "the agent URL must start with https:// or be localhost": "la URL del agente debe empezar con https:// o ser localhost",
+  "update tracebench on your computer to run local agents": "actualiza tracebench en tu computadora para ejecutar agentes locales",
   "the condition {0} is not a number": "la condición {0} no es un número",
   "the run stopped after {0} steps without a reply": "la ejecución se detuvo tras {0} pasos sin responder",
   "the model declined to answer": "el modelo no quiso responder",

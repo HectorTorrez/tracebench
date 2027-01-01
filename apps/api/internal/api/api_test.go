@@ -162,7 +162,7 @@ func TestForkContinuesWithTheModelOfTheRun(t *testing.T) {
 	if got := name(trace.SourceDemo, sonnet); got != opus {
 		t.Errorf("without a computer that has it: got %q, want the chosen model", got)
 	}
-	if _, err := s.computers.alive(me, "pc", "pc", []string{opus, sonnet}, true); err != nil {
+	if _, err := s.computers.alive(me, "pc", "pc", []string{opus, sonnet}, true, true); err != nil {
 		t.Fatal(err)
 	}
 	defer s.Disconnect()

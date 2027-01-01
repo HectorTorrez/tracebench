@@ -183,7 +183,7 @@ func safely(run func() (*trace.Trace, error)) (t *trace.Trace, err error) {
 	return run()
 }
 
-func (s *Server) runCases(ctx context.Context, st *store.Store, m agent.Model, p project.Project, prompt string, repeats int, attemptDone func()) ([]*trace.Trace, error) {
+func (s *Server) runCases(ctx context.Context, st *store.Store, m agent.Model, p project.Project, prompt string, repeats int, extraHeaders http.Header, do agent.AgentDoer, attemptDone func()) ([]*trace.Trace, error) {
 	modelName := m.Name()
 	run := func(ctx context.Context, setup project.Setup) (*trace.Trace, error) {
 		return agent.Run(ctx, m, prompt, setup)
@@ -197,7 +197,7 @@ func (s *Server) runCases(ctx context.Context, st *store.Store, m agent.Model, p
 			return nil, err
 		}
 		run = func(ctx context.Context, setup project.Setup) (*trace.Trace, error) {
-			return s.remote.Run(ctx, key, prompt, setup)
+			return s.remote.RunWith(ctx, key, prompt, setup, extraHeaders, do)
 		}
 	}
 	ctx, cancel := context.WithCancelCause(agent.WithBatch(ctx))
@@ -247,7 +247,7 @@ func (s *Server) runVersions(ctx context.Context, st *store.Store, m agent.Model
 	}
 	var runs []store.Run
 	for _, prompt := range prompts {
-		traces, err := s.runCases(ctx, st, m, p, prompt, 1, func() {})
+		traces, err := s.runCases(ctx, st, m, p, prompt, 1, nil, nil, func() {})
 		if err != nil {
 			return nil, err
 		}
@@ -311,8 +311,16 @@ func (s *Server) addVersion(r *http.Request) (any, error) {
 	if err != nil {
 		return nil, err
 	}
+	var extraHeaders http.Header
+	var do agent.AgentDoer
+	if p.AgentURL != "" {
+		var revoke func()
+		extraHeaders, revoke = s.grantModel(r, model, max(minProxyTurnsRun, len(runProject.Cases)*in.Repeats*proxyTurnsPerRun))
+		defer revoke()
+		do = s.agentDoer(r, p.AgentURL)
+	}
 	s.expect(j, len(runProject.Cases), in.Repeats)
-	traces, err := s.runCases(ctx, st, model, runProject, text, in.Repeats, func() { s.attemptDone(j) })
+	traces, err := s.runCases(ctx, st, model, runProject, text, in.Repeats, extraHeaders, do, func() { s.attemptDone(j) })
 	if err != nil {
 		return nil, because(ctx, err)
 	}

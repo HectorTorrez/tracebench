@@ -129,8 +129,8 @@ func (s *Server) setAgentKey(r *http.Request) (any, error) {
 }
 
 func (s *Server) validAgent(p project.Project) error {
-	if s.github != nil && p.AgentURL != "" && !strings.HasPrefix(strings.ToLower(p.AgentURL), "https://") {
-		return httpError{http.StatusBadRequest, "the agent URL must start with https://"}
+	if s.github != nil && p.AgentURL != "" && !strings.HasPrefix(strings.ToLower(p.AgentURL), "https://") && !agent.IsLoopbackURL(p.AgentURL) {
+		return httpError{http.StatusBadRequest, "the agent URL must start with https:// or be localhost"}
 	}
 	return nil
 }

@@ -1,4 +1,4 @@
-import { useNavigate } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -7,7 +7,7 @@ import { RadioGroup } from "@/components/ui/radio-group";
 import { adviseError } from "../advice";
 import { ApiError, ms, type Project, type ProjectFile } from "../api";
 import { download, fileName } from "../csv";
-import { useConfig } from "../data/account";
+import { useComputer, useConfig } from "../data/account";
 import { useAddProject, useSaveAgentKey, useTryAgent } from "../data/projects";
 import { Fixes } from "../Fixes";
 import { fromServer, tr } from "../i18n";
@@ -16,20 +16,24 @@ import type { Draft, Edit } from "./draft";
 import { HowToRun } from "./HowToRun";
 import { AgentWithPlan } from "./PlanGuide";
 
+const isLoopback = (raw: string) => /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?(\/|$)/i.test(raw);
+
 export function Settings({ draft, savedUrl, external, setExternal, hasAgentKey, showErrors = false, edit, children }: {
   draft: Draft; savedUrl?: string; external: boolean; setExternal: (external: boolean) => void; hasAgentKey: boolean; showErrors?: boolean; edit: Edit; children: ReactNode;
 }) {
   const accounts = !!useConfig()?.accounts;
+  const { data: computer } = useComputer();
   const [keyOpen, setKeyOpen] = useState(hasAgentKey);
   const trimmedUrl = draft.agentUrl?.trim() ?? "";
+  const localUrl = isLoopback(trimmedUrl);
   const urlReady = !!savedUrl && savedUrl === trimmedUrl;
-  const httpInHosted = accounts && /^http:\/\//i.test(trimmedUrl);
+  const httpInHosted = accounts && /^http:\/\//i.test(trimmedUrl) && !localUrl;
   const urlError = httpInHosted
-    ? tr("This server requires a public https:// address, not http:// or localhost.")
+    ? tr("This server requires a public https:// address or a localhost address (via your connected computer).")
     : showErrors && !trimmedUrl
       ? tr("Enter the URL where your agent listens.")
-      : showErrors && !(accounts ? /^https:\/\/.+/i : /^https?:\/\/.+/i).test(trimmedUrl)
-        ? accounts ? tr("Enter a valid https:// address.") : tr("Enter a valid http:// or https:// address.")
+      : showErrors && !(accounts ? /^https:\/\/.+/i.test(trimmedUrl) || localUrl : /^https?:\/\/.+/i.test(trimmedUrl))
+        ? accounts ? tr("Enter a valid https:// or localhost address.") : tr("Enter a valid http:// or https:// address.")
         : undefined;
   const nameError = showErrors && !draft.name.trim() ? tr("Enter a project name.") : undefined;
   const urlField = (
@@ -38,14 +42,14 @@ export function Settings({ draft, savedUrl, external, setExternal, hasAgentKey, 
       required
       error={urlError}
       hint={accounts
-        ? tr("Paste the https://… address from your server or from the tunnel above.")
+        ? tr("Use http://localhost:4710 if your computer is connected, or paste a public https:// address.")
         : tr("For the example agent, use http://localhost:4710.")}
     >
       <Input
         type="url"
         required
-        pattern={accounts ? "https://.+" : "https?://.+"}
-        placeholder={accounts ? "https://…" : "http://localhost:4710"}
+        pattern="https?://.+"
+        placeholder={accounts && !computer?.connected ? "https://… or http://localhost:4710" : "http://localhost:4710"}
         value={draft.agentUrl ?? ""}
         onChange={(e) => edit((d) => ({ ...d, agentUrl: e.target.value }))}
       />
@@ -76,15 +80,20 @@ export function Settings({ draft, savedUrl, external, setExternal, hasAgentKey, 
             {accounts ? (
               <>
                 <li>
-                  <p><strong>{tr("Give your agent a public https address")}</strong></p>
-                  <p className="fine">{tr("This server can't reach localhost on your computer. If your agent is already deployed, paste its https URL below. If it runs on your computer, open a tunnel in a terminal and leave it open:")}</p>
-                  <Copy text="cloudflared tunnel --url http://localhost:4710" />
+                  <p><strong>{tr("Connect your computer or use a public https address")}</strong></p>
+                  <p className="fine">
+                    {computer?.connected
+                      ? tr("Your computer ({0}) is connected: you can point directly to http://localhost:4710 without opening a tunnel, and your agent automatically receives your subscription model.", computer.name || tr("your computer"))
+                      : <>{tr("If your agent runs on your computer, connect it in")} <Link to="/account" className="underline">{tr("Account")}</Link> {tr("and use http://localhost:4710 — no tunnel needed. If it is already deployed, paste its public https URL below.")}</>}
+                  </p>
                   {urlField}
                 </li>
-                <li>
-                  <p><strong>{tr("Create a key and start your agent")}</strong></p>
-                  <AgentKey id={draft.id} saved={hasAgentKey} ready={urlReady} accounts />
-                </li>
+                {!localUrl && (
+                  <li>
+                    <p><strong>{tr("Create a key and start your agent")}</strong></p>
+                    <AgentKey id={draft.id} saved={hasAgentKey} ready={urlReady} accounts />
+                  </li>
+                )}
               </>
             ) : (
               <>
@@ -127,6 +136,9 @@ export function Settings({ draft, savedUrl, external, setExternal, hasAgentKey, 
 
 const contract = () => `POST ${tr("your URL")}
 Authorization: Bearer <${tr("the key, if you saved one")}>
+X-Tracebench-Model-Url: <${tr("OpenAI-compatible /v1 endpoint, if a model is connected")}>
+X-Tracebench-Model-Token: <${tr("temporary token for this run")}>
+X-Tracebench-Model: <${tr("model name")}>
 {"message": "Will it rain in Lima?", "prompt": "…"}
 
 200 OK

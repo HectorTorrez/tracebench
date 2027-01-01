@@ -141,7 +141,7 @@ export function AgentWithPlan() {
     <details className="plan-guide">
       <summary>{tr("My agent uses my Claude or ChatGPT subscription, not an API")}</summary>
       <div className="grid gap-3 pt-3">
-        <p>{tr("Then you don't need an API key. Your agent asks Claude Code, Codex, Antigravity CLI, Ollama or OpenCode on your computer, and TraceBench only talks to your agent.")}</p>
+        <p>{tr("When your computer is connected in Account, TraceBench automatically sends X-Tracebench-Model-Url and X-Tracebench-Model-Token on each test: an OpenAI-compatible /chat/completions endpoint backed by your subscription. You can also call Claude Code, Codex, Antigravity CLI, Ollama or OpenCode directly from your agent.")}</p>
         <p className="callout">
           {tr("Don't have an agent program, only a prompt? Choose “A model” above: it's simpler.")}{" "}
           {accounts && <>{tr("Then connect your computer in")} <Link to="/account" className="underline">{tr("Account")}</Link>.</>}

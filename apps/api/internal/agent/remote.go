@@ -85,7 +85,72 @@ type remoteAnswer struct {
 	costUSD   *float64
 }
 
+func IsLoopbackURL(raw string) bool {
+	u, err := url.Parse(strings.TrimSpace(raw))
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || u.User != nil {
+		return false
+	}
+	host := strings.ToLower(u.Hostname())
+	if host == "localhost" {
+		return true
+	}
+	ip, err := netip.ParseAddr(host)
+	return err == nil && !ip.Is4In6() && ip.IsLoopback()
+}
+
+type AgentDoer func(ctx context.Context, req AgentRequest) (AgentAnswer, error)
+
+func RunLocalAgent(ctx context.Context, req AgentRequest) AgentAnswer {
+	out := AgentAnswer{ID: req.ID}
+	if !IsLoopbackURL(req.URL) {
+		out.Error = "the connected computer only reaches localhost agents"
+		return out
+	}
+	limited, cancel := context.WithTimeout(ctx, remoteTimeout)
+	defer cancel()
+	var connected atomic.Bool
+	limited = httptrace.WithClientTrace(limited, &httptrace.ClientTrace{GotConn: func(c httptrace.GotConnInfo) { connected.Store(!c.Reused) }})
+	httpReq, err := http.NewRequestWithContext(limited, http.MethodPost, req.URL, strings.NewReader(toJSON(req.Payload)))
+	if err != nil {
+		out.Error = "the agent URL is not valid"
+		return out
+	}
+	for k, v := range req.Headers {
+		httpReq.Header.Set(k, v)
+	}
+	httpReq.Header.Set("Content-Type", "application/json")
+	httpReq.Header.Set("Accept", "application/json")
+	httpReq.Header.Set("User-Agent", "TraceBench")
+	if req.Key != "" {
+		httpReq.Header.Set("Authorization", "Bearer "+req.Key)
+	}
+	client := &http.Client{
+		Transport:     &http.Transport{DialContext: (&net.Dialer{Timeout: 10 * time.Second}).DialContext, TLSHandshakeTimeout: 10 * time.Second},
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+	}
+	res, err := client.Do(httpReq)
+	if err != nil {
+		out.Connected = connected.Load()
+		out.TimedOut = ctx.Err() == nil && errors.Is(limited.Err(), context.DeadlineExceeded)
+		out.Error = err.Error()
+		return out
+	}
+	defer res.Body.Close()
+	data, err := io.ReadAll(io.LimitReader(res.Body, maxAnswer+1))
+	out.Status = res.StatusCode
+	out.Body = string(data)
+	if err != nil {
+		out.TimedOut = ctx.Err() == nil && errors.Is(limited.Err(), context.DeadlineExceeded)
+		out.Error = err.Error()
+	}
+	return out
+}
+
 func (r *Remote) Run(ctx context.Context, key, prompt string, setup project.Setup) (*trace.Trace, error) {
+	return r.RunWith(ctx, key, prompt, setup, nil, nil)
+}
+
+func (r *Remote) RunWith(ctx context.Context, key, prompt string, setup project.Setup, extra http.Header, do AgentDoer) (*trace.Trace, error) {
 	u, err := url.Parse(setup.AgentURL)
 	if err != nil {
 		return nil, ModelError{"the agent URL is not valid"}
@@ -99,11 +164,22 @@ func (r *Remote) Run(ctx context.Context, key, prompt string, setup project.Setu
 	if len(c.History) > 0 {
 		payload["history"] = c.History
 	}
-	answer, err := r.ask(ctx, setup.AgentURL, key, payload, http.Header{
+	headers := http.Header{
 		"Traceparent":       {"00-" + agentTrace + "-" + parent + "-01"},
 		"X-Tracebench-Case": {c.ID},
 		"X-Tracebench-Run":  {t.ID},
-	})
+	}
+	for k, vals := range extra {
+		for _, v := range vals {
+			headers.Set(k, v)
+		}
+	}
+	var answer remoteAnswer
+	if do != nil {
+		answer, err = r.askVia(ctx, setup.AgentURL, key, payload, headers, do)
+	} else {
+		answer, err = r.ask(ctx, setup.AgentURL, key, payload, headers)
+	}
 	took := float64(time.Since(began).Microseconds()) / 1000
 	attrs := map[string]string{"tracebench.agent_trace_id": agentTrace}
 	if err != nil {
@@ -152,6 +228,51 @@ func (r *Remote) Run(ctx context.Context, key, prompt string, setup project.Setu
 	t.Summarize()
 	t.TokensIn, t.TokensOut, t.CostUSD, t.CostUnknown = root.TokensIn, root.TokensOut, root.CostUSD, root.CostUnknown
 	return t, nil
+}
+
+func (r *Remote) askVia(ctx context.Context, agentURL, key string, payload map[string]any, headers http.Header, do AgentDoer) (remoteAnswer, error) {
+	var none remoteAnswer
+	flat := make(map[string]string, len(headers))
+	for k, vals := range headers {
+		if len(vals) > 0 {
+			flat[k] = vals[0]
+		}
+	}
+	res, err := do(ctx, AgentRequest{ID: NewID(16), URL: agentURL, Key: key, Payload: payload, Headers: flat})
+	if err != nil {
+		return none, err
+	}
+	if res.Status == 0 {
+		switch {
+		case ctx.Err() != nil:
+			return none, ctx.Err()
+		case res.TimedOut:
+			return none, CaseError{"the agent didn't answer in time"}
+		case res.Connected:
+			return none, CaseError{"the agent closed the connection without answering"}
+		}
+		return none, unavailable{ModelError{"couldn't reach your agent: check that it is running and its URL is right"}}
+	}
+	data := []byte(res.Body)
+	switch {
+	case ctx.Err() != nil:
+		return none, ctx.Err()
+	case res.TimedOut:
+		return none, CaseError{"the agent didn't answer in time"}
+	case res.Status == 401 || res.Status == 403:
+		return none, ModelError{fmt.Sprintf("your agent answered %d: check the key saved for it", res.Status)}
+	case res.Status == 404 || res.Status == 405:
+		return none, wrongStatus(res.Status)
+	case res.Status >= 400:
+		return none, CaseError{fmt.Sprintf("the agent answered %d: %s", res.Status, cmp.Or(excerpt(data), http.StatusText(res.Status)))}
+	case res.Status != 200:
+		return none, wrongStatus(res.Status)
+	case res.Error != "":
+		return none, CaseError{"your agent's answer was cut off"}
+	case len(data) > maxAnswer:
+		return none, CaseError{"your agent's answer is larger than 1 MB"}
+	}
+	return readAnswer(data)
 }
 
 func (r *Remote) ask(ctx context.Context, agentURL, key string, body any, headers http.Header) (remoteAnswer, error) {

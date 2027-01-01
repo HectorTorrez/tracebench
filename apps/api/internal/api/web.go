@@ -24,6 +24,8 @@ const contentPolicy = "default-src 'self'; style-src 'self' 'unsafe-inline'; img
 func (s *Server) guard(next http.Handler) http.Handler {
 	cop := http.NewCrossOriginProtection()
 	cop.AddInsecureBypassPattern("/v1/traces")
+	cop.AddInsecureBypassPattern("/v1/chat/completions")
+	cop.AddInsecureBypassPattern("/v1/models")
 	cop.AddInsecureBypassPattern("/api/ci/publish")
 	cop.AddInsecureBypassPattern("/api/connect/")
 	protected := cop.Handler(next)

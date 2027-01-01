@@ -38,6 +38,7 @@ Environment:
 
 const (
 	turnsAtOnce   = 4
+	agentsAtOnce  = 4
 	aliveEvery    = 15 * time.Second
 	connectAnswer = 20 << 20
 )
@@ -110,7 +111,8 @@ func (a App) connect(ctx context.Context, args []string) error {
 	if r := []rune(name); len(r) > 60 {
 		name = string(r[:60])
 	}
-	w := &worker{app: a, connection: c, id: agent.NewID(16), name: name, models: models, turns: map[string]context.CancelFunc{},
+	w := &worker{app: a, connection: c, id: agent.NewID(16), name: name, models: models,
+		turns: map[string]context.CancelFunc{}, agents: map[string]context.CancelFunc{},
 		client: &http.Client{Timeout: time.Minute, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}
 	err = w.alive(ctx, true)
 	var no refused
@@ -169,9 +171,10 @@ type worker struct {
 	id, name string
 	models   map[string]agent.Model
 
-	mu    sync.Mutex
-	turns map[string]context.CancelFunc
-	print sync.Mutex
+	mu     sync.Mutex
+	turns  map[string]context.CancelFunc
+	agents map[string]context.CancelFunc
+	print  sync.Mutex
 }
 
 type refused struct {
@@ -221,25 +224,40 @@ func final(err error) bool {
 
 func (w *worker) alive(ctx context.Context, first bool) error {
 	w.mu.Lock()
-	var mine []string
+	var mine, myAgents []string
 	for id := range w.turns {
 		mine = append(mine, id)
+	}
+	for id := range w.agents {
+		myAgents = append(myAgents, id)
 	}
 	w.mu.Unlock()
 	ctx, cancel := context.WithTimeout(ctx, aliveEvery)
 	defer cancel()
-	var out struct{ Pending []string }
-	if err := w.post(ctx, "/api/connect/alive", map[string]any{"computer": w.id, "name": w.name, "models": agent.SessionNames(w.models), "first": first}, &out); err != nil {
+	var out struct {
+		Pending       []string
+		PendingAgents []string
+	}
+	if err := w.post(ctx, "/api/connect/alive", map[string]any{"computer": w.id, "name": w.name, "models": agent.SessionNames(w.models), "agents": true, "first": first}, &out); err != nil {
 		return err
 	}
 	wanted := map[string]bool{}
 	for _, id := range out.Pending {
 		wanted[id] = true
 	}
+	wantedAgents := map[string]bool{}
+	for _, id := range out.PendingAgents {
+		wantedAgents[id] = true
+	}
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	for _, id := range mine {
 		if stop := w.turns[id]; stop != nil && !wanted[id] {
+			stop()
+		}
+	}
+	for _, id := range myAgents {
+		if stop := w.agents[id]; stop != nil && !wantedAgents[id] {
 			stop()
 		}
 	}
@@ -254,6 +272,13 @@ func (w *worker) run(ctx context.Context) error {
 		wg.Go(func() {
 			for ctx.Err() == nil {
 				w.next(ctx)
+			}
+		})
+	}
+	for range agentsAtOnce {
+		wg.Go(func() {
+			for ctx.Err() == nil {
+				w.nextAgent(ctx)
 			}
 		})
 	}
@@ -328,6 +353,47 @@ func (w *worker) next(ctx context.Context) {
 	w.say("%s · %.1f s · %s", in.Turn.Model, time.Since(start).Seconds(), cmp.Or(answer.Error, "ok"))
 	for try := range 3 {
 		err := w.post(ctx, "/api/connect/answer", map[string]any{"computer": w.id, "answer": answer}, nil)
+		var r refused
+		if err == nil || ctx.Err() != nil || errors.As(err, &r) && r.code < 500 {
+			return
+		}
+		pause(ctx, time.Duration(try+1)*time.Second)
+	}
+}
+
+func (w *worker) nextAgent(ctx context.Context) {
+	var in struct{ Agent *agent.AgentRequest }
+	if err := w.post(ctx, "/api/connect/next", map[string]string{"computer": w.id, "kind": "agent"}, &in); err != nil {
+		pause(ctx, 3*time.Second)
+		return
+	}
+	if in.Agent == nil {
+		return
+	}
+	call, cancel := context.WithCancel(ctx)
+	defer cancel()
+	w.mu.Lock()
+	w.agents[in.Agent.ID] = cancel
+	w.mu.Unlock()
+	defer func() {
+		w.mu.Lock()
+		delete(w.agents, in.Agent.ID)
+		w.mu.Unlock()
+	}()
+	start := time.Now()
+	answer := agent.RunLocalAgent(call, *in.Agent)
+	if call.Err() != nil {
+		return
+	}
+	status := "ok"
+	if answer.Error != "" {
+		status = answer.Error
+	} else if answer.Status != http.StatusOK {
+		status = fmt.Sprintf("HTTP %d", answer.Status)
+	}
+	w.say("agent %s · %.1f s · %s", in.Agent.URL, time.Since(start).Seconds(), status)
+	for try := range 3 {
+		err := w.post(ctx, "/api/connect/answer", map[string]any{"computer": w.id, "agent": answer}, nil)
 		var r refused
 		if err == nil || ctx.Err() != nil || errors.As(err, &r) && r.code < 500 {
 			return

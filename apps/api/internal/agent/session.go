@@ -84,6 +84,23 @@ type TurnAnswer struct {
 	Kind  string `json:"kind,omitempty"`
 }
 
+type AgentRequest struct {
+	ID      string            `json:"id"`
+	URL     string            `json:"url"`
+	Key     string            `json:"key,omitempty"`
+	Payload map[string]any    `json:"payload"`
+	Headers map[string]string `json:"headers,omitempty"`
+}
+
+type AgentAnswer struct {
+	ID        string `json:"id"`
+	Status    int    `json:"status,omitempty"`
+	Body      string `json:"body,omitempty"`
+	Error     string `json:"error,omitempty"`
+	Connected bool   `json:"connected,omitempty"`
+	TimedOut  bool   `json:"timedOut,omitempty"`
+}
+
 const (
 	kindCase        = "case"
 	kindUnavailable = "unavailable"

@@ -165,11 +165,38 @@ function takeAnswer({ id, answer, error }) {
   else turn?.resolve(answer);
 }
 
-function callModel(system, transcript) {
-  const turn = { system, transcript, model: MODEL };
+async function callTracebenchProxy(proxy, system, messages) {
+  const res = await fetch(`${proxy.url.replace(/\/+$/, "")}/chat/completions`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${proxy.token}`,
+    },
+    body: JSON.stringify({
+      model: proxy.model || MODEL,
+      messages: [{ role: "system", content: system }, ...messages],
+    }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error?.message || `el proxy de modelos respondió ${res.status}`);
+  const msg = data.choices?.[0]?.message;
+  const text = typeof msg?.content === "string" ? msg.content : "";
+  const usage = data.usage ?? {};
+  return {
+    text,
+    model: data.model || proxy.model || MODEL,
+    tokensIn: usage.prompt_tokens ?? 0,
+    tokensOut: usage.completion_tokens ?? 0,
+    costUsd: usage.cost_usd ?? 0,
+  };
+}
+
+function callModel(system, messages, proxy) {
+  if (proxy?.url && proxy?.token) return callTracebenchProxy(proxy, system, messages);
+  const turn = { system, transcript: messages.map((m) => `[${m.role}] ${m.content}`).join("\n\n"), model: MODEL };
   if (connected()) return callComputer(turn);
   if (OWN_MODEL) return runClaude(turn);
-  throw new Error("no hay ninguna computadora conectada: ejecuta en la tuya `node agent.mjs connect <URL del agente>`");
+  throw new Error("no hay ninguna computadora conectada: ejecuta en la tuya `tracebench connect` o `node agent.mjs connect <URL del agente>`");
 }
 
 async function connect(given) {
@@ -249,17 +276,17 @@ function parseDecision(text) {
   return { reply: text.trim() };
 }
 
-async function runAgent({ message, prompt, history = [] }, spans, left) {
+async function runAgent({ message, prompt, history = [] }, spans, left, proxy) {
   const orders = newOrders();
   const system = `${prompt?.trim() || PROMPT}\n${PROTOCOL}`;
   const messages = [...history, { role: "user", content: message }];
-  const out = { reply: "", model: MODEL, tokensIn: 0, tokensOut: 0, costUsd: 0, toolCalls: [] };
+  const out = { reply: "", model: proxy?.model || MODEL, tokensIn: 0, tokensOut: 0, costUsd: 0, toolCalls: [] };
 
   for (let turn = 0; turn < MAX_TURNS; turn++) {
     if (left()) throw new Error("quien preguntó ya no espera la respuesta");
     const input = messages.map((m) => ({ ...m }));
     const began = Date.now();
-    const answer = await callModel(system, messages.map((m) => `[${m.role}] ${m.content}`).join("\n\n"));
+    const answer = await callModel(system, messages, proxy);
     spans.push({ name: `chat ${answer.model}`, began, ended: Date.now(), attrs: {
       "gen_ai.operation.name": "chat", "gen_ai.request.model": answer.model,
       "gen_ai.usage.input_tokens": answer.tokensIn, "gen_ai.usage.output_tokens": answer.tokensOut,
@@ -361,9 +388,16 @@ createServer(async (req, res) => {
   const test = req.headers["x-tracebench-case"];
   console.log(`\n${test ? `TEST ${test}` : "CLIENTE"}: ${input.message}`);
   const traceId = req.headers.traceparent?.split("-")[1] ?? randomBytes(16).toString("hex");
+  const proxy = req.headers["x-tracebench-model-url"] && req.headers["x-tracebench-model-token"]
+    ? {
+      url: String(req.headers["x-tracebench-model-url"]),
+      token: String(req.headers["x-tracebench-model-token"]),
+      model: String(req.headers["x-tracebench-model"] ?? ""),
+    }
+    : undefined;
   const began = Date.now(), spans = [];
   try {
-    const answer = await runAgent(input, spans, () => res.destroyed);
+    const answer = await runAgent(input, spans, () => res.destroyed, proxy);
     console.log(`   respuesta: ${answer.reply}`);
     send(200, answer);
     await sendTrace(traceId, input.message, began, spans, answer.reply);

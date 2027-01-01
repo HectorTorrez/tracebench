@@ -388,12 +388,21 @@ func TestPublicServerStaysOutOfPrivateNetworks(t *testing.T) {
 	p.do("GET", at, "", 200, &b)
 	b.Project.AgentURL, b.Project.Revision = "http://example.com", 0
 	p.do("PUT", at, body(t, b.Project), 400, nil)
-	for _, host := range []string{"127.0.0.1", "localhost", "[::1]", "169.254.169.254", "10.0.0.1", "100.64.0.1", "[::ffff:127.0.0.1]", "[fd12::1]", "[64:ff9b::a9fe:a9fe]"} {
+	for _, host := range []string{"169.254.169.254", "10.0.0.1", "100.64.0.1", "[::ffff:127.0.0.1]", "[fd12::1]", "[64:ff9b::a9fe:a9fe]"} {
 		b.Project.AgentURL = "https://" + host + ":9"
 		p.do("PUT", at, body(t, b.Project), 200, nil)
 		var e struct{ Error string }
 		p.do("POST", at+"/versions", `{"text":"p"}`, 502, &e)
 		if !strings.Contains(e.Error, "public address") {
+			t.Errorf("%s: %s", host, e.Error)
+		}
+	}
+	for _, host := range []string{"127.0.0.1", "localhost", "[::1]"} {
+		b.Project.AgentURL = "http://" + host + ":9"
+		p.do("PUT", at, body(t, b.Project), 200, nil)
+		var e struct{ Error string }
+		p.do("POST", at+"/versions", `{"text":"p"}`, 502, &e)
+		if !strings.Contains(e.Error, "tracebench connect") {
 			t.Errorf("%s: %s", host, e.Error)
 		}
 	}

@@ -41,9 +41,12 @@ func (s *Server) tryAgent(r *http.Request) (any, error) {
 	if err != nil {
 		return nil, err
 	}
+	model, _ := s.modelFor(r)
+	extraHeaders, revoke := s.grantModel(r, model, maxProxyTurnsTry)
+	defer revoke()
 	began := time.Now()
 	setup := p.Setup(project.Case{ID: "try", Title: "try", Message: message, Checks: []project.Check{{Kind: project.Replies}}})
-	t, err := s.remote.Run(agent.WithBatch(r.Context()), key, p.Prompt, setup)
+	t, err := s.remote.RunWith(agent.WithBatch(r.Context()), key, p.Prompt, setup, extraHeaders, s.agentDoer(r, p.AgentURL))
 	if err != nil {
 		return nil, err
 	}
