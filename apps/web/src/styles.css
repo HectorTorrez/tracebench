@@ -627,7 +627,7 @@ details > pre { margin: 10px 0; }
   content: counter(step); position: absolute; top: 0; left: 0; display: grid; place-items: center; width: 22px; height: 22px;
   border: 1px solid var(--border); border-radius: 50%; background: var(--raised); color: var(--muted-foreground); font-size: 12px; font-weight: 600;
 }
-.steps > li > :is(.copy, blockquote) { width: 100%; min-width: 0; }
+.steps > li > :is(.copy, blockquote, .field, .callout, .tried, .fixes, details, [role="status"]) { width: 100%; min-width: 0; }
 .fixes { display: grid; gap: 14px; margin-bottom: 28px; padding: 18px 20px 20px; border: 1px solid var(--border); border-radius: 12px; background: var(--raised); }
 :is(.panel, .field, .fork) .fixes { margin-bottom: 0; }
 .panel .fixes { padding: 16px 0 0; border-width: 1px 0 0; border-radius: 0; }

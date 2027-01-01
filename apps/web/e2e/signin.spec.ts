@@ -117,11 +117,13 @@ test("an agent behind a tunnel gets its key after its address, and loses it with
   await page.goto("/auth/login");
   const { id } = (await (await page.request.post("/api/projects", { data: { name: "Tunnel", agentUrl: "https://one.example" } })).json()) as { id: string };
   await page.goto(`/projects/${id}/setup?tab=settings`);
-  await page.getByText("My agent uses my Claude or ChatGPT subscription").click();
-  await expect(page.locator(".plan-guide .steps")).toHaveText(/cloudflared tunnel.*Paste that https address.*press Create a key.*Press Send message/s);
+  await expect(page.locator(".setup .steps").first()).toHaveText(/cloudflared tunnel.*Agent URL.*Create a key.*Send message/s);
   await page.getByRole("button", { name: "Create a key" }).click();
   const command = page.getByText(/^AGENT_KEY="[0-9a-f]{48}" node examples/);
   await expect(command).toBeVisible();
+  await expect(page.getByText("Saved in TraceBench — you don't need to paste it here.")).toBeVisible();
+  await page.getByLabel("Agent URL").fill("http://localhost:4710");
+  await expect(page.getByText("This server requires a public https:// address")).toBeVisible();
   await page.getByLabel("Agent URL").fill("https://two.example");
   await expect(command).toBeHidden();
   await expect(page.getByRole("button", { name: "Create a key" })).toBeEnabled();

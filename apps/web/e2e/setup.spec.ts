@@ -156,9 +156,9 @@ test("an agent on a subscription is explained, and one that is off says how to s
   const res = await request.post("/api/projects", { data: { name: "Plan agent", agentUrl: "http://localhost:4798" } });
   const { id } = (await res.json()) as { id: string };
   await page.goto(`/projects/${id}/setup?tab=settings`);
+  await expect(page.getByText("Start your agent in a terminal and leave it open")).toBeVisible();
   await page.getByText("My agent uses my Claude or ChatGPT subscription").click();
   await expect(page.getByText("claude auth status", { exact: true })).toBeVisible();
-  await expect(page.getByText("Leave Agent key empty:")).toBeVisible();
   await page.getByRole("button", { name: "Send message" }).click();
   const fixes = page.getByRole("region", { name: "How to fix it" });
   await expect(fixes.getByText("node examples/pizzeria-agent/agent.mjs")).toBeVisible();
@@ -175,6 +175,7 @@ test("a created agent key is saved, comes inside the command and is the one the 
     const port = (agent.address() as AddressInfo).port;
     const { id } = (await (await request.post("/api/projects", { data: { name: "Keyed", agentUrl: `http://127.0.0.1:${port}` } })).json()) as { id: string };
     await page.goto(`/projects/${id}/setup?tab=settings`);
+    await page.getByText("Agent key (optional — not needed on localhost)").click();
     await page.getByRole("button", { name: "Create a key" }).click();
     const command = page.getByText(/^AGENT_KEY="[0-9a-f]{48}" node examples/);
     await expect(command).toBeVisible();
