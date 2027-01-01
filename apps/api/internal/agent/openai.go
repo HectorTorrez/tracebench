@@ -52,8 +52,11 @@ func NewModel(ctx context.Context, name string) (Model, error) {
 	if id, ok := strings.CutPrefix(name, codexPrefix); ok && id != "" {
 		return NewCodex(ctx, id)
 	}
-	if id, ok := strings.CutPrefix(name, geminiPrefix); ok && id != "" {
-		return NewGemini(ctx, id)
+	if id, ok := strings.CutPrefix(name, antigravityPrefix); ok && id != "" {
+		return NewAntigravity(ctx, id)
+	}
+	if strings.HasPrefix(name, retiredGeminiPrefix) {
+		return nil, fmt.Errorf("MODEL=%s used Gemini CLI, which Antigravity CLI replaced: use %s<model id>, with a model from agy models", name, antigravityPrefix)
 	}
 	if id, ok := strings.CutPrefix(name, ollamaPrefix); ok && id != "" {
 		return NewOllama(ctx, id)
@@ -63,7 +66,7 @@ func NewModel(ctx context.Context, name string) (Model, error) {
 	}
 	if _, ok := prices[name]; !ok {
 		return nil, fmt.Errorf("MODEL=%s is not a model TraceBench knows. Use one of these: %s. From your computer instead of a key: %s<model id>, %s<model id>, %s<model id>, %s<model id> or %s<provider/model>. For OpenAI, Ollama, OpenRouter, vLLM and similar: %s<model id>",
-			name, strings.Join(ClaudeModels(), ", "), claudeCodePrefix, codexPrefix, geminiPrefix, ollamaPrefix, openCodePrefix, openAIPrefix)
+			name, strings.Join(ClaudeModels(), ", "), claudeCodePrefix, codexPrefix, antigravityPrefix, ollamaPrefix, openCodePrefix, openAIPrefix)
 	}
 	return NewClaude(ctx, name)
 }

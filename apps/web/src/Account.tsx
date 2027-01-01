@@ -23,13 +23,14 @@ export function AccountPage() {
   );
 }
 
-const usesPlan = (model: string) => /^(claude-code|codex|gemini|ollama|opencode)\//.test(model);
+const usesPlan = (model: string) => /^(claude-code|codex|antigravity|gemini|ollama|opencode)\//.test(model);
 const planLabel = (model: string) => {
   const at = model.indexOf("/");
   const program = model.slice(0, at);
   const name = model.slice(at + 1);
   const source = program === "codex" ? tr("your ChatGPT plan")
-    : program === "gemini" ? tr("your Gemini plan")
+    : program === "antigravity" ? tr("your Google plan")
+    : program === "gemini" ? tr("Gemini CLI, retired")
     : program === "ollama" ? "Ollama"
     : program === "opencode" ? "OpenCode"
     : tr("your Claude plan");
@@ -87,7 +88,7 @@ function Plan() {
   const programs = [
     computer?.models.some((m) => m.startsWith("claude-code/")) && "Claude Code",
     computer?.models.some((m) => m.startsWith("codex/")) && "Codex",
-    computer?.models.some((m) => m.startsWith("gemini/")) && "Gemini CLI",
+    computer?.models.some((m) => m.startsWith("antigravity/")) && "Antigravity CLI",
     computer?.models.some((m) => m.startsWith("ollama/")) && "Ollama",
     computer?.models.some((m) => m.startsWith("opencode/")) && "OpenCode",
   ].filter(Boolean).join(", ");
@@ -95,7 +96,7 @@ function Plan() {
     <section>
       <div className="heading">
         <h2>{tr("Models on your computer")}</h2>
-        <Hint>{tr("Use the plans or local models you already have, without an API key. They run on your computer through Claude Code, Codex, Gemini CLI, Ollama or OpenCode. TraceBench sends them the prompts and never sees your sign-in.")}</Hint>
+        <Hint>{tr("Use the plans or local models you already have, without an API key. They run on your computer through Claude Code, Codex, Antigravity CLI, Ollama or OpenCode. TraceBench sends them the prompts and never sees your sign-in.")}</Hint>
         <span className="status-pill ml-auto" data-on={computer?.connected || undefined}>
           {computer?.connected ? tr("Connected") : tr("Not connected")}
         </span>

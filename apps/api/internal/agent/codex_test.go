@@ -107,12 +107,12 @@ func TestCodexFailures(t *testing.T) {
 func TestSessions(t *testing.T) {
 	fakeClaudeCode(t)
 	fakeCodex(t)
-	fakeGemini(t)
+	fakeAntigravity(t)
 	fakeOllama(t, []string{"llama3.2"})
 	fakeOpenCode(t)
 	models, problems := Sessions(t.Context())
 	names := SessionNames(models)
-	for _, want := range []string{"claude-code/claude-opus-5-6", "codex/gpt-b", "gemini/gemini-2.5-pro", "ollama/llama3.2", "opencode/anthropic/claude-sonnet-4-5"} {
+	for _, want := range []string{"claude-code/claude-opus-5-6", "codex/gpt-b", "antigravity/gemini-helium-high", "ollama/llama3.2", "opencode/anthropic/claude-sonnet-4-5"} {
 		if !slices.Contains(names, want) {
 			t.Errorf("missing %s in %v (problems: %v)", want, names, problems)
 		}

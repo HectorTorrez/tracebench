@@ -6,7 +6,7 @@ Notable changes to TraceBench. Versions follow [Semantic Versioning](https://sem
 
 ### Added
 
-- Provider switcher in Account and plan guides for connecting a computer with Claude Code, Codex (ChatGPT), Gemini CLI, Ollama or OpenCode, plus full `tracebench connect` and `MODEL=` support for `gemini/`, `ollama/` and `opencode/`.
+- Provider switcher in Account and plan guides for connecting a computer with Claude Code, Codex (ChatGPT), Antigravity CLI (Google, the replacement of Gemini CLI), Ollama or OpenCode, plus full `tracebench connect` and `MODEL=` support for `antigravity/`, `ollama/` and `opencode/`.
 - "How to fix it", under a run of a real agent or model that failed, and under the errors of an agent that can't run: a rule to add to the prompt, what to check in the tool, or the command to start it or sign in.
 - Steps to use a Claude or ChatGPT subscription instead of an API key: for TraceBench's model, for an agent of your own, to connect a computer and to send the traces of Claude Code. They say what each key is for and which ones you don't need.
 - On a server with accounts, each person can use their own Claude or ChatGPT plan: `tracebench connect` runs the models on their computer, with the Claude Code or Codex signed in there.

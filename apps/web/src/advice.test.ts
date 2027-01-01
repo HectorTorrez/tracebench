@@ -48,8 +48,8 @@ test("an agent that can't be reached gets the command to start it", () => {
   expect(advice.adviseError(reason)[0]!.code).toContain("agent.mjs");
   expect(advice.adviseError(reason, true).at(-1)!.text).toMatch(/tunnel/);
   expect(advice.adviseError("Codex didn't answer: unknown")[0]!.code).toContain("codex login");
-  expect(advice.adviseError("Gemini CLI: quota")[0]!.text).toMatch(/limit/);
-  expect(advice.adviseError("Gemini CLI didn't answer: unknown")[0]!.code).toBe("gemini");
+  expect(advice.adviseError("Antigravity CLI didn't answer: quota")[0]!.text).toMatch(/limit/);
+  expect(advice.adviseError("Antigravity CLI didn't answer: unknown")[0]!.code).toBe("agy login");
   expect(advice.adviseError("Ollama is not running on this machine")[0]!.code).toBe("ollama serve");
   expect(advice.adviseError("OpenCode didn't answer: unknown")[0]!.code).toContain("opencode auth login");
   expect(advice.adviseError("not found")).toEqual([]);

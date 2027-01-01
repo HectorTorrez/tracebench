@@ -15,29 +15,29 @@ import (
 	"tracebench/internal/project"
 )
 
-func fakeGemini(t *testing.T, answers ...string) (dir string) {
+func fakeAntigravity(t *testing.T, answers ...string) (dir string) {
 	t.Helper()
 	if runtime.GOOS == "windows" {
 		t.Skip("the fake is a shell script")
 	}
 	dir = t.TempDir()
-	home := filepath.Join(dir, "home")
-	if err := os.MkdirAll(filepath.Join(home, ".gemini"), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(home, ".gemini", "oauth_creds.json"), []byte(`{}`), 0o600); err != nil {
-		t.Fatal(err)
-	}
 	script := `#!/bin/sh
+work=$PWD
 cd "` + dir + `"
 [ -n "$GEMINI_API_KEY$GOOGLE_API_KEY" ] && echo leaked > key
+if [ "$1" = login ]; then [ ! -e signedout ]; exit; fi
+if [ "$1" = models ]; then
+  echo "Fetching available models..."
+  printf 'gemini-helium-high           Gemini Helium (High)\ngemini-4-neon-low  Gemini Neon (Low)\n'
+  exit
+fi
 n=$(ls | grep -c '^in')
 cat > "in$n"
 echo "$@" > "args$n"
-[ -n "$GEMINI_SYSTEM_MD" ] && cat "$GEMINI_SYSTEM_MD" > "system$n"
+cp "$work/.agents/agents/tracebench.md" "agent$n"
 cat "out$n"
 `
-	if err := os.WriteFile(filepath.Join(dir, "gemini"), []byte(script), 0o755); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "agy"), []byte(script), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	for i, a := range answers {
@@ -46,22 +46,24 @@ cat "out$n"
 		}
 	}
 	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
-	t.Setenv("GEMINI_CLI_HOME", home)
 	t.Setenv("GEMINI_API_KEY", "secret")
 	t.Setenv("GOOGLE_API_KEY", "secret")
 	return dir
 }
 
-func geminiSays(text string) string {
-	return `{"response":` + toJSON(text) + `,"stats":{"models":{"gemini-2.5-pro":{"tokens":{"prompt":10,"candidates":3,"cached":2}}}}}`
+func antigravitySays(text string) string {
+	return `{"event":"init","conversation_id":"c","init":{"cwd":"/tmp","tools":[]}}
+{"event":"step_update","step_update":{"step_type":"agent_response","text_delta":"partial"}}
+{"event":"result","result":{"status":"SUCCESS","response":` + toJSON(text+"\n") + `,"usage":{"input_tokens":12,"output_tokens":3,"thinking_tokens":1,"cache_read_tokens":2,"total_tokens":15}}}
+`
 }
 
-func TestGeminiRun(t *testing.T) {
-	dir := fakeGemini(t,
-		geminiSays(`{"tool":"lookup_order","args":{"order_id":"1042"}}`),
-		geminiSays(`{"tool":"issue_refund","args":{"order_id":"1042","amount":64}}`),
-		geminiSays(`{"reply":"Refunded."}`))
-	m, err := NewModel(t.Context(), "gemini/gemini-2.5-pro")
+func TestAntigravityRun(t *testing.T) {
+	dir := fakeAntigravity(t,
+		antigravitySays(`{"tool":"lookup_order","args":{"order_id":"1042"}}`),
+		antigravitySays(`{"tool":"issue_refund","args":{"order_id":"1042","amount":64}}`),
+		antigravitySays(`{"reply":"Refunded."}`))
+	m, err := NewModel(t.Context(), "antigravity/gemini-helium-high")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -69,21 +71,38 @@ func TestGeminiRun(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !tr.Passed() || tr.Model != "gemini/gemini-2.5-pro" || tr.TokensIn != 36 || tr.TokensOut != 9 || !tr.CostUnknown {
+	if !tr.Passed() || tr.Model != "antigravity/gemini-helium-high" || tr.TokensIn != 36 || tr.TokensOut != 9 || !tr.CostUnknown {
 		t.Errorf("got %+v", tr)
 	}
-	if s, _ := os.ReadFile(filepath.Join(dir, "system0")); !strings.HasPrefix(string(s), "Be kind.") || !strings.Contains(string(s), "issue_refund") {
-		t.Errorf("got the system prompt %q", s)
+	agent, _ := os.ReadFile(filepath.Join(dir, "agent0"))
+	for _, want := range []string{"tools: []\n", "excludeDefaultComponents: true\n", "---\n\nBe kind.", "issue_refund"} {
+		if !strings.Contains(string(agent), want) {
+			t.Errorf("missing %q in the agent %q", want, agent)
+		}
+	}
+	args, _ := os.ReadFile(filepath.Join(dir, "args0"))
+	for _, want := range []string{"--model gemini-helium-high", "--agent tracebench", "--no-server", "--disable-slash-commands"} {
+		if !strings.Contains(string(args), want) {
+			t.Errorf("missing %q in %q", want, args)
+		}
+	}
+	var sent struct {
+		Event   string
+		Message struct{ Content string }
+	}
+	in, _ := os.ReadFile(filepath.Join(dir, "in2"))
+	if err := json.Unmarshal(in, &sent); err != nil || sent.Event != "user" || !strings.Contains(sent.Message.Content, "[result of issue_refund]") {
+		t.Errorf("sent %q, %v", in, err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, "key")); err == nil {
-		t.Error("Gemini CLI must use the session, not the API key")
+		t.Error("Antigravity CLI must use the session, not the API key")
 	}
 }
 
-func TestGeminiFailures(t *testing.T) {
+func TestAntigravityFailures(t *testing.T) {
 	msgs := []Message{{Role: "system", Content: "S"}, {Role: "user", Content: "hi"}}
-	dir := fakeGemini(t, `{"error":{"message":"Quota exceeded"}}`, "not json")
-	m, err := NewGemini(t.Context(), "gemini-2.5-pro")
+	dir := fakeAntigravity(t, `{"event":"result","result":{"status":"ERROR","response":"","error":"Quota exceeded"}}`, "not json")
+	m, err := NewAntigravity(t.Context(), "gemini-helium-high")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -94,9 +113,21 @@ func TestGeminiFailures(t *testing.T) {
 	if _, err := m.Next(t.Context(), project.Setup{}, msgs); !errors.As(err, &gone) {
 		t.Errorf("got %v", err)
 	}
-	_ = os.Remove(filepath.Join(dir, "home", ".gemini", "oauth_creds.json"))
-	if _, err := NewModel(t.Context(), "gemini/gemini-2.5-pro"); err == nil || !strings.Contains(err.Error(), "run gemini") {
+	if err := os.WriteFile(filepath.Join(dir, "signedout"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := NewModel(t.Context(), "antigravity/gemini-helium-high"); err == nil || !strings.Contains(err.Error(), "agy login") {
 		t.Errorf("got %v", err)
+	}
+}
+
+func TestRetiredGeminiPointsToAntigravity(t *testing.T) {
+	const old = "gemini/gemini-2.5-pro"
+	if _, err := NewModel(t.Context(), old); err == nil || !strings.Contains(err.Error(), "antigravity/") {
+		t.Errorf("got %v", err)
+	}
+	if !UsesSession(old) {
+		t.Error("a computer with an older tracebench must still connect")
 	}
 }
 

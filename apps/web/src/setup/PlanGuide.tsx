@@ -4,7 +4,7 @@ import { useConfig } from "../data/account";
 import { tr } from "../i18n";
 import { Copy, Segments } from "../ui";
 
-export type Program = "claude" | "codex" | "gemini" | "ollama" | "opencode";
+export type Program = "claude" | "codex" | "antigravity" | "ollama" | "opencode";
 
 export function Programs({ value, onChange }: { value: Program; onChange: (program: Program) => void }) {
   return (
@@ -15,7 +15,7 @@ export function Programs({ value, onChange }: { value: Program; onChange: (progr
       options={[
         { value: "claude", label: "Claude" },
         { value: "codex", label: "ChatGPT" },
-        { value: "gemini", label: "Gemini" },
+        { value: "antigravity", label: "Antigravity" },
         { value: "ollama", label: "Ollama" },
         { value: "opencode", label: "OpenCode" },
       ]}
@@ -34,13 +34,15 @@ export function SignedIn({ program }: { program: Program }) {
           <Copy text="codex login" />
         </li>
       );
-    case "gemini":
+    case "antigravity":
       return (
         <li>
-          <p>{tr("Check that Gemini CLI is installed and signed in to your Google account:")}</p>
-          <Copy text="gemini --version" />
-          <p>{tr("If you haven't signed in yet, start it once and choose Login with Google:")}</p>
-          <Copy text="gemini" />
+          <p>{tr("Check that {0} is signed in to your plan:", "Antigravity CLI")}</p>
+          <Copy text="agy login --status" />
+          <p>{tr("Only if it says there is no session, sign in:")}</p>
+          <Copy text="agy login" />
+          <p>{tr("If the agy command isn't there, install it first. It replaces Gemini CLI, which no longer works with personal Google plans:")}</p>
+          <Copy text="curl -fsSL https://antigravity.google/cli/install.sh | bash" />
         </li>
       );
     case "ollama":
@@ -76,7 +78,7 @@ export function SignedIn({ program }: { program: Program }) {
 const modelExamples: Record<Program, string> = {
   claude: "claude-code/claude-opus-5-6",
   codex: "codex/gpt-6-luna",
-  gemini: "gemini/gemini-2.5-pro",
+  antigravity: "antigravity/gemini-helium-high",
   ollama: "ollama/llama3.2",
   opencode: "opencode/<provider/model>",
 };
@@ -94,6 +96,7 @@ export function ModelWithPlan() {
           <p>{tr("Stop TraceBench with Ctrl+C in its terminal, and start it again from the same folder with this model:")}</p>
           <Copy text={`MODEL=${modelExamples[program]} ${command}`} />
           {program === "codex" && <p className="fine">{tr("To see the models of your account, run codex debug models.")}</p>}
+          {program === "antigravity" && <p className="fine">{tr("To see the models of your account, run agy models.")}</p>}
           {program === "ollama" && <p className="fine">{tr("To see the models on your computer, run ollama list.")}</p>}
           {program === "opencode" && <p className="fine">{tr("To see the models available in OpenCode, run opencode models.")}</p>}
         </li>
@@ -111,8 +114,8 @@ export function AgentWithPlan() {
     switch (program) {
       case "codex":
         return `codex exec --skip-git-repo-check "${tr("the prompt and the message")}"`;
-      case "gemini":
-        return `gemini --output-format json -p "${tr("the prompt and the message")}"`;
+      case "antigravity":
+        return `agy --output-format json -p "${tr("the prompt and the message")}"`;
       case "ollama":
         return `ollama run llama3.2 "${tr("the prompt and the message")}"`;
       case "opencode":
@@ -125,8 +128,8 @@ export function AgentWithPlan() {
     switch (program) {
       case "codex":
         return tr("Start it without OPENAI_API_KEY or CODEX_API_KEY in its environment, or it may charge the API instead of your plan.");
-      case "gemini":
-        return tr("Start it without GEMINI_API_KEY or GOOGLE_API_KEY in its environment, or it may charge the API instead of your plan.");
+      case "antigravity":
+        return tr("It uses your Google plan. It only charges the API if you set modelProvider to gemini in its settings.");
       case "ollama":
         return tr("Ollama also exposes an OpenAI-compatible API at http://localhost:11434/v1 if you prefer calling it from code.");
       case "opencode":
@@ -139,7 +142,7 @@ export function AgentWithPlan() {
     <details className="plan-guide">
       <summary>{tr("My agent uses my Claude or ChatGPT subscription, not an API")}</summary>
       <div className="grid gap-3 pt-3">
-        <p>{tr("Then you don't need an API key. Your agent asks Claude Code, Codex, Gemini CLI, Ollama or OpenCode on your computer, and TraceBench only talks to your agent.")}</p>
+        <p>{tr("Then you don't need an API key. Your agent asks Claude Code, Codex, Antigravity CLI, Ollama or OpenCode on your computer, and TraceBench only talks to your agent.")}</p>
         <p className="callout">
           {tr("Don't have an agent program, only a prompt? Choose “A model” above: it's simpler.")}{" "}
           {accounts && <>{tr("Then connect your computer in")} <Link to="/account" className="underline">{tr("Account")}</Link>.</>}
