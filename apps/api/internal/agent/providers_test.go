@@ -27,8 +27,8 @@ cd "` + dir + `"
 [ -n "$GEMINI_API_KEY$GOOGLE_API_KEY" ] && echo leaked > key
 if [ "$1" = login ]; then [ ! -e signedout ]; exit; fi
 if [ "$1" = models ]; then
-  echo "Fetching available models..."
-  printf 'gemini-helium-high           Gemini Helium (High)\ngemini-4-neon-low  Gemini Neon (Low)\n'
+  echo "Fetching available models..." >&2
+  printf 'gemini-helium-high\tGemini Helium (High)\ngemini-4-neon-low  Gemini Neon (Low)\n'
   exit
 fi
 n=$(ls | grep -c '^in')
