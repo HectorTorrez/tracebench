@@ -9,6 +9,12 @@ MODEL=claude-opus-5-6
 # OpenAI, ${tr("with")} OPENAI_API_KEY
 MODEL=openai/<${tr("model")}>
 
+# OpenRouter, ${tr("with")} OPENROUTER_API_KEY
+MODEL=openrouter/<${tr("model")}>
+
+# Google Gemini, ${tr("with")} GOOGLE_API_KEY
+MODEL=google/<${tr("model")}>
+
 # ${tr("Another server with OpenAI's API")}
 MODEL=openai/<${tr("model")}>
 OPENAI_BASE_URL=http://localhost:11434/v1`;

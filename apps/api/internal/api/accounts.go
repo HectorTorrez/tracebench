@@ -101,10 +101,10 @@ func (s *Server) modelFor(r *http.Request) (agent.Model, error) {
 		if err != nil {
 			return nil, err
 		}
-		if key == "" {
+		baseURL, _ := s.data(r).ModelBaseURL(r.Context())
+		if key == "" && baseURL == "" {
 			return nil, httpError{http.StatusUnprocessableEntity, "save your API key again in Account"}
 		}
-		baseURL, _ := s.data(r).ModelBaseURL(r.Context())
 		return agent.ModelFromKey(team.Model, key, baseURL)
 	}
 	u := userOf(r)
@@ -118,10 +118,10 @@ func (s *Server) modelFor(r *http.Request) (agent.Model, error) {
 	if err != nil {
 		return nil, err
 	}
-	if key == "" {
+	baseURL, _ := s.store.As(u.ID).ModelBaseURL(r.Context())
+	if key == "" && baseURL == "" {
 		return nil, httpError{http.StatusUnprocessableEntity, "save your API key again in Account"}
 	}
-	baseURL, _ := s.store.As(u.ID).ModelBaseURL(r.Context())
 	return agent.ModelFromKey(u.Model, key, baseURL)
 }
 

@@ -132,7 +132,7 @@ export function Settings({ draft, savedUrl, external, setExternal, hasAgentKey, 
       )}
       <Field
         label={tr("Judge model (optional)")}
-        hint={tr("Overrides the model used for LLM-as-a-judge checks (for example: claude-haiku-4-5-20251001, openai/gpt-4o-mini, or openrouter/...). Leave empty to use the run model or JUDGE_MODEL.")}
+        hint={tr("Overrides the model used for LLM-as-a-judge checks (for example: claude-haiku-5-5, openai/gpt-4o-mini, openrouter/..., or google/gemini-2.5-flash). Leave empty to use the run model or JUDGE_MODEL.")}
       >
         <Input maxLength={120} value={draft.judgeModel ?? ""} placeholder={tr("Same as run model")} onChange={(e) => edit((d) => ({ ...d, judgeModel: e.target.value }))} />
       </Field>

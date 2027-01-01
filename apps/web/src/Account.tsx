@@ -6,6 +6,7 @@ import { traceEnv } from "./api";
 import { useComputer, useConfig, useDeleteAccount, useDisconnectComputer, useLogout, useNewConnectKey, useNewTraceKey, useSaveModel } from "./data/account";
 import { confirm, Copy, Field, Hint, Icon, Page, Picker } from "./ui";
 import { tr } from "./i18n";
+import { apiProviderOptions, defaultModelFor, keyLabel, modelPlaceholder, presetsFor, type Provider, providerOf, usesPlan } from "./modelProviders";
 import { type Program, Programs, SignedIn } from "./setup/PlanGuide";
 
 export function AccountPage() {
@@ -23,7 +24,6 @@ export function AccountPage() {
   );
 }
 
-const usesPlan = (model: string) => /^(claude-code|codex|antigravity|gemini|ollama|opencode)\//.test(model);
 const planLabel = (model: string) => {
   const at = model.indexOf("/");
   const program = model.slice(0, at);
@@ -36,32 +36,6 @@ const planLabel = (model: string) => {
     : tr("your Claude plan");
   return `${name} (${source})`;
 };
-
-const OPENAI_PRESETS = ["openai/gpt-4.1", "openai/gpt-4.1-mini", "openai/gpt-4o", "openai/gpt-4o-mini", "openai/o3-mini"];
-const OPENROUTER_PRESETS = ["openrouter/anthropic/claude-sonnet-4", "openrouter/openai/gpt-4o", "openrouter/google/gemini-2.5-pro"];
-const GOOGLE_PRESETS = ["google/gemini-2.5-flash", "google/gemini-2.5-pro"];
-
-type Provider = "simulated" | "plan" | "anthropic" | "openai" | "openrouter" | "google" | "custom";
-
-function providerOf(model: string, baseUrl: string): Provider {
-  if (!model) return "simulated";
-  if (usesPlan(model)) return "plan";
-  if (baseUrl) return "custom";
-  if (model.startsWith("openai/")) return "openai";
-  if (model.startsWith("openrouter/")) return "openrouter";
-  if (model.startsWith("google/")) return "google";
-  return "anthropic";
-}
-
-function keyLabel(provider: Provider) {
-  switch (provider) {
-    case "anthropic": return tr("Anthropic API key");
-    case "openai": return tr("OpenAI API key");
-    case "openrouter": return tr("OpenRouter API key");
-    case "google": return tr("Google Gemini API key");
-    default: return tr("API key");
-  }
-}
 
 function ModelForm({ saved, savedBaseUrl, models }: { saved: string; savedBaseUrl: string; models: string[] }) {
   const [provider, setProvider] = useState<Provider>(() => providerOf(saved, savedBaseUrl));
@@ -84,20 +58,10 @@ function ModelForm({ saved, savedBaseUrl, models }: { saved: string; savedBaseUr
     setProvider(next);
     setKey("");
     if (next !== "custom") setBaseUrl("");
-    if (next === "simulated") setModel("");
-    else if (next === "plan") setModel(plans[0] ?? "");
-    else if (next === "anthropic") setModel(models[0] ?? "");
-    else if (next === "openai") setModel(OPENAI_PRESETS[0]!);
-    else if (next === "openrouter") setModel(OPENROUTER_PRESETS[0]!);
-    else if (next === "google") setModel(GOOGLE_PRESETS[0]!);
-    else if (next === "custom") setModel(model.startsWith("openai/") ? model : "openai/gpt-4o-mini");
+    setModel(defaultModelFor(next, models, model, plans));
   };
 
-  const presetList = provider === "anthropic" ? models
-    : provider === "openai" ? OPENAI_PRESETS
-    : provider === "openrouter" ? OPENROUTER_PRESETS
-    : provider === "google" ? GOOGLE_PRESETS
-    : [];
+  const presetList = presetsFor(provider, models);
 
   const dirty = model !== saved || key !== "" || baseUrl.trim() !== savedBaseUrl;
 
@@ -123,11 +87,7 @@ function ModelForm({ saved, savedBaseUrl, models }: { saved: string; savedBaseUr
             options={[
               { value: "simulated", label: tr("Simulated") },
               ...(plans.length > 0 ? [{ value: "plan", label: tr("Connected computer") }] : []),
-              { value: "anthropic", label: "Anthropic (Claude)" },
-              { value: "openai", label: "OpenAI" },
-              { value: "openrouter", label: "OpenRouter" },
-              { value: "google", label: "Google Gemini" },
-              { value: "custom", label: tr("Custom OpenAI-compatible") },
+              ...apiProviderOptions(),
             ]}
           />
         </Field>
@@ -160,7 +120,7 @@ function ModelForm({ saved, savedBaseUrl, models }: { saved: string; savedBaseUr
             required
             hint={provider === "custom" ? tr("Use the prefix openai/<model-id>.") : tr("You can pick a preset above or type any model ID for this provider.")}
           >
-            <Input required value={model} onChange={(e) => setModel(e.target.value)} placeholder={provider === "openrouter" ? "openrouter/anthropic/claude-sonnet-4" : provider === "google" ? "google/gemini-2.5-flash" : "openai/gpt-4.1"} />
+            <Input required value={model} onChange={(e) => setModel(e.target.value)} placeholder={modelPlaceholder(provider)} />
           </Field>
         )}
         {provider === "custom" && (

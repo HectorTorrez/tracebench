@@ -902,7 +902,7 @@ export const es = {
   "OpenAI-compatible /v1 endpoint, for example https://api.example.com/v1.": "Endpoint /v1 compatible con OpenAI, por ejemplo https://api.example.com/v1.",
   "OpenRouter API key": "Clave de API de OpenRouter",
   "Original tool calls": "Llamadas a herramientas originales",
-  "Overrides the model used for LLM-as-a-judge checks (for example: claude-haiku-4-5-20251001, openai/gpt-4o-mini, or openrouter/...). Leave empty to use the run model or JUDGE_MODEL.": "Sobrescribe el modelo usado para comprobaciones de juez LLM (por ejemplo: claude-haiku-4-5-20251001, openai/gpt-4o-mini u openrouter/...). Déjalo vacío para usar el modelo de la ejecución o JUDGE_MODEL.",
+  "Overrides the model used for LLM-as-a-judge checks (for example: claude-haiku-5-5, openai/gpt-4o-mini, openrouter/..., or google/gemini-2.5-flash). Leave empty to use the run model or JUDGE_MODEL.": "Sobrescribe el modelo usado para comprobaciones de juez LLM (por ejemplo: claude-haiku-5-5, openai/gpt-4o-mini, openrouter/... o google/gemini-2.5-flash). Déjalo vacío para usar el modelo de la ejecución o JUDGE_MODEL.",
   "Pin as baseline": "Fijar como baseline",
   "Production trace monitoring (online evals)": "Monitoreo de trazas en producción (evals en línea)",
   "Receives a POST JSON payload whenever a monitored trace fails a check.": "Recibe una petición POST JSON cada vez que una traza monitoreada falla una comprobación.",

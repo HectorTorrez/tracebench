@@ -440,8 +440,12 @@ func (s *Server) config(r *http.Request) (any, error) {
 		if active.Model != "" {
 			out["model"], out["simulated"] = active.Model, false
 			addAvail(active.Model)
-			if baseURL, berr := s.store.As(store.TeamOwnerID(active.ID)).ModelBaseURL(r.Context()); berr == nil && baseURL != "" {
-				out["baseUrl"] = baseURL
+			teamBaseURL, _ := s.store.As(store.TeamOwnerID(active.ID)).ModelBaseURL(r.Context())
+			if teamBaseURL != "" {
+				out["baseUrl"] = teamBaseURL
+			}
+			for _, m := range agent.ProviderModels(active.Model, teamBaseURL) {
+				addAvail(m)
 			}
 		}
 	}
@@ -450,6 +454,12 @@ func (s *Server) config(r *http.Request) (any, error) {
 			out["model"], out["simulated"] = u.Model, false
 		}
 		addAvail(u.Model)
+		if active, _ := out["activeTeam"].(*store.Team); active == nil || active.Model == "" {
+			userBaseURL, _ := s.store.As(u.ID).ModelBaseURL(r.Context())
+			for _, m := range agent.ProviderModels(u.Model, userBaseURL) {
+				addAvail(m)
+			}
+		}
 	}
 	if pc := s.computers.of(u.ID); pc != nil {
 		for _, m := range pc.models {
