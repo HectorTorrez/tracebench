@@ -75,8 +75,8 @@ func NewModel(ctx context.Context, name string) (Model, error) {
 		return NewOpenCode(ctx, id)
 	}
 	if _, ok := prices[name]; !ok {
-		return nil, fmt.Errorf("MODEL=%s is not a model TraceBench knows. Use one of these: %s. From your computer instead of a key: %s<model id>, %s<model id>, %s<model id>, %s<model id> or %s<provider/model>. For OpenAI, Ollama, OpenRouter, vLLM and similar: %s<model id>",
-			name, strings.Join(ClaudeModels(), ", "), claudeCodePrefix, codexPrefix, antigravityPrefix, ollamaPrefix, openCodePrefix, openAIPrefix)
+		return nil, fmt.Errorf("MODEL=%s is not a model TraceBench knows. Use one of these: %s. From your computer instead of a key: %s<model id>, %s<model id>, %s<model id>, %s<model id> or %s<provider/model>. For APIs: %s<model id>, %s<model id>, %s<model id>",
+			name, strings.Join(ClaudeModels(), ", "), claudeCodePrefix, codexPrefix, antigravityPrefix, ollamaPrefix, openCodePrefix, openAIPrefix, openRouterPrefix, googlePrefix)
 	}
 	return NewClaude(ctx, name)
 }
@@ -110,6 +110,34 @@ func IsAPIModel(model string) bool {
 	}
 	_, _, ok := ProviderBaseURL(model, "")
 	return ok
+}
+
+var (
+	openAIPresets     = []string{"openai/gpt-4.1", "openai/gpt-4.1-mini", "openai/gpt-4o", "openai/gpt-4o-mini", "openai/o3-mini"}
+	openRouterPresets = []string{"openrouter/anthropic/claude-sonnet-4", "openrouter/openai/gpt-4o", "openrouter/google/gemini-2.5-pro"}
+	googlePresets     = []string{"google/gemini-2.5-flash", "google/gemini-2.5-pro"}
+)
+
+func ProviderModels(model, customBase string) []string {
+	if model == "" || UsesSession(model) {
+		return nil
+	}
+	if strings.TrimSpace(customBase) != "" {
+		return []string{model}
+	}
+	if _, ok := prices[model]; ok {
+		return ClaudeModels()
+	}
+	if strings.HasPrefix(model, openAIPrefix) {
+		return openAIPresets
+	}
+	if strings.HasPrefix(model, openRouterPrefix) {
+		return openRouterPresets
+	}
+	if strings.HasPrefix(model, googlePrefix) {
+		return googlePresets
+	}
+	return nil
 }
 
 func ModelFromKey(model, key, baseURL string) (Model, error) {

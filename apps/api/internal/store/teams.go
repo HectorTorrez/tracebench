@@ -33,6 +33,7 @@ type Team struct {
 	Slug      string       `json:"slug"`
 	Role      string       `json:"role"`
 	Model     string       `json:"model,omitempty"`
+	BaseURL   string       `json:"baseUrl,omitempty"`
 	CreatedAt int64        `json:"createdAt"`
 	Members   []TeamMember `json:"members,omitempty"`
 }
@@ -142,7 +143,15 @@ func (s *Store) Teams(ctx context.Context, userID string) ([]Team, error) {
 			out[idx].Members = append(out[idx].Members, m)
 		}
 	}
-	return out, mRows.Err()
+	if err := mRows.Err(); err != nil {
+		return nil, err
+	}
+	for i := range out {
+		if baseURL, err := s.As(TeamOwnerID(out[i].ID)).ModelBaseURL(ctx); err == nil {
+			out[i].BaseURL = baseURL
+		}
+	}
+	return out, nil
 }
 
 func (s *Store) teamMembers(ctx context.Context, teamID string) ([]TeamMember, error) {
@@ -170,7 +179,13 @@ func (s *Store) TeamSummaryForMember(ctx context.Context, teamID, userID string)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Team{}, ErrNotFound
 	}
-	return t, err
+	if err != nil {
+		return Team{}, err
+	}
+	if baseURL, berr := s.As(TeamOwnerID(t.ID)).ModelBaseURL(ctx); berr == nil {
+		t.BaseURL = baseURL
+	}
+	return t, nil
 }
 
 func (s *Store) TeamForMember(ctx context.Context, teamID, userID string) (Team, error) {

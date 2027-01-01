@@ -9,6 +9,7 @@ import {
 } from "./data/account";
 import { useCreateToken, useRevokeShare, useRevokeToken, useShares, useTokens } from "./data/shares";
 import { tr } from "./i18n";
+import { apiProviderOptions, defaultModelFor, keyLabel, modelPlaceholder, presetsFor, type Provider, providerOf } from "./modelProviders";
 import { QueryState } from "./QueryState";
 import { Capped, confirm, Copy, Field, Hint, Icon, Page, Picker } from "./ui";
 
@@ -144,9 +145,12 @@ function TeamsSection() {
 }
 
 function TeamOwnerControls({ team, models }: { team: Team; models: string[] }) {
-  const [model, setModel] = useState(team.model ?? "");
+  const saved = team.model ?? "";
+  const savedBaseUrl = team.baseUrl ?? "";
+  const [provider, setProvider] = useState<Provider>(() => providerOf(saved, savedBaseUrl));
+  const [model, setModel] = useState(saved);
   const [key, setKey] = useState("");
-  const [baseUrl, setBaseUrl] = useState("");
+  const [baseUrl, setBaseUrl] = useState(savedBaseUrl);
   const saveModel = useSaveTeamModel(team.id, {
     onSuccess: () => {
       setKey("");
@@ -154,8 +158,19 @@ function TeamOwnerControls({ team, models }: { team: Team; models: string[] }) {
     },
   });
   const traceKey = useNewTeamTraceKey(team.id);
-  const presets = [...models, "openai/gpt-4.1", "openai/gpt-4o-mini", "openrouter/anthropic/claude-sonnet-4", "google/gemini-2.5-flash"];
-  const isCustomOpenAI = model.startsWith("openai/") || model.startsWith("openrouter/") || model.startsWith("google/");
+
+  const pickProvider = (next: Provider) => {
+    setProvider(next);
+    setKey("");
+    if (next !== "custom") setBaseUrl("");
+    setModel(defaultModelFor(next, models, model));
+  };
+
+  const presetList = presetsFor(provider, models);
+  const needsKey = provider !== "simulated";
+  const sameProvider = provider === providerOf(saved, savedBaseUrl);
+  const hasKey = sameProvider && saved !== "";
+  const dirty = model !== saved || key !== "" || baseUrl.trim() !== savedBaseUrl;
 
   return (
     <details>
@@ -163,35 +178,56 @@ function TeamOwnerControls({ team, models }: { team: Team; models: string[] }) {
       <div className="fields mt-3">
         <form className="fields plain" onSubmit={(e) => {
           e.preventDefault();
-          saveModel.mutate({ model: model.trim(), key, baseUrl: baseUrl.trim() });
+          saveModel.mutate({
+            model: provider === "simulated" ? "" : model.trim(),
+            key: needsKey ? key : "",
+            baseUrl: provider === "custom" ? baseUrl.trim() : "",
+          });
         }}>
-          <Field label={tr("Model")}>
+          <Field label={tr("Provider")}>
             <Picker
-              value={!model ? "simulated" : presets.includes(model) ? model : "__custom"}
-              onChange={(v) => setModel(v === "simulated" ? "" : v === "__custom" ? model : v)}
+              aria-label={tr("Provider")}
+              value={provider}
+              onChange={(v) => pickProvider(v as Provider)}
               options={[
                 { value: "simulated", label: tr("Simulated") },
-                ...presets.map((m) => ({ value: m, label: m })),
-                ...(!presets.includes(model) && model ? [{ value: "__custom", label: model }] : []),
+                ...apiProviderOptions(),
               ]}
             />
           </Field>
-          {model !== "" && (
-            <>
-              <Field label={tr("Model ID")} hint={tr("Supports Claude models, openai/<id>, openrouter/<id>, or google/<id>.")}>
-                <Input value={model} onChange={(e) => setModel(e.target.value)} />
-              </Field>
-              {isCustomOpenAI && (
-                <Field label={tr("Base URL (optional)")} hint={tr("Leave blank for the provider default, or enter a custom OpenAI-compatible /v1 URL.")}>
-                  <Input type="url" value={baseUrl} placeholder="https://…/v1" onChange={(e) => setBaseUrl(e.target.value)} />
-                </Field>
-              )}
-              <Field label={tr("API key")} required={!team.model && !baseUrl.trim()}>
-                <Input type="password" autoComplete="off" required={!team.model && !baseUrl.trim()} value={key} placeholder={team.model ? tr("Leave blank to keep the saved one") : ""} onChange={(e) => setKey(e.target.value)} />
-              </Field>
-            </>
+          {presetList.length > 0 && (
+            <Field label={tr("Model")}>
+              <Picker
+                aria-label={tr("Model")}
+                value={presetList.includes(model) ? model : "__custom"}
+                onChange={(v) => { if (v !== "__custom") setModel(v); }}
+                options={[
+                  ...presetList.map((m) => ({ value: m, label: m })),
+                  ...(!presetList.includes(model) && model ? [{ value: "__custom", label: model }] : []),
+                ]}
+              />
+            </Field>
           )}
-          <Button type="submit" size="sm" disabled={saveModel.isPending || (model === (team.model ?? "") && key === "" && baseUrl === "")}>{tr("Save model")}</Button>
+          {(provider === "openai" || provider === "openrouter" || provider === "google" || provider === "custom") && (
+            <Field
+              label={tr("Model ID")}
+              required
+              hint={provider === "custom" ? tr("Use the prefix openai/<model-id>.") : tr("You can pick a preset above or type any model ID for this provider.")}
+            >
+              <Input required value={model} onChange={(e) => setModel(e.target.value)} placeholder={modelPlaceholder(provider)} />
+            </Field>
+          )}
+          {provider === "custom" && (
+            <Field label={tr("Base URL")} required hint={tr("OpenAI-compatible /v1 endpoint, for example https://api.example.com/v1.")}>
+              <Input type="url" required value={baseUrl} placeholder="https://…/v1" onChange={(e) => setBaseUrl(e.target.value)} />
+            </Field>
+          )}
+          {needsKey && (
+            <Field label={keyLabel(provider)} required={!hasKey && provider !== "custom"}>
+              <Input type="password" autoComplete="off" required={!hasKey && provider !== "custom"} value={key} placeholder={hasKey ? tr("Leave blank to keep the saved one") : ""} onChange={(e) => setKey(e.target.value)} />
+            </Field>
+          )}
+          <Button type="submit" size="sm" disabled={saveModel.isPending || !dirty}>{saveModel.isPending ? tr("Checking…") : tr("Save model")}</Button>
         </form>
 
         <div className="grid justify-items-start gap-2">

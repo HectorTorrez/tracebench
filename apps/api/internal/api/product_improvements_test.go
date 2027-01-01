@@ -195,6 +195,19 @@ func TestMultiProviderModelFromKey(t *testing.T) {
 			t.Errorf("ModelFromKey(%q) expected error", tc.model)
 		}
 	}
+
+	if got := agent.ProviderModels("openai/gpt-4.1", ""); len(got) < 2 {
+		t.Errorf("ProviderModels(openai) = %v, want multiple presets", got)
+	}
+	if got := agent.ProviderModels("openrouter/anthropic/claude-sonnet-4", ""); len(got) < 2 {
+		t.Errorf("ProviderModels(openrouter) = %v, want multiple presets", got)
+	}
+	if got := agent.ProviderModels("google/gemini-2.5-flash", ""); len(got) < 2 {
+		t.Errorf("ProviderModels(google) = %v, want multiple presets", got)
+	}
+	if got := agent.ProviderModels("openai/my-local-model", "https://gateway.example.com/v1"); len(got) != 1 {
+		t.Errorf("ProviderModels(custom baseURL) = %v, want only the saved model", got)
+	}
 }
 
 func itoa(n int64) string {

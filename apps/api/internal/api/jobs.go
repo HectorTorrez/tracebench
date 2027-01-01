@@ -465,13 +465,13 @@ func (s *Server) payForModel(r *http.Request, runs int, requested string) (agent
 		if kerr != nil {
 			return nil, kerr
 		}
-		if key == "" {
+		baseURL, _ := from.ModelBaseURL(r.Context())
+		if key == "" && baseURL == "" {
 			return nil, httpError{http.StatusUnprocessableEntity, "save your API key again in Account"}
 		}
 		if !agent.IsAPIModel(requested) {
 			return nil, httpError{http.StatusBadRequest, "there is no such model"}
 		}
-		baseURL, _ := from.ModelBaseURL(r.Context())
 		model, err = agent.ModelFromKey(requested, key, baseURL)
 	}
 	if err != nil {
