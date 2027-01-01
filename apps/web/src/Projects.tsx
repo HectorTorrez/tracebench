@@ -159,8 +159,21 @@ function NewProject({ onClose }: { onClose: () => void }) {
       setFileError(tr("That isn't a project file. Export one from a project's settings, or use a .tracebench.json file."));
     }
   };
+  const [submitted, setSubmitted] = useState(false);
   const importing = from === "file";
   const example = config?.examples.find((x) => x.id === from);
+  const accounts = !!config?.accounts;
+  const trimmedUrl = agentUrl.trim();
+  const nameError = submitted && !example && !name.trim() ? tr("Enter a project name.") : undefined;
+  const agentUrlError = from !== "agent"
+    ? undefined
+    : accounts && /^http:\/\//i.test(trimmedUrl)
+      ? tr("This server requires a public https:// address, not http:// or localhost.")
+      : submitted && !trimmedUrl
+        ? tr("Enter the URL where your agent listens.")
+        : submitted && !(accounts ? /^https:\/\/.+/i : /^https?:\/\/.+/i).test(trimmedUrl)
+          ? accounts ? tr("Enter a valid https:// address.") : tr("Enter a valid http:// or https:// address.")
+          : undefined;
   const create = useAddProject({
     onSuccess: async (p) => {
       const go = () => p.example
@@ -173,13 +186,17 @@ function NewProject({ onClose }: { onClose: () => void }) {
   });
   return (
     <Modal title={tr("New project")} onClose={onClose}>
-      <form className="form" onSubmit={(e) => {
+      <form className="form" noValidate onSubmit={(e) => {
         e.preventDefault();
-        create.mutate({ name, example: example?.id, agentUrl: from === "agent" ? agentUrl : undefined, project: importing ? file : undefined });
+        setSubmitted(true);
+        const badName = !example && !name.trim();
+        const badUrl = from === "agent" && (!(accounts ? /^https:\/\/.+/i : /^https?:\/\/.+/i).test(trimmedUrl));
+        if (badName || badUrl || (importing && !file)) return;
+        create.mutate({ name, example: example?.id, agentUrl: from === "agent" ? trimmedUrl : undefined, project: importing ? file : undefined });
       }}>
         <fieldset>
           <legend>{tr("What do you want to test?")}</legend>
-          <RadioGroup value={from} onValueChange={setFrom}>
+          <RadioGroup value={from} onValueChange={(v) => { setFrom(v); setSubmitted(false); }}>
             <Choice value="agent" title={tr("An agent I already have")} />
             <Choice value="model" title={tr("A prompt and tools I define here")} />
             {config?.examples.map((x) => <Choice key={x.id} value={x.id} title={tr("A copy of the example {0}", x.name)} />)}
@@ -196,12 +213,12 @@ function NewProject({ onClose }: { onClose: () => void }) {
             {!!(file as { promptFile?: string } | undefined)?.promptFile && !file?.prompt && <p className="callout">{tr("The prompt of this project is in another file, {0}. Paste it in the editor after importing.", (file as { promptFile?: string }).promptFile)}</p>}
           </>
         )}
-        <Field label={tr("Project name")} required={!example}>
+        <Field label={tr("Project name")} required={!example} error={nameError}>
           <Input required={!example} maxLength={100} value={name} placeholder={example?.name} onChange={(e) => setName(e.target.value)} />
         </Field>
         {from === "agent" && (
-          <Field label={tr("Agent URL")} required hint={tr("TraceBench sends each test to this URL. The project's settings show the format of the answer.")}>
-            <Input type="url" required pattern="https?://.+" placeholder="https://" value={agentUrl} onChange={(e) => setAgentUrl(e.target.value)} />
+          <Field label={tr("Agent URL")} required error={agentUrlError} hint={tr("TraceBench sends each test to this URL. The project's settings show the format of the answer.")}>
+            <Input type="url" required pattern={accounts ? "https://.+" : "https?://.+"} placeholder={accounts ? "https://…" : "http://localhost:4710"} value={agentUrl} onChange={(e) => setAgentUrl(e.target.value)} />
           </Field>
         )}
         <footer>

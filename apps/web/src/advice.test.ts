@@ -55,6 +55,12 @@ test("an agent that can't be reached gets the command to start it", () => {
   expect(advice.adviseError("not found")).toEqual([]);
 });
 
+test("a rejected key is replaced by a created one, without making one up", () => {
+  const list = advice.adviseError("your agent answered 401: check the key saved for it");
+  expect(list[0]!.text).toMatch(/press Create a key/);
+  expect(list.every((a) => a.code === undefined)).toBe(true);
+});
+
 test("a received trace blames the deepest error", () => {
   const trace = run([], [], { source: "otlp", setup: undefined, status: "error", spans: [span({ status: "error" }), span({ id: "x", parentId: "s", name: "get_forecast", kind: "tool", status: "error", output: "timed out" })] });
   const list = advice.adviseTrace(trace);

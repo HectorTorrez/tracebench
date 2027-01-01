@@ -7,6 +7,7 @@ import { createRootRoute, createRoute, createRouter, type ErrorComponentProps, l
 import { Popover, Tooltip } from "radix-ui";
 import { Component, type ComponentType, type CSSProperties, lazy, type PointerEvent as ReactPointerEvent, type ReactNode, StrictMode, Suspense, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
+import { parseSearch, stringifySearch } from "./search";
 import { toast } from "sonner";
 import { Toaster } from "@/components/ui/sonner";
 import { useConfig, useConfigQuery, useLogout, useSwitchTeam } from "./data/account";
@@ -428,7 +429,7 @@ const text = (v: unknown) => (typeof v === "string" && v !== "" ? v : undefined)
 const projects = createRoute({
   getParentRoute: () => root,
   path: "/",
-  validateSearch: (s: Record<string, unknown>): { create?: true } => (s.create === true ? { create: true } : {}),
+  validateSearch: (s: Record<string, unknown>): { create?: true } => (String(s.create) === "true" ? { create: true } : {}),
   component: translated(ProjectsPage),
 });
 const bench = createRoute({
@@ -477,6 +478,8 @@ const Broken = ({ error }: ErrorComponentProps) => <Failed title={tr("Something 
 
 const router = createRouter({
   routeTree: root.addChildren([projects, bench, setup, traces, replay, account, team, joinTeam, share, welcome]),
+  parseSearch,
+  stringifySearch,
   scrollRestoration: true,
   defaultPreload: "intent",
   defaultPreloadDelay: 60,

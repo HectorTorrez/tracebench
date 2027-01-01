@@ -6,6 +6,7 @@ Notable changes to TraceBench. Versions follow [Semantic Versioning](https://sem
 
 ### Added
 
+- "Create a key", in the settings of an agent of your own: TraceBench makes the key, saves it and gives you the command that starts the example agent with it. You no longer make up a password and write it in two places.
 - "Run failing" runs only the tests that fail, and "Share" in the results copies a link to the latest version.
 - Provider switcher in Account and plan guides for connecting a computer with Claude Code, Codex (ChatGPT), Antigravity CLI (Google, the replacement of Gemini CLI), Ollama or OpenCode, plus full `tracebench connect` and `MODEL=` support for `antigravity/`, `ollama/` and `opencode/`.
 - "How to fix it", under a run of a real agent or model that failed, and under the errors of an agent that can't run: a rule to add to the prompt, what to check in the tool, or the command to start it or sign in.
@@ -54,6 +55,7 @@ Notable changes to TraceBench. Versions follow [Semantic Versioning](https://sem
 
 ### Fixed
 
+- Opening or reloading a search of traces with only numbers, such as an order number, no longer loses the search.
 - Trying another prompt from a step of an example works after you connect your plan or add an API key. A run now continues with the model it used, if you can still use it, instead of asking you to run the tests again.
 - The owner of a team sees "Delete team" next to their name, with a confirmation, instead of a "Leave" that always failed.
 - Deleting your account while a team was open deleted the team's data instead of yours. The personal model and trace key failed there too.

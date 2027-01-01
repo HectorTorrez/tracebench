@@ -11,17 +11,50 @@ import { useConfig } from "../data/account";
 import { useAddProject, useSaveAgentKey, useTryAgent } from "../data/projects";
 import { Fixes } from "../Fixes";
 import { fromServer, tr } from "../i18n";
-import { Choice, confirm, Field, Status } from "../ui";
+import { Choice, confirm, Copy, Field, Status } from "../ui";
 import type { Draft, Edit } from "./draft";
 import { HowToRun } from "./HowToRun";
 import { AgentWithPlan } from "./PlanGuide";
 
-export function Settings({ draft, savedUrl, external, setExternal, hasAgentKey, edit, children }: {
-  draft: Draft; savedUrl?: string; external: boolean; setExternal: (external: boolean) => void; hasAgentKey: boolean; edit: Edit; children: ReactNode;
+export function Settings({ draft, savedUrl, external, setExternal, hasAgentKey, showErrors = false, edit, children }: {
+  draft: Draft; savedUrl?: string; external: boolean; setExternal: (external: boolean) => void; hasAgentKey: boolean; showErrors?: boolean; edit: Edit; children: ReactNode;
 }) {
+  const accounts = !!useConfig()?.accounts;
+  const [keyOpen, setKeyOpen] = useState(hasAgentKey);
+  const trimmedUrl = draft.agentUrl?.trim() ?? "";
+  const urlReady = !!savedUrl && savedUrl === trimmedUrl;
+  const httpInHosted = accounts && /^http:\/\//i.test(trimmedUrl);
+  const urlError = httpInHosted
+    ? tr("This server requires a public https:// address, not http:// or localhost.")
+    : showErrors && !trimmedUrl
+      ? tr("Enter the URL where your agent listens.")
+      : showErrors && !(accounts ? /^https:\/\/.+/i : /^https?:\/\/.+/i).test(trimmedUrl)
+        ? accounts ? tr("Enter a valid https:// address.") : tr("Enter a valid http:// or https:// address.")
+        : undefined;
+  const nameError = showErrors && !draft.name.trim() ? tr("Enter a project name.") : undefined;
+  const urlField = (
+    <Field
+      label={tr("Agent URL")}
+      required
+      error={urlError}
+      hint={accounts
+        ? tr("Paste the https://… address from your server or from the tunnel above.")
+        : tr("For the example agent, use http://localhost:4710.")}
+    >
+      <Input
+        type="url"
+        required
+        pattern={accounts ? "https://.+" : "https?://.+"}
+        placeholder={accounts ? "https://…" : "http://localhost:4710"}
+        value={draft.agentUrl ?? ""}
+        onChange={(e) => edit((d) => ({ ...d, agentUrl: e.target.value }))}
+      />
+    </Field>
+  );
+
   return (
     <>
-      <Field label={tr("Project name")} required><Input required maxLength={100} value={draft.name} onChange={(e) => edit((d) => ({ ...d, name: e.target.value }))} /></Field>
+      <Field label={tr("Project name")} required error={nameError}><Input required maxLength={100} value={draft.name} onChange={(e) => edit((d) => ({ ...d, name: e.target.value }))} /></Field>
       <fieldset>
         <legend>{tr("What runs the tests?")}</legend>
         <RadioGroup value={external ? "agent" : "model"} onValueChange={(v) => {
@@ -38,18 +71,53 @@ export function Settings({ draft, savedUrl, external, setExternal, hasAgentKey, 
       </fieldset>
       {!external && !draft.example && <HowToRun />}
       {external && (
-        <div className="grid gap-4">
-          <AgentWithPlan />
-          <Field label={tr("Agent URL")} required hint={tr("The address where your agent listens. It has to be running, in a terminal or on a server.")}>
-            <Input type="url" required pattern="https?://.+" placeholder="https://" value={draft.agentUrl ?? ""} onChange={(e) => edit((d) => ({ ...d, agentUrl: e.target.value }))} />
-          </Field>
-          <AgentKey id={draft.id} saved={hasAgentKey} />
-          <TryAgent id={draft.id} ready={!!savedUrl && savedUrl === draft.agentUrl?.trim()} message={draft.cases[0]?.message} />
+        <div className="grid gap-5">
+          <ol className="steps">
+            {accounts ? (
+              <>
+                <li>
+                  <p><strong>{tr("Give your agent a public https address")}</strong></p>
+                  <p className="fine">{tr("This server can't reach localhost on your computer. If your agent is already deployed, paste its https URL below. If it runs on your computer, open a tunnel in a terminal and leave it open:")}</p>
+                  <Copy text="cloudflared tunnel --url http://localhost:4710" />
+                  {urlField}
+                </li>
+                <li>
+                  <p><strong>{tr("Create a key and start your agent")}</strong></p>
+                  <AgentKey id={draft.id} saved={hasAgentKey} ready={urlReady} accounts />
+                </li>
+              </>
+            ) : (
+              <>
+                <li>
+                  <p><strong>{tr("Start your agent in a terminal and leave it open")}</strong></p>
+                  <p className="fine">{tr("To try the example agent, run this from the TraceBench folder:")}</p>
+                  <Copy text="node examples/pizzeria-agent/agent.mjs" />
+                </li>
+                <li>
+                  <p><strong>{tr("Paste the address where your agent listens")}</strong></p>
+                  {urlField}
+                </li>
+              </>
+            )}
+            <li>
+              <p><strong>{tr("Test the connection")}</strong></p>
+              <TryAgent id={draft.id} ready={urlReady} message={draft.cases[0]?.message} accounts={accounts} />
+            </li>
+          </ol>
+          {!accounts && (
+            <details open={keyOpen} onToggle={(e) => setKeyOpen(e.currentTarget.open)}>
+              <summary>{tr("Agent key (optional — not needed on localhost)")}</summary>
+              <div className="pt-3">
+                <AgentKey id={draft.id} saved={hasAgentKey} ready={urlReady} accounts={false} />
+              </div>
+            </details>
+          )}
           <details>
             <summary>{tr("What your agent receives and answers")}</summary>
             <pre>{contract()}</pre>
             <p className="fine">{tr("Only reply is required. Report the tool calls so the checks can see them. A call with \"error\" counts as failed.")}</p>
           </details>
+          <AgentWithPlan />
         </div>
       )}
       {children}
@@ -70,48 +138,88 @@ Authorization: Bearer <${tr("the key, if you saved one")}>
   "model": "…", "tokensIn": 120, "tokensOut": 18, "costUsd": 0.0004
 }`;
 
-function AgentKey({ id, saved }: { id: string; saved: boolean }) {
+const newAgentKey = () => Array.from(crypto.getRandomValues(new Uint8Array(24)), (byte) => byte.toString(16).padStart(2, "0")).join("");
+
+function AgentKey({ id, saved, ready, accounts }: { id: string; saved: boolean; ready: boolean; accounts: boolean }) {
   const [key, setKey] = useState("");
+  const [created, setCreated] = useState("");
   const save = useSaveAgentKey(id, {
     onSuccess: (_, value) => {
       setKey("");
+      setCreated("");
       toast.success(value ? tr("Key saved") : tr("Key removed"));
     },
   });
+  const create = async () => {
+    if (saved && !(await confirm({ title: tr("Create a new key"), text: tr("The saved key stops working. Start your agent again with the new one."), action: tr("Create a new key") }))) return;
+    const value = newAgentKey();
+    save.mutate(value, { onSuccess: () => setCreated(value) });
+  };
   return (
     <div className="field">
-      <Field label={tr("Agent key (optional)")} hint={tr("A password you make up so your agent can refuse anyone else. It isn't your Claude or OpenAI key: if your agent doesn't ask for one, leave it empty. Sent as a Bearer token, stored encrypted and never shown again.")}>
-        <Input
-          type="password"
-          autoComplete="off"
-          value={key}
-          placeholder={saved ? tr("Saved. Write another to replace it") : ""}
-          onChange={(e) => setKey(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key !== "Enter") return;
-            e.preventDefault();
-            if (key) save.mutate(key);
-          }}
-        />
-      </Field>
+      <p className="fine">
+        {accounts
+          ? tr("Create one so that nobody else can use your agent, which has a public address. It isn't your Claude or OpenAI key.")
+          : tr("If your agent runs on this computer, leave it empty. If it has a public address, create one so that nobody else can use it. It isn't your Claude or OpenAI key.")}
+      </p>
       <div className="row">
-        <Button type="button" variant="outline" size="sm" disabled={!key || save.isPending} onClick={() => save.mutate(key)}>{tr("Save key")}</Button>
+        <Button type="button" variant="outline" size="sm" disabled={!ready || save.isPending} onClick={create}>{saved ? tr("Create a new key") : tr("Create a key")}</Button>
+        {saved && <Status ok>{tr("Key saved")}</Status>}
         {saved && <Button type="button" variant="ghost" size="sm" disabled={save.isPending} onClick={() => save.mutate("")}>{tr("Remove key")}</Button>}
       </div>
+      {!ready && <p className="fine">{tr("Available once the Agent URL is saved.")}</p>}
+      {created && saved && (
+        <div role="status" className="callout grid gap-2">
+          <p><strong>{tr("Saved in TraceBench — you don't need to paste it here.")}</strong> {tr("Copy it now: it won't be shown again.")}</p>
+          <p className="fine">{tr("To start the example agent, run this in another terminal from the TraceBench folder and leave it open:")}</p>
+          <Copy text={`AGENT_KEY="${created}" node examples/pizzeria-agent/agent.mjs`} />
+          <p className="fine">{tr("With your own agent, pass this key as AGENT_KEY and refuse requests without Authorization: Bearer and the key:")}</p>
+          <Copy text={created} />
+        </div>
+      )}
+      {saved && !created && (
+        <p className="fine">{tr("If you change the Agent URL, this key is removed for security and you'll need to create another one.")}</p>
+      )}
+      <details>
+        <summary>{tr("My agent already has a key")}</summary>
+        <div className="grid gap-2 pt-2">
+          <Field label={tr("Existing agent key")}>
+            <Input
+              type="password"
+              autoComplete="off"
+              value={key}
+              placeholder={saved ? tr("Saved. Write another to replace it") : tr("Paste your agent's key")}
+              onChange={(e) => setKey(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key !== "Enter") return;
+                e.preventDefault();
+                if (key && ready) save.mutate(key);
+              }}
+            />
+          </Field>
+          <div className="row">
+            <Button type="button" variant="outline" size="sm" disabled={!key || !ready || save.isPending} onClick={() => save.mutate(key)}>{tr("Save key")}</Button>
+          </div>
+        </div>
+      </details>
     </div>
   );
 }
 
-function TryAgent({ id, ready, message }: { id: string; ready: boolean; message?: string }) {
+function TryAgent({ id, ready, message, accounts }: { id: string; ready: boolean; message?: string; accounts: boolean }) {
   const [text, setText] = useState("");
   const send = useTryAgent(id);
-  const accounts = useConfig()?.accounts;
   const reason = send.error instanceof ApiError ? send.error.reason : send.data && !send.data.ok ? send.data.reply : "";
   const { data } = send;
   const go = () => send.mutate(text.trim() || message || tr("Hello"));
   return (
     <div className="field">
-      <Field label={tr("Try the connection")} hint={tr("Sends one message and saves nothing. Its tools run for real.")}>
+      <Field
+        label={tr("Try the connection")}
+        hint={accounts
+          ? tr("With your agent running (and the tunnel open, if you used one), send one message. Saves nothing; its tools run for real.")
+          : tr("With your agent running, send one message. Saves nothing; its tools run for real.")}
+      >
         <Input value={text} maxLength={4_000} placeholder={message || tr("Hello")} onChange={(e) => setText(e.target.value)} onInput={(e) => e.stopPropagation()} onKeyDown={(e) => {
           if (e.key !== "Enter") return;
           e.preventDefault();
@@ -119,7 +227,7 @@ function TryAgent({ id, ready, message }: { id: string; ready: boolean; message?
         }} />
       </Field>
       <Button type="button" variant="outline" size="sm" className="justify-self-start" disabled={!ready || send.isPending} onClick={go}>{send.isPending ? tr("Waiting for the answer…") : tr("Send message")}</Button>
-      {!ready && <p className="fine">{tr("Available once the URL is saved.")}</p>}
+      {!ready && <p className="fine">{tr("Available once the Agent URL is saved.")}</p>}
       <div role="status">
         {!send.isPending && send.error && <p className="error">{send.error.message}</p>}
         {!send.isPending && data && (

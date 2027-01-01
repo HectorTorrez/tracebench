@@ -109,7 +109,6 @@ export function ModelWithPlan() {
 export function AgentWithPlan() {
   const [program, setProgram] = useState<Program>("claude");
   const accounts = useConfig()?.accounts;
-  const start = "node examples/pizzeria-agent/agent.mjs";
   const agentCommand = () => {
     switch (program) {
       case "codex":
@@ -155,28 +154,7 @@ export function AgentWithPlan() {
             <Copy text={agentCommand()} />
             <p className="fine">{agentNote()}</p>
           </li>
-          <li>
-            <p>{tr("Start your agent in a terminal and leave it open. To try it now, TraceBench's folder has a complete one that uses Claude Code:")}</p>
-            <Copy text={accounts ? `AGENT_KEY="${tr("a password you make up")}" ${start}` : start} />
-          </li>
-          {accounts ? (
-            <>
-              <li>
-                <p>{tr("This server can't see your localhost. Give the agent a public https address, such as with a tunnel, in another terminal:")}</p>
-                <Copy text="cloudflared tunnel --url http://localhost:4710" />
-              </li>
-              <li><p>{tr("Put that https address in Agent URL, and in Agent key the same password you made up. Anyone could use your plan without it.")}</p></li>
-            </>
-          ) : (
-            <>
-              <li>
-                <p>{tr("Put in Agent URL the address it says when it starts. The example's is:")}</p>
-                <Copy text="http://localhost:4710" />
-              </li>
-              <li><p>{tr("Leave Agent key empty. It isn't the key of Claude or ChatGPT: it's a password that you make up, only if you want your agent to refuse others.")}</p></li>
-            </>
-          )}
-          <li><p>{tr("Press Send message below. If it answers, you can run the tests.")}</p></li>
+          <li><p>{tr("Then follow the steps above to connect your agent and test it.")}</p></li>
         </ol>
         <p className="fine">{tr("Your plan is for your own use. Check the provider's terms before you offer it to other people.")}</p>
       </div>

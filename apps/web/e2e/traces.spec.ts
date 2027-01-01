@@ -69,6 +69,22 @@ test("a fork that ends doesn't pull you back", async ({ page, request }) => {
   await expect(page).toHaveURL(/\/$/);
 });
 
+test("a search with only numbers works from a link, typed and after a reload", async ({ page, request }) => {
+  const number = "12345678901234567890";
+  await sendTrace(request, `order ${number}`);
+  const row = page.locator(".list tbody tr").filter({ hasText: number });
+  await page.goto("/traces?q=18557544000");
+  const search = page.getByRole("searchbox");
+  await expect(search).toHaveValue("18557544000");
+  await expect(row).toHaveCount(0);
+  await search.fill(number);
+  await expect(page).toHaveURL(`/traces?q=${number}`);
+  await expect(row).toHaveCount(1);
+  await page.reload();
+  await expect(search).toHaveValue(number);
+  await expect(row).toHaveCount(1);
+});
+
 test("the examples to send traces have this server's address", async ({ page, baseURL }) => {
   await page.goto("/traces");
   await page.getByRole("button", { name: "Send traces from your agent" }).click();

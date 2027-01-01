@@ -46,6 +46,7 @@ function Editor({ project, hasAgentKey, filePath, tab }: { project: Project; has
   const [dirty, setDirty] = useState(false);
   const [external, setExternal] = useState(!!project.agentUrl);
   const [incomplete, setIncomplete] = useState(false);
+  const [showErrors, setShowErrors] = useState(false);
   const revision = useRef(project.revision ?? 0);
   const leaving = useRef(false);
   const form = useRef<HTMLFormElement>(null);
@@ -72,6 +73,7 @@ function Editor({ project, hasAgentKey, filePath, tab }: { project: Project; has
       tried.current = d;
       typed.current = false;
       setIncomplete(false);
+      setShowErrors(false);
       setDirty(false);
     },
     onError: () => setDirty(true),
@@ -176,17 +178,27 @@ function Editor({ project, hasAgentKey, filePath, tab }: { project: Project; has
     <form
       ref={form}
       className="setup"
+      noValidate
       onSubmit={(e) => {
         e.preventDefault();
-        if (!conflict) mutate(draft);
+        if (conflict) return;
+        const first = form.current?.querySelector<HTMLElement>(":invalid");
+        if (first) {
+          setIncomplete(true);
+          setShowErrors(true);
+          const at = first.closest<HTMLElement>("[data-tab]")?.dataset.tab as Tab | undefined;
+          if (at && at !== tab) void navigate({ to: "/projects/$id/setup", params: { id: project.id }, search: { tab: at } });
+          for (let d = first.closest("details"); d; d = d.parentElement?.closest("details") ?? null) d.open = true;
+          requestAnimationFrame(() => {
+            first.scrollIntoView({ block: "center", behavior: "smooth" });
+            first.focus();
+          });
+          return;
+        }
+        mutate(draft);
       }}
       onInput={() => {
         typed.current = true;
-      }}
-      onInvalidCapture={(e) => {
-        const at = (e.target as HTMLElement).closest<HTMLElement>("[data-tab]")?.dataset.tab as Tab | undefined;
-        if (at && at !== tab) void navigate({ to: "/projects/$id/setup", params: { id: project.id }, search: { tab: at } });
-        for (let d = (e.target as HTMLElement).closest("details"); d; d = d.parentElement?.closest("details") ?? null) d.open = true;
       }}
     >
       {tab !== "settings" && !runnable && config && (
@@ -201,7 +213,7 @@ function Editor({ project, hasAgentKey, filePath, tab }: { project: Project; has
         <Tools tools={tools} external={external} edit={edit} onRemove={dropTool} />
       </section>
       <section hidden={tab !== "settings"} data-tab="settings">
-        <Settings draft={draft} savedUrl={dirty || saving ? undefined : project.agentUrl} external={external} setExternal={setExternal} hasAgentKey={hasAgentKey} edit={edit}>
+        <Settings draft={draft} savedUrl={dirty || saving ? undefined : project.agentUrl} external={external} setExternal={setExternal} hasAgentKey={hasAgentKey} showErrors={showErrors} edit={edit}>
           <div className="project-actions">
             <Carry project={project} dirty={dirty || saving} />
             <DangerZone name={project.name} example={!!project.example} filePath={filePath} resetting={reset.isPending} deleting={remove.isPending} onReset={reset.mutate} onDelete={remove.mutate} />
