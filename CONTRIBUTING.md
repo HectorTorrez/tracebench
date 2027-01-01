@@ -35,3 +35,9 @@ Report security problems privately, as [SECURITY.md](SECURITY.md) explains.
 ## Releases
 
 Move the entries in `CHANGELOG.md` under the new version and push a tag such as `v0.1.0`. The release workflow runs the tests, builds the binaries and publishes them with their checksums.
+
+## Deploys
+
+Every push to `main` deploys to [tracebench.hectortorrez.com](https://tracebench.hectortorrez.com) once its tests pass. CI publishes the image it tested as `ghcr.io/hectortorrez/tracebench`, tagged with the commit and as `latest`, reaches Dokploy over Tailscale and waits until production runs that commit.
+
+To go back to an earlier version, set the image of the app in Dokploy to the tag of that commit and deploy. Set it to `latest` again afterwards.
