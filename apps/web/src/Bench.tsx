@@ -4,7 +4,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { adviseError } from "./advice";
-import { ApiError, type Bench, drafts, modelOf, passed, type TraceSummary, type Version } from "./api";
+import { api, ApiError, type Bench, drafts, modelOf, passed, type PromptFix, type TraceSummary, type Version } from "./api";
 import { useConfig } from "./data/account";
 import { useBench, useSaveProject } from "./data/projects";
 import { useCreateShare } from "./data/shares";
@@ -13,13 +13,14 @@ import { casesIn, changes, current, isUnstable, outcome, resultRows, type Show, 
 import { type Run, useRun } from "./run";
 import { Failed } from "./Failed";
 import { Fixes } from "./Fixes";
-import { canRun, Empty, Icon, ProjectHead, Score, Segments } from "./ui";
+import { canRun, Empty, Icon, Modal, ModalClose, ProjectHead, Score, Segments } from "./ui";
 import { download, fileName, toCsv } from "./csv";
 import { Loading } from "./Loading";
 import { matches } from "./text";
 import { Trend } from "./Trend";
 import { HowToRun } from "./setup/HowToRun";
-import { Versions } from "./Versions";
+import { ModelMatrix } from "./ModelMatrix";
+import { PromptDiff, Versions } from "./Versions";
 import { tr, fromServer, plural } from "./i18n";
 
 const SHOWN = 3;
@@ -45,7 +46,8 @@ const Summary = memo(function Summary({ bench, onCompare }: { bench: Bench; onCo
   const v = bench.versions.at(-1);
   const { cases } = bench.project;
   if (!v || cases.length === 0) return null;
-  const prev = bench.versions.at(-2);
+  const pinned = bench.versions.find((o) => o.meta?.pinned && o.id !== v.id);
+  const prev = pinned ?? bench.versions.at(-2);
   const ran = current(bench, v);
   const passing = score(bench, v);
   const { broke, fixed } = changes(bench, v, prev);
@@ -94,7 +96,18 @@ const Summary = memo(function Summary({ bench, onCompare }: { bench: Bench; onCo
           </p>
         )}
       </div>
-      <Trend columns={SHOWN} onPick={onCompare} points={bench.versions.map((o) => ({ n: o.n, passing: score(bench, o), total: current(bench, o).length }))} />
+      <Trend columns={SHOWN} onPick={onCompare} points={bench.versions.map((o) => {
+        const ranO = current(bench, o);
+        const items = ranO.map((t) => o.stats?.[t.caseId!] ?? { durationMs: t.durationMs, total: 1, costUsd: t.costUsd });
+        const att = items.reduce((n, s) => n + s.total, 0);
+        return {
+          n: o.n,
+          passing: score(bench, o),
+          total: ranO.length,
+          avgMs: att > 0 ? items.reduce((n, s) => n + s.durationMs, 0) / att : 0,
+          costUsd: items.reduce((n, s) => n + s.costUsd, 0),
+        };
+      })} />
     </section>
   );
 });
@@ -146,10 +159,15 @@ function Loaded({ bench }: { bench: Bench }) {
   const text = draft ?? project.prompt;
   const simulated = config?.simulated ?? true;
   const [repeats, setRepeats] = useState(1);
-  const availableModels = !config?.accounts && config?.models && config.models.length > 1 ? config.models : undefined;
-  const [selectedModel, setSelectedModel] = useState(() => availableModels?.[0] ?? config?.model ?? "");
+  const pool = config?.accounts ? config?.availableModels : config?.models;
+  const availableModels = pool && pool.length > 1 ? pool : undefined;
+  const [selectedModel, setSelectedModel] = useState(() => config?.model ?? availableModels?.[0] ?? "");
   const [all, setAll] = useState(false);
   const [comparing, setComparing] = useState<number>();
+  const [comparingModels, setComparingModels] = useState(false);
+  const [tag, setTag] = useState("");
+  const [fixLoading, setFixLoading] = useState(false);
+  const [suggestedFix, setSuggestedFix] = useState<PromptFix | null>(null);
   const restored = useRef(false);
   const external = !!project.agentUrl;
   const unsupported = !!config && !canRun(project, config);
@@ -223,16 +241,36 @@ function Loaded({ bench }: { bench: Bench }) {
   const [search, setSearch] = useState("");
   const inShow = useMemo(() => ({ failing: casesIn(bench, "failing"), changed: casesIn(bench, "changed") }), [bench]);
   const showing: Show = show !== "all" && inShow[show].length === 0 ? "all" : show;
-  const rows = useMemo(() => (showing === "all" ? cases : inShow[showing]).filter((c) => matches(`${c.title} ${c.message} ${c.expect}`, search.trim())), [showing, cases, inShow, search]);
+  const allTags = useMemo(() => [...new Set(cases.flatMap((c) => c.tags ?? []))].sort(), [cases]);
+  const activeTag = tag && allTags.includes(tag) ? tag : "";
+  const rows = useMemo(() => (showing === "all" ? cases : inShow[showing])
+    .filter((c) => !activeTag || (c.tags ?? []).includes(activeTag))
+    .filter((c) => matches(`${c.title} ${c.message} ${c.expect} ${(c.tags ?? []).join(" ")}`, search.trim())), [showing, cases, inShow, activeTag, search]);
   const exportCsv = () => download(fileName(`${project.name} v${latest!.n}`, "csv"), "text/csv;charset=utf-8", `\uFEFF${toCsv(resultRows(bench))}`);
 
-  const shown = useMemo(() => (all ? versions : versions.slice(-SHOWN)), [all, versions]);
+  const pinned = useMemo(() => versions.find((v) => v.meta?.pinned), [versions]);
+  const shown = useMemo(() => {
+    if (all) return versions;
+    const tail = versions.slice(-SHOWN);
+    return pinned && !tail.some((v) => v.id === pinned.id) ? [pinned, ...tail] : tail;
+  }, [all, versions, pinned]);
   const modelsOf = (v: Version) => [...new Set(Object.values(v.results).map(modelOf))].join(", ");
   const mixed = useMemo(() => new Set(shown.map(modelsOf)).size > 1, [shown]);
   const beforeById = useMemo(() => new Map(versions.map((v, i) => [v.id, versions[i - 1]])), [versions]);
   const before = (v: Version) => beforeById.get(v.id);
   const totalsById = useMemo(() => new Map(shown.map((v) => [v.id, versionTotals(bench, v)])), [bench, shown]);
   const totals = (v: Version) => totalsById.get(v.id)!;
+  const latestCostUsd = useMemo(() => {
+    if (!latest) return 0;
+    const ran = current(bench, latest);
+    if (ran.length === 0) return 0;
+    const perCase = ran.reduce((sum, t) => {
+      const s = latest.stats?.[t.caseId!];
+      return sum + (s && s.total > 0 ? s.costUsd / s.total : t.costUsd);
+    }, 0);
+    return (perCase / ran.length) * cases.length;
+  }, [bench, latest, cases.length]);
+  const canRunOne = !run.busy && !unsupported && (external || text.trim() !== "");
 
   return (
     <>
@@ -269,8 +307,32 @@ function Loaded({ bench }: { bench: Bench }) {
                   ]}
                 />
               )}
+              {allTags.length > 0 && (
+                <div className="flex flex-wrap items-center gap-1" role="group" aria-label={tr("Filter by tag")}>
+                  <Button type="button" variant={activeTag === "" ? "default" : "ghost"} size="xs" onClick={() => setTag("")}>{tr("All tags")}</Button>
+                  {allTags.map((t) => (
+                    <Button key={t} type="button" variant={activeTag === t ? "default" : "outline"} size="xs" onClick={() => setTag(activeTag === t ? "" : t)}>#{t}</Button>
+                  ))}
+                </div>
+              )}
               {cases.length >= MANY && <Input type="search" className="h-8 max-w-52" aria-label={tr("Search tests")} placeholder={tr("Search tests")} value={search} onChange={(e) => setSearch(e.target.value)} />}
               <span className="ml-auto" />
+              {activeTag && rows.length > 0 && rows.length < cases.length && !unsupported && (external || text.trim() !== "") && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={run.busy}
+                  onClick={() => run.start(text, repeats, !external && availableModels ? selectedModel : undefined, rows.map((c) => c.id))}
+                >
+                  {tr("Run #{0} ({1})", activeTag, rows.length)}
+                </Button>
+              )}
+              {!external && availableModels && availableModels.length > 1 && (
+                <Button type="button" variant="outline" size="sm" disabled={run.busy} onClick={() => setComparingModels(true)}>
+                  {tr("Compare models")}
+                </Button>
+              )}
               {inShow.failing.length > 0 && inShow.failing.length < cases.length && !unsupported && (external || text.trim() !== "") && (
                 <Button
                   type="button"
@@ -299,7 +361,7 @@ function Loaded({ bench }: { bench: Bench }) {
                 {shown.map((v) => {
                   const rep = repeatsOf(v);
                   const ciTag = v.meta?.pr ? `PR #${v.meta.pr}` : v.meta?.branch ? v.meta.branch : "";
-                  const about = [v === latest && tr("latest"), rep > 1 && `${rep}×`, ciTag].filter(Boolean);
+                  const about = [v.meta?.pinned && tr("baseline"), v.meta?.label, v === latest && tr("latest"), rep > 1 && `${rep}×`, ciTag].filter(Boolean);
                   return (
                     <th scope="col" key={v.id}>
                       <button type="button" onClick={() => setComparing(v.n)}><span>v{v.n}</span>{about.map((text, i) => <small key={i}>{text}</small>)}<span className="sr-only">, {tr("see its prompt and compare")}</span></button>
@@ -312,7 +374,31 @@ function Loaded({ bench }: { bench: Bench }) {
               {rows.length === 0 && <tr><td colSpan={99}><p className="notice" role="status">{tr("Nothing matches that search.")}</p></td></tr>}
               {rows.map((c) => (
                 <tr key={c.id}>
-                  <th scope="row" title={c.expect || undefined}>{c.title}</th>
+                  <th scope="row" title={c.expect || undefined}>
+                    <div className="flex items-center justify-between gap-2">
+                      <div>
+                        <span>{c.title}</span>
+                        {!!c.tags?.length && (
+                          <div className="flex flex-wrap gap-1 mt-0.5">
+                            {c.tags.map((t) => <small key={t} className="opacity-65">#{t}</small>)}
+                          </div>
+                        )}
+                      </div>
+                      {canRunOne && (
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon-sm"
+                          className="h-6 w-6 shrink-0 opacity-60 hover:opacity-100"
+                          title={tr("Run this test")}
+                          aria-label={tr("Run {0}", c.title)}
+                          onClick={() => run.start(text, repeats, !external && availableModels ? selectedModel : undefined, [c.id])}
+                        >
+                          <Icon name="play" />
+                        </Button>
+                      )}
+                    </div>
+                  </th>
                   {received && <td><Origin trace={bench.origins[c.id]} title={c.title} /></td>}
                   {shown.map((v) => {
                     const t = v.results[c.id];
@@ -378,6 +464,26 @@ function Loaded({ bench }: { bench: Bench }) {
           <header>
             <h2>{external ? tr("Run your agent") : tr("Prompt")}</h2>
             <div className="row">
+              {!external && !simulated && inShow.failing.length > 0 && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={fixLoading || run.busy}
+                  onClick={async () => {
+                    setFixLoading(true);
+                    try {
+                      setSuggestedFix(await api.suggestFix(project.id, text));
+                    } catch (e) {
+                      toast.error(e instanceof Error ? e.message : tr("Couldn't suggest a prompt fix"));
+                    } finally {
+                      setFixLoading(false);
+                    }
+                  }}
+                >
+                  <Icon name="suggest" /> {fixLoading ? tr("Thinking…") : tr("Suggest prompt fix")}
+                </Button>
+              )}
               {bench.filePath && promptDirty && text.trim() !== "" && (
                 <Button type="button" variant="outline" size="sm" disabled={savePrompt.isPending} onClick={() => savePrompt.mutate(text)}>
                   {savePrompt.isPending ? tr("Saving…") : tr("Save to file")}
@@ -409,7 +515,15 @@ function Loaded({ bench }: { bench: Bench }) {
           {!external && !unsupported && simulated && repeats > 1 && (
             <p className="fine">{tr("The simulated model always answers the same, so repeating tests won't find instability.")}</p>
           )}
-          {!external && !simulated && <p className="fine">{tr("Each run calls {0}, which may cost money.", config?.model)}</p>}
+          {!external && !simulated && (
+            <p className="fine">
+              {repeats > 1
+                ? latestCostUsd > 0
+                  ? tr("About {0} calls (~${1}) using {2}.", cases.length * repeats, (latestCostUsd * repeats).toFixed(4), selectedModel || config?.model)
+                  : tr("Runs {0} calls using {1}, which may cost money.", cases.length * repeats, selectedModel || config?.model)
+                : tr("Each run calls {0}, which may cost money.", selectedModel || config?.model)}
+            </p>
+          )}
         </aside>
       </div>
       {comparing !== undefined && <Versions bench={bench} n={comparing} editing={text} onUse={applyPrompt} onClose={() => {
@@ -417,6 +531,31 @@ function Loaded({ bench }: { bench: Bench }) {
         if (restored.current) document.getElementById("prompt")?.focus();
         restored.current = false;
       }} />}
+      {comparingModels && availableModels && (
+        <ModelMatrix
+          bench={bench}
+          prompt={text}
+          models={availableModels}
+          caseIds={activeTag ? rows.map((c) => c.id) : undefined}
+          onClose={() => setComparingModels(false)}
+        />
+      )}
+      {suggestedFix && (
+        <Modal wide title={tr("Suggested prompt fix")} onClose={() => setSuggestedFix(null)}>
+          <div className="form">
+            {suggestedFix.summary && <p>{suggestedFix.summary}</p>}
+            <PromptDiff from={text} to={suggestedFix.prompt} />
+            <footer>
+              <ModalClose variant="outline">{tr("Cancel")}</ModalClose>
+              <Button type="button" onClick={() => {
+                setDraft(suggestedFix.prompt);
+                setSuggestedFix(null);
+                toast.success(tr("Suggested prompt loaded into editor"), { description: tr("Review the diff and run the tests to verify.") });
+              }}>{tr("Apply to editor")}</Button>
+            </footer>
+          </div>
+        </Modal>
+      )}
     </>
   );
 }

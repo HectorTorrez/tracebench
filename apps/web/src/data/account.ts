@@ -17,7 +17,7 @@ export const useProjectFiles = (enabled: boolean) =>
 export function useSaveModel({ onSuccess }: { onSuccess: After<unknown> }) {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: ({ model, key }: { model: string; key: string }) => api.setModel(model, key),
+    mutationFn: ({ model, key, baseUrl }: { model: string; key: string; baseUrl?: string }) => api.setModel(model, key, baseUrl),
     meta: { failed: tr("The model wasn't saved") },
     onSuccess: async () => {
       onSuccess(undefined);
@@ -114,7 +114,7 @@ export function useDeleteTeam({ onSuccess }: { onSuccess: After<unknown> }) {
 export function useSaveTeamModel(teamId: string, { onSuccess }: { onSuccess: After<unknown> }) {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: ({ model, key }: { model: string; key: string }) => api.setTeamModel(teamId, model, key),
+    mutationFn: ({ model, key, baseUrl }: { model: string; key: string; baseUrl?: string }) => api.setTeamModel(teamId, model, key, baseUrl),
     onSuccess: async () => {
       onSuccess(undefined);
       await sync.accountChanged(client);

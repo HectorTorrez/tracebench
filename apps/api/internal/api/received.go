@@ -31,6 +31,29 @@ func (s *Server) draftCase(r *http.Request) (any, error) {
 	return agent.FromTrace(t), nil
 }
 
+func (s *Server) previewChecks(r *http.Request) (any, error) {
+	var in struct {
+		Checks []project.Check `json:"checks"`
+	}
+	if err := decode(r, &in); err != nil {
+		return nil, err
+	}
+	t, err := s.received(r)
+	if err != nil {
+		return nil, err
+	}
+	copyTrace := *t
+	checks := agent.EvaluateReceived(project.Setup{Case: project.Case{Checks: in.Checks}}, &copyTrace)
+	pass := len(checks) > 0
+	for _, c := range checks {
+		if !c.Pass {
+			pass = false
+			break
+		}
+	}
+	return map[string]any{"checks": checks, "pass": pass}, nil
+}
+
 func (s *Server) addCase(r *http.Request) (any, error) {
 	var in struct {
 		ProjectID string

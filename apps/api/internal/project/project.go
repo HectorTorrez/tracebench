@@ -13,16 +13,24 @@ import (
 	"unicode/utf8"
 )
 
+type Monitor struct {
+	Service    string  `json:"service,omitempty"`
+	Checks     []Check `json:"checks,omitempty"`
+	WebhookURL string  `json:"webhookUrl,omitempty"`
+}
+
 type Project struct {
-	ID        string `json:"id"`
-	Name      string `json:"name"`
-	Example   string `json:"example,omitempty"`
-	Prompt    string `json:"prompt"`
-	Tools     []Tool `json:"tools"`
-	Cases     []Case `json:"cases"`
-	AgentURL  string `json:"agentUrl,omitempty"`
-	CreatedAt int64  `json:"createdAt"`
-	Revision  int    `json:"revision"`
+	ID         string   `json:"id"`
+	Name       string   `json:"name"`
+	Example    string   `json:"example,omitempty"`
+	Prompt     string   `json:"prompt"`
+	Tools      []Tool   `json:"tools"`
+	Cases      []Case   `json:"cases"`
+	AgentURL   string   `json:"agentUrl,omitempty"`
+	JudgeModel string   `json:"judgeModel,omitempty"`
+	Monitor    *Monitor `json:"monitor,omitempty"`
+	CreatedAt  int64    `json:"createdAt"`
+	Revision   int      `json:"revision"`
 }
 
 type Tool struct {
@@ -58,6 +66,7 @@ type Case struct {
 	Message string        `json:"message"`
 	Expect  string        `json:"expect"`
 	Checks  []Check       `json:"checks"`
+	Tags    []string      `json:"tags,omitempty"`
 	TraceID string        `json:"traceId,omitempty"`
 }
 
@@ -86,13 +95,14 @@ type Check struct {
 }
 
 type Setup struct {
-	Example  string `json:"example,omitempty"`
-	Tools    []Tool `json:"tools"`
-	Case     Case   `json:"case"`
-	AgentURL string `json:"agentUrl,omitempty"`
+	Example    string `json:"example,omitempty"`
+	Tools      []Tool `json:"tools"`
+	Case       Case   `json:"case"`
+	AgentURL   string `json:"agentUrl,omitempty"`
+	JudgeModel string `json:"judgeModel,omitempty"`
 }
 
-func (p Project) Setup(c Case) Setup { return Setup{p.Example, p.Tools, c, p.AgentURL} }
+func (p Project) Setup(c Case) Setup { return Setup{p.Example, p.Tools, c, p.AgentURL, p.JudgeModel} }
 
 func (s Setup) Key() string {
 	parts := []any{s.Tools, s.Case.Message, s.Case.Checks}
@@ -164,6 +174,19 @@ func (p *Project) Clean() error {
 		}
 		if u.User != nil {
 			return errors.New("don't put a password in the agent URL: save it as the agent's key")
+		}
+	}
+	if p.Monitor != nil {
+		p.Monitor.Service = strings.TrimSpace(p.Monitor.Service)
+		p.Monitor.WebhookURL = strings.TrimSpace(p.Monitor.WebhookURL)
+		if p.Monitor.WebhookURL != "" {
+			u, err := url.Parse(p.Monitor.WebhookURL)
+			if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Hostname() == "" {
+				return errors.New("the webhook URL must start with http:// or https://")
+			}
+		}
+		if p.Monitor.Service == "" && p.Monitor.WebhookURL == "" && len(p.Monitor.Checks) == 0 {
+			p.Monitor = nil
 		}
 	}
 
@@ -241,6 +264,27 @@ func (p *Project) Clean() error {
 			c.History = cleanHistory
 		} else {
 			c.History = nil
+		}
+		if len(c.Tags) > 0 {
+			seen := map[string]bool{}
+			cleanTags := make([]string, 0, len(c.Tags))
+			for _, raw := range c.Tags {
+				tag := strings.ToLower(strings.TrimSpace(raw))
+				if tag == "" || seen[tag] {
+					continue
+				}
+				if utf8.RuneCountInString(tag) > 32 {
+					tag = string([]rune(tag)[:32])
+				}
+				seen[tag] = true
+				cleanTags = append(cleanTags, tag)
+				if len(cleanTags) >= 20 {
+					break
+				}
+			}
+			c.Tags = cleanTags
+		} else {
+			c.Tags = nil
 		}
 		if len(c.Checks) == 0 {
 			return fmt.Errorf("%s needs at least one check", c.Title)

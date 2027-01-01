@@ -1,8 +1,10 @@
 import { Link } from "@tanstack/react-router";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { type Bench, modelOf, passed, type Version } from "./api";
+import { Input } from "@/components/ui/input";
+import { type Bench, modelOf, ms, passed, type Version } from "./api";
+import { useUpdateVersion } from "./data/projects";
 import { useCreateShare } from "./data/shares";
 import { diffLines } from "./diff";
 import { compareOutcome, type Outcome, versionTotals } from "./results";
@@ -29,6 +31,28 @@ export function PromptDiff({ from, to }: { from: string; to: string }) {
   );
 }
 
+function versionAvgMs(v: Version): number {
+  const vals = Object.values(v.results);
+  if (vals.length === 0) return 0;
+  let total = 0;
+  let count = 0;
+  for (const t of vals) {
+    const s = v.stats?.[t.caseId!];
+    total += s ? s.durationMs : t.durationMs;
+    count += s ? s.total : 1;
+  }
+  return count > 0 ? total / count : 0;
+}
+
+function versionCostUsd(v: Version): number {
+  let total = 0;
+  for (const t of Object.values(v.results)) {
+    const s = v.stats?.[t.caseId!];
+    total += s ? s.costUsd : t.costUsd;
+  }
+  return total;
+}
+
 export function Versions({ bench, n, editing, onUse, onClose }: {
   bench: Bench;
   n: number;
@@ -38,10 +62,16 @@ export function Versions({ bench, n, editing, onUse, onClose }: {
 }) {
   const { versions } = bench;
   const { cases } = bench.project;
+  const pinned = versions.find((v) => v.meta?.pinned);
   const [to, setTo] = useState(n);
-  const [from, setFrom] = useState(() => versions[versions.findIndex((v) => v.n === n) - 1]?.n ?? versions.find((v) => v.n !== n)?.n);
+  const [from, setFrom] = useState(() => (pinned && pinned.n !== n ? pinned.n : undefined) ?? versions[versions.findIndex((v) => v.n === n) - 1]?.n ?? versions.find((v) => v.n !== n)?.n);
   const a = versions.find((v) => v.n === from);
   const b = versions.find((v) => v.n === to) ?? versions.at(-1);
+  const updateVersion = useUpdateVersion(bench.project.id);
+  const [label, setLabel] = useState(b?.meta?.label ?? "");
+  useEffect(() => {
+    setLabel(b?.meta?.label ?? "");
+  }, [b?.id, b?.meta?.label]);
   const shareVersion = useCreateShare({
     onSuccess: (res) => {
       const full = `${location.origin}${res.url}`;
@@ -55,18 +85,27 @@ export function Versions({ bench, n, editing, onUse, onClose }: {
   const kinds = new Map(cases.map((c) => [c.id, compareOutcome(a?.results[c.id], b.results[c.id])]));
   const having = (kind: Outcome) => cases.filter((c) => kinds.get(c.id) === kind);
 
-  const side = (v: Version, other: number | undefined, change: (n: number) => void, label: string) => {
+  const aMs = a ? versionAvgMs(a) : 0;
+  const bMs = versionAvgMs(b);
+  const msPct = a && aMs > 0 ? Math.round(((bMs - aMs) / aMs) * 100) : 0;
+  const aCost = a ? versionCostUsd(a) : 0;
+  const bCost = versionCostUsd(b);
+  const costDelta = a ? bCost - aCost : 0;
+
+  const side = (v: Version, other: number | undefined, change: (n: number) => void, labelText: string) => {
     const ran = cases.flatMap((c) => v.results[c.id] ?? []);
     const totals = versionTotals(bench, v);
     return (
-      <section aria-label={label}>
+      <section aria-label={labelText}>
         <Picker
-          aria-label={label}
+          aria-label={labelText}
           value={String(v.n)}
           onChange={(x) => change(Number(x))}
           options={versions.map((o) => {
             const m = [...new Set(Object.values(o.results).map(modelOf))].map((x) => x.replace(" (simulated)", "")).join(", ");
-            return { value: String(o.n), label: m ? `v${o.n} (${m})` : `v${o.n}`, disabled: o.n === other };
+            const tag = [o.meta?.pinned && tr("baseline"), o.meta?.label].filter(Boolean).join(" · ");
+            const suffix = [tag, m].filter(Boolean).join(" — ");
+            return { value: String(o.n), label: suffix ? `v${o.n} (${suffix})` : `v${o.n}`, disabled: o.n === other };
           }).reverse()}
         />
         <p className="fine facts">
@@ -92,6 +131,51 @@ export function Versions({ bench, n, editing, onUse, onClose }: {
           {a && side(a, b.n, setFrom, tr("From"))}
           {side(b, a?.n, setTo, a ? tr("To") : tr("Version"))}
         </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <Input
+            className="h-8 max-w-56"
+            maxLength={48}
+            aria-label={tr("Version label")}
+            placeholder={tr("Label v{0} (e.g. prod, baseline)", b.n)}
+            value={label}
+            onChange={(e) => setLabel(e.target.value)}
+          />
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={updateVersion.isPending || label.trim() === (b.meta?.label ?? "")}
+            onClick={() => updateVersion.mutate({ vid: b.id, label: label.trim() }, { onSuccess: () => toast.success(tr("Version label saved")) })}
+          >
+            {tr("Save label")}
+          </Button>
+          <Button
+            type="button"
+            variant={b.meta?.pinned ? "default" : "outline"}
+            size="sm"
+            disabled={updateVersion.isPending}
+            onClick={() => updateVersion.mutate({ vid: b.id, pinned: !b.meta?.pinned }, {
+              onSuccess: () => toast.success(b.meta?.pinned ? tr("Baseline unpinned") : tr("v{0} pinned as baseline", b.n)),
+            })}
+          >
+            {b.meta?.pinned ? tr("Unpin baseline") : tr("Pin as baseline")}
+          </Button>
+          {a && (Math.abs(msPct) >= 5 || Math.abs(costDelta) >= 0.0001) && (
+            <span className="fine ml-auto">
+              {Math.abs(msPct) >= 5 && (
+                <span className={msPct > 0 ? "text-bad" : "text-good"}>
+                  {msPct > 0 ? `↑ ${msPct}%` : `↓ ${Math.abs(msPct)}%`} {tr("latency")}
+                </span>
+              )}
+              {Math.abs(msPct) >= 5 && Math.abs(costDelta) >= 0.0001 && " · "}
+              {Math.abs(costDelta) >= 0.0001 && (
+                <span className={costDelta > 0 ? "text-bad" : "text-good"}>
+                  {costDelta > 0 ? `+$${costDelta.toFixed(4)}` : `-$${Math.abs(costDelta).toFixed(4)}`}
+                </span>
+              )}
+            </span>
+          )}
+        </div>
         <section>
           <h3>{a ? tr("What changed in the prompt") : tr("Prompt")}</h3>
           {a ? <PromptDiff from={a.text} to={b.text} /> : <pre tabIndex={0}>{b.text || tr("No prompt")}</pre>}
@@ -100,16 +184,26 @@ export function Versions({ bench, n, editing, onUse, onClose }: {
           <section key={k} className="outcome" data-kind={k}>
             <h3>{icon(k)} {KINDS[k]}</h3>
             <ul>
-              <Capped items={having(k)} limit={8}>{(c) => (
-                <li key={c.id}>
-                  <span>{c.title}</span>
-                  {[a, b].map((v) => {
-                    const s = v.stats?.[c.id];
-                    const tally = s && s.total > 1 ? ` (${s.passed}/${s.total})` : "";
-                    return <Link key={v.id} to="/traces/$id" params={{ id: v.results[c.id]!.id }} aria-label={tr("{0}: run in v{1}", c.title, v.n)}>v{v.n}{tally}</Link>;
-                  })}
-                </li>
-              )}</Capped>
+              <Capped items={having(k)} limit={8}>{(c) => {
+                const ta = a.results[c.id];
+                const tb = b.results[c.id];
+                const dMs = ta && tb ? tb.durationMs - ta.durationMs : 0;
+                return (
+                  <li key={c.id}>
+                    <span>
+                      {c.title}
+                      {ta && tb && Math.abs(dMs) >= 100 && (
+                        <small className="ml-2 opacity-70">{dMs > 0 ? `+${ms(dMs)}` : `-${ms(Math.abs(dMs))}`}</small>
+                      )}
+                    </span>
+                    {[a, b].map((v) => {
+                      const s = v.stats?.[c.id];
+                      const tally = s && s.total > 1 ? ` (${s.passed}/${s.total})` : "";
+                      return <Link key={v.id} to="/traces/$id" params={{ id: v.results[c.id]!.id }} aria-label={tr("{0}: run in v{1}", c.title, v.n)}>v{v.n}{tally}</Link>;
+                    })}
+                  </li>
+                );
+              }}</Capped>
             </ul>
           </section>
         ))}

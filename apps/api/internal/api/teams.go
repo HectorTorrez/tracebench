@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"net/http"
-	"slices"
 	"strings"
 	"time"
 
@@ -178,7 +177,11 @@ func (s *Server) deleteTeam(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) setTeamModel(r *http.Request) (any, error) {
-	var in struct{ Model, Key string }
+	var in struct {
+		Model   string `json:"model"`
+		Key     string `json:"key"`
+		BaseURL string `json:"baseUrl"`
+	}
 	if err := decode(r, &in); err != nil {
 		return nil, err
 	}
@@ -190,29 +193,36 @@ func (s *Server) setTeamModel(r *http.Request) (any, error) {
 	if t.Role != store.RoleOwner {
 		return nil, store.ErrForbidden
 	}
+	in.Model = strings.TrimSpace(in.Model)
+	teamStore := s.store.As(store.TeamOwnerID(teamID))
 	if in.Model == "" {
+		_ = teamStore.SetModelBaseURL(r.Context(), "")
 		return map[string]bool{"ok": true}, s.store.SetTeamModel(r.Context(), teamID, "", "")
 	}
-	if !slices.Contains(agent.ClaudeModels(), in.Model) {
+	if !agent.IsAPIModel(in.Model) {
 		return nil, httpError{http.StatusBadRequest, "there is no such model"}
 	}
 	key := strings.TrimSpace(in.Key)
 	if key == "" {
-		key, err = s.store.As(store.TeamOwnerID(teamID)).ModelKey(r.Context())
+		key, err = teamStore.ModelKey(r.Context())
 		if err != nil {
 			return nil, err
 		}
 	}
-	if key == "" {
-		return nil, httpError{http.StatusBadRequest, "add your Anthropic API key"}
+	baseURL := strings.TrimSpace(in.BaseURL)
+	if key == "" && baseURL == "" {
+		return nil, httpError{http.StatusBadRequest, "add your API key"}
 	}
 	if err := s.spend(r, "runs", 1, runsPerHour); err != nil {
 		return nil, err
 	}
-	if err := agent.CheckKey(r.Context(), in.Model, key); err != nil {
+	if err := agent.CheckModelKey(r.Context(), in.Model, key, baseURL); err != nil {
 		return nil, httpError{http.StatusUnprocessableEntity, err.Error()}
 	}
-	return map[string]bool{"ok": true}, s.store.SetTeamModel(r.Context(), teamID, in.Model, key)
+	if err := s.store.SetTeamModel(r.Context(), teamID, in.Model, key); err != nil {
+		return nil, err
+	}
+	return map[string]bool{"ok": true}, teamStore.SetModelBaseURL(r.Context(), baseURL)
 }
 
 func (s *Server) newTeamTraceKey(r *http.Request) (any, error) {

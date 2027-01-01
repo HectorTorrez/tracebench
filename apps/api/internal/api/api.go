@@ -179,10 +179,12 @@ func (s *Server) Handler() http.Handler {
 	private("DELETE /api/projects/{id}", handle(s.deleteProject))
 	private("PUT /api/projects/{id}/agent-key", handle(s.setAgentKey))
 	private("POST /api/projects/{id}/versions", slow(handle(s.addVersion)))
+	private("PUT /api/projects/{id}/versions/{vid}", handle(s.updateVersion))
 	private("GET /api/projects/{id}/run", handle(s.runProgress))
 	private("DELETE /api/projects/{id}/run", handle(s.stopRun))
 	private("POST /api/projects/{id}/try-agent", slow(handle(s.tryAgent)))
 	private("POST /api/projects/{id}/suggest", slow(handle(s.suggestCases)))
+	private("POST /api/projects/{id}/suggest-fix", slow(handle(s.suggestFix)))
 	private("POST /api/projects/{id}/reset", slow(handle(s.reset)))
 	private("POST /api/rules", handle(s.rules))
 	private("GET /api/traces", handle(s.traces))
@@ -190,6 +192,7 @@ func (s *Server) Handler() http.Handler {
 	private("GET /api/traces/{id}", handle(s.trace))
 	private("GET /api/traces/{id}/case", handle(s.draftCase))
 	private("POST /api/traces/{id}/case", handle(s.addCase))
+	private("POST /api/traces/{id}/preview-checks", handle(s.previewChecks))
 	private("POST /api/traces/{id}/fork", slow(handle(s.fork)))
 	private("GET /api/shares", handle(s.shares))
 	private("POST /api/shares", handle(s.createShare))
@@ -420,6 +423,15 @@ func (s *Server) config(r *http.Request) (any, error) {
 		return nil, err
 	}
 	out["user"], out["models"] = u, agent.ClaudeModels()
+	if baseURL, berr := s.store.As(u.ID).ModelBaseURL(r.Context()); berr == nil && baseURL != "" {
+		out["baseUrl"] = baseURL
+	}
+	var avail []string
+	addAvail := func(m string) {
+		if m != "" && !slices.Contains(avail, m) {
+			avail = append(avail, m)
+		}
+	}
 	if teams, terr := s.store.Teams(r.Context(), u.ID); terr == nil {
 		out["teams"] = teams
 	}
@@ -427,11 +439,25 @@ func (s *Server) config(r *http.Request) (any, error) {
 		out["activeTeam"] = active
 		if active.Model != "" {
 			out["model"], out["simulated"] = active.Model, false
-			return out, nil
+			addAvail(active.Model)
+			if baseURL, berr := s.store.As(store.TeamOwnerID(active.ID)).ModelBaseURL(r.Context()); berr == nil && baseURL != "" {
+				out["baseUrl"] = baseURL
+			}
 		}
 	}
 	if u.Model != "" {
-		out["model"], out["simulated"] = u.Model, false
+		if out["simulated"] == true {
+			out["model"], out["simulated"] = u.Model, false
+		}
+		addAvail(u.Model)
+	}
+	if pc := s.computers.of(u.ID); pc != nil {
+		for _, m := range pc.models {
+			addAvail(m)
+		}
+	}
+	if len(avail) > 0 {
+		out["availableModels"] = avail
 	}
 	return out, nil
 }
@@ -650,6 +676,24 @@ func (s *Server) saveProject(r *http.Request) (any, error) {
 	return saved, err
 }
 
+func (s *Server) updateVersion(r *http.Request) (any, error) {
+	vid, err := strconv.ParseInt(r.PathValue("vid"), 10, 64)
+	if err != nil || vid <= 0 {
+		return nil, httpError{http.StatusBadRequest, "invalid version id"}
+	}
+	var in struct {
+		Label  *string `json:"label"`
+		Pinned *bool   `json:"pinned"`
+	}
+	if err := decode(r, &in); err != nil {
+		return nil, err
+	}
+	if err := s.data(r).SetVersionMeta(r.Context(), r.PathValue("id"), vid, in.Label, in.Pinned); err != nil {
+		return nil, err
+	}
+	return map[string]bool{"ok": true}, nil
+}
+
 func (s *Server) deleteProject(r *http.Request) (any, error) {
 	if err := decode(r, &struct{}{}); err != nil {
 		return nil, err
@@ -687,7 +731,7 @@ func (s *Server) traces(r *http.Request) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	f := store.Filter{Source: q.Get("source"), Before: before, Search: q.Get("q"), Project: q.Get("project"), Limit: int(min(limit, 1000))}
+	f := store.Filter{Source: q.Get("source"), Service: q.Get("service"), Before: before, Search: q.Get("q"), Project: q.Get("project"), Limit: int(min(limit, 1000))}
 	switch status := q.Get("status"); status {
 	case "":
 	case "failed", "ok":
@@ -697,10 +741,29 @@ func (s *Server) traces(r *http.Request) (any, error) {
 		return nil, httpError{http.StatusBadRequest, "status must be failed or ok"}
 	}
 	list, err := s.data(r).Traces(r.Context(), f)
+	if err != nil {
+		return nil, err
+	}
+	var tested map[string]*trace.TestedRef
+	if f.Source == "" || f.Source == trace.SourceOTLP {
+		if projects, perr := s.data(r).Projects(r.Context()); perr == nil {
+			tested = map[string]*trace.TestedRef{}
+			for _, p := range projects {
+				for _, c := range p.Cases {
+					if c.TraceID != "" {
+						tested[c.TraceID] = &trace.TestedRef{ProjectID: p.ID, ProjectName: p.Name, CaseID: c.ID}
+					}
+				}
+			}
+		}
+	}
 	for i := range list {
 		list[i].PromptText, list[i].Setup = "", nil
+		if tested != nil {
+			list[i].TestedBy = tested[list[i].ID]
+		}
 	}
-	return list, err
+	return list, nil
 }
 
 func (s *Server) deleteTraces(r *http.Request) (any, error) {

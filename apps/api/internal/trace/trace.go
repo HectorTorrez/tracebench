@@ -31,16 +31,25 @@ type Span struct {
 }
 
 type Check struct {
+	Kind   string `json:"kind,omitempty"`
 	Label  string `json:"label"`
 	Pass   bool   `json:"pass"`
 	Got    string `json:"got"`
 	SpanID string `json:"spanId,omitempty"`
 }
 
+type TestedRef struct {
+	ProjectID   string `json:"projectId"`
+	ProjectName string `json:"projectName"`
+	CaseID      string `json:"caseId"`
+}
+
 type Trace struct {
 	ID          string         `json:"id"`
 	Name        string         `json:"name"`
 	Source      string         `json:"source"`
+	Service     string         `json:"service,omitempty"`
+	TestedBy    *TestedRef     `json:"testedBy,omitempty"`
 	ProjectID   string         `json:"projectId,omitempty"`
 	CaseID      string         `json:"caseId,omitempty"`
 	PromptID    int64          `json:"promptId,omitempty"`

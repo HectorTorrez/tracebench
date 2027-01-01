@@ -54,9 +54,11 @@ func Decode(body []byte, protobuf bool) (Export, error) {
 		in.service = service
 		sp, t := convert(in), traces[in.traceID]
 		if t == nil {
-			t = &trace.Trace{ID: in.traceID, Source: trace.SourceOTLP, Checks: []trace.Check{}}
+			t = &trace.Trace{ID: in.traceID, Source: trace.SourceOTLP, Service: service, Checks: []trace.Check{}}
 			traces[in.traceID] = t
 			out.Traces = append(out.Traces, t)
+		} else if t.Service == "" && service != "" {
+			t.Service = service
 		}
 		key := [2]string{in.traceID, in.id}
 		if i, repeated := at[key]; repeated {

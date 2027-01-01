@@ -82,7 +82,7 @@ function SharedTrace({ share }: { share: Extract<PublicShare, { kind: "trace" }>
             {trace.checks.map((c, i) => (
               <li key={i} data-ok={c.pass}>
                 <Icon name={c.pass ? "pass" : "fail"} />
-                <div>{fromServer(c.label)}{!c.pass && <p>{fromServer(c.got)}</p>}</div>
+                <div>{fromServer(c.label)}{(!c.pass || c.kind === "judge" || c.label.startsWith("Judge:")) && c.got && <p>{fromServer(c.got)}</p>}</div>
               </li>
             ))}
           </ul>

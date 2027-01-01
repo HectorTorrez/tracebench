@@ -23,8 +23,12 @@ var (
 	judgeCache = map[string]Model{}
 )
 
-func resolveJudge(ctx context.Context, fallback Model) (Model, error) {
-	if name := strings.TrimSpace(os.Getenv("JUDGE_MODEL")); name != "" {
+func resolveJudge(ctx context.Context, fallback Model, preferred string) (Model, error) {
+	name := strings.TrimSpace(preferred)
+	if name == "" {
+		name = strings.TrimSpace(os.Getenv("JUDGE_MODEL"))
+	}
+	if name != "" {
 		judgeMu.Lock()
 		cached := judgeCache[name]
 		judgeMu.Unlock()
@@ -58,7 +62,7 @@ func evaluateJudges(ctx context.Context, fallback Model, setup project.Setup, t 
 		return
 	}
 
-	judgeModel, err := resolveJudge(ctx, fallback)
+	judgeModel, err := resolveJudge(ctx, fallback, setup.JudgeModel)
 	lastSpan := ""
 	for i := len(t.Spans) - 1; i >= 0; i-- {
 		if t.Spans[i].Kind == trace.KindLLM || t.Spans[i].Kind == trace.KindOther {
@@ -73,7 +77,7 @@ func evaluateJudges(ctx context.Context, fallback Model, setup project.Setup, t 
 		}
 		for i, k := range setup.Case.Checks {
 			if k.Kind == project.Judge && i < len(t.Checks) {
-				t.Checks[i] = trace.Check{Label: judgeLabel(k.Text), Pass: false, Got: msg, SpanID: lastSpan}
+				t.Checks[i] = trace.Check{Kind: string(project.Judge), Label: judgeLabel(k.Text), Pass: false, Got: msg, SpanID: lastSpan}
 			}
 		}
 		return
@@ -85,7 +89,7 @@ func evaluateJudges(ctx context.Context, fallback Model, setup project.Setup, t 
 			continue
 		}
 		pass, reason := runJudge(ctx, judgeModel, transcript, k.Text)
-		c := trace.Check{Label: judgeLabel(k.Text), Pass: pass, Got: reason}
+		c := trace.Check{Kind: string(project.Judge), Label: judgeLabel(k.Text), Pass: pass, Got: reason}
 		if !pass {
 			c.SpanID = lastSpan
 		}

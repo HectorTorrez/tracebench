@@ -22,20 +22,27 @@ export function TracesPage() {
 }
 
 function Traces({ received }: { received: boolean }) {
-  const { q = "", status, project } = useSearch({ from: "/traces" });
+  const { q = "", status, project, service, connect } = useSearch({ from: "/traces" });
   const navigate = useNavigate();
   const source = received ? "otlp" : "demo";
-  const filtered = q !== "" || !!status || !!project;
-  const traces = useTraces({ source, search: q, status, project });
+  const filtered = q !== "" || !!status || !!project || !!service;
+  const traces = useTraces({ source, service, search: q, status, project });
   const projects = useProjects();
   const names = useMemo(() => new Map(projects.data?.map((p) => [p.id, p.name])), [projects.data]);
-  const [connecting, setConnecting] = useState(false);
+  const [connecting, setConnecting] = useState(!!connect);
+  useEffect(() => {
+    if (connect) {
+      setConnecting(true);
+      void navigate({ to: "/traces", search: (old) => ({ ...old, connect: undefined }), replace: true, resetScroll: false });
+    }
+  }, [connect]);
   const [testing, setTesting] = useState<string>();
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
   const list = useMemo(() => traces.data && [...new Map(traces.data.pages.flat().map((t) => [t.id, t])).values()], [traces.data]);
+  const services = useMemo(() => [...new Set([...(list ?? []).map((t) => t.service).filter((s): s is string => !!s), ...(service ? [service] : [])])].sort(), [list, service]);
   const chosen = list?.filter((t) => picked.has(t.id)) ?? [];
 
-  const filter = (change: { q?: string; status?: "failed" | "ok"; project?: string }) => void navigate({
+  const filter = (change: { q?: string; status?: "failed" | "ok"; project?: string; service?: string }) => void navigate({
     to: "/traces",
     search: (old) => ({ ...old, ...change }),
     replace: true,
@@ -88,7 +95,7 @@ function Traces({ received }: { received: boolean }) {
       {list && (list.length > 0 || filtered) && (
         <>
           <div className="find">
-            <Input type="search" aria-label={tr("Search by name")} value={search} placeholder={tr("Search by name")} maxLength={200} onChange={(e) => setSearch(e.target.value)} />
+            <Input type="search" aria-label={tr("Search name, input, or tool")} value={search} placeholder={tr("Search name, input, or tool")} maxLength={200} onChange={(e) => setSearch(e.target.value)} />
             <Segments
               label={tr("Result")}
               value={status ?? "all"}
@@ -99,6 +106,14 @@ function Traces({ received }: { received: boolean }) {
                 { value: "ok", label: received ? tr("No errors") : tr("Passed") },
               ]}
             />
+            {received && services.length > 0 && (
+              <Picker
+                aria-label={tr("Service")}
+                value={service ?? "all"}
+                onChange={(v) => filter({ service: v === "all" ? undefined : v })}
+                options={[{ value: "all", label: tr("Every service") }, ...services.map((s) => ({ value: s, label: s }))]}
+              />
+            )}
             {!received && (projects.data?.length ?? 0) > 1 && (
               <Picker
                 aria-label={tr("Project")}
@@ -112,7 +127,7 @@ function Traces({ received }: { received: boolean }) {
           {list.length === 0 ? (
             <Empty title={tr("No trace matches")} actions={<Button type="button" variant="outline" onClick={() => {
               setSearch("");
-              filter({ q: undefined, status: undefined, project: undefined });
+              filter({ q: undefined, status: undefined, project: undefined, service: undefined });
             }}>{tr("Clear the filters")}</Button>}>{tr("Try another name, or look at all of them.")}</Empty>
           ) : (
             <Table className="list">
@@ -131,7 +146,18 @@ function Traces({ received }: { received: boolean }) {
                 {list.filter((t) => !remove.deleting.has(t.id)).map((t) => (
                   <TableRow key={t.id}>
                     {received && <TableCell className="pick-cell"><Checkbox aria-label={tr("Select {0}", t.name || tr("Unnamed run"))} checked={picked.has(t.id)} onCheckedChange={(on) => toggle(t.id, on === true)} /></TableCell>}
-                    <TableCell className="min-w-32 whitespace-normal [overflow-wrap:anywhere]"><Link to="/traces/$id" params={{ id: t.id }} className="row-link" title={t.name}><span className="line-clamp-3">{t.name || tr("Unnamed run")}</span></Link><small><Result t={t} /> {ago(t.createdAt)}</small></TableCell>
+                    <TableCell className="min-w-32 whitespace-normal [overflow-wrap:anywhere]">
+                      <Link to="/traces/$id" params={{ id: t.id }} className="row-link" title={t.name}><span className="line-clamp-3">{t.name || tr("Unnamed run")}</span></Link>
+                      <div className="flex flex-wrap items-center gap-2 mt-0.5">
+                        {received && t.service && <code className="text-xs opacity-75">{t.service}</code>}
+                        {received && t.testedBy && (
+                          <Link to="/projects/$id" params={{ id: t.testedBy.projectId }} className="text-xs underline opacity-85">
+                            {tr("Has test")} ({t.testedBy.projectName})
+                          </Link>
+                        )}
+                      </div>
+                      <small><Result t={t} /> {ago(t.createdAt)}</small>
+                    </TableCell>
                     <TableCell className="extra"><Result t={t} /></TableCell>
                     {!received && <TableCell className="min-w-28 whitespace-normal [overflow-wrap:anywhere]">{t.projectId ? <>{names.get(t.projectId)}{t.forkedFrom && ` (${tr("another prompt tried")})`}</> : t.forkedFrom ? tr("Received trace (another prompt tried)") : ""}</TableCell>}
                     <TableCell className="extra text-right">{ms(t.durationMs)}</TableCell>

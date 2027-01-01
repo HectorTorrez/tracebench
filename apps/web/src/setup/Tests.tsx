@@ -27,7 +27,7 @@ export function Tests({ projectId, cases, tools, external, saved, edit, onRemove
   const [suggesting, setSuggesting] = useState(false);
   const [search, setSearch] = useState("");
   const wanted = search.trim();
-  const shown = new Set(cases.filter((c) => c.id === added || matches(`${c.title} ${c.message} ${c.expect}`, wanted)).map((c) => c.id));
+  const shown = new Set(cases.filter((c) => c.id === added || matches(`${c.title} ${c.message} ${c.expect} ${(c.tags ?? []).join(" ")}`, wanted)).map((c) => c.id));
   const copy = useCallback((c: CaseDraft) => {
     const title = tr("{0} (copy)", c.title);
     const fresh = { ...c, id: newCase().id, title: [...title].length > 100 ? c.title : title, traceId: undefined, checks: c.checks.map((k) => keyed<CheckDef>(k)) };
@@ -91,7 +91,7 @@ const CaseItem = memo(function CaseItem({ c, tools, isNew, edit, onRemove, onCop
   const history = c.history ?? [];
   const setHistory = (next: ChatMessage[]) => set({ history: next.length > 0 ? next : undefined });
   return (
-    <Item startOpen={isNew || c.title === ""} summary={<><strong>{c.title || tr("New test")}</strong> <span>{c.expect || c.message}</span></>}>
+    <Item startOpen={isNew || c.title === ""} summary={<><strong>{c.title || tr("New test")}</strong> <span>{c.expect || c.message}</span>{!!c.tags?.length && <span className="ml-2 text-xs opacity-70">{c.tags.map((t) => `#${t}`).join(" ")}</span>}</>}>
       <div className="fields">
         <Field label={tr("Test name")} required><Input required autoFocus={isNew} maxLength={100} value={c.title} onChange={(e) => set({ title: e.target.value })} /></Field>
         {history.length > 0 && (
@@ -121,6 +121,16 @@ const CaseItem = memo(function CaseItem({ c, tools, isNew, edit, onRemove, onCop
         <Field label={tr("Message to the agent")} required><Textarea required value={c.message} onChange={(e) => set({ message: e.target.value })} /></Field>
         <Field label={tr("What a good answer looks like (optional)")} hint={tr("A note for you. The agent never sees it.")}>
           <Input value={c.expect} onChange={(e) => set({ expect: e.target.value })} />
+        </Field>
+        <Field label={tr("Tags (optional)")} hint={tr("Comma-separated labels such as smoke, billing, safety.")}>
+          <Input
+            value={(c.tags ?? []).join(", ")}
+            placeholder="smoke, billing"
+            onChange={(e) => {
+              const tags = e.target.value.split(",").map((s) => s.trim().toLowerCase()).filter(Boolean);
+              set({ tags: tags.length > 0 ? tags : undefined });
+            }}
+          />
         </Field>
         <Subhead>{tr("Checks")}</Subhead>
         {c.checks.length === 0 && <p className="error">{tr("Add at least one check, so this test can pass or fail.")}</p>}

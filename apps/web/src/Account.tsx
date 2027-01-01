@@ -14,7 +14,7 @@ export function AccountPage() {
   return (
     <Page title={tr("Account")} about={tr("Signed in as {0}.", config.user.login)}>
       <div className="setup account">
-      <ModelForm saved={config.user.model} models={config.models ?? []} />
+      <ModelForm saved={config.user.model} savedBaseUrl={config.baseUrl ?? ""} models={config.models ?? []} />
       <Plan />
       <TraceKey />
       <Leave />
@@ -37,19 +37,70 @@ const planLabel = (model: string) => {
   return `${name} (${source})`;
 };
 
-function ModelForm({ saved, models }: { saved: string; models: string[] }) {
+const OPENAI_PRESETS = ["openai/gpt-4.1", "openai/gpt-4.1-mini", "openai/gpt-4o", "openai/gpt-4o-mini", "openai/o3-mini"];
+const OPENROUTER_PRESETS = ["openrouter/anthropic/claude-sonnet-4", "openrouter/openai/gpt-4o", "openrouter/google/gemini-2.5-pro"];
+const GOOGLE_PRESETS = ["google/gemini-2.5-flash", "google/gemini-2.5-pro"];
+
+type Provider = "simulated" | "plan" | "anthropic" | "openai" | "openrouter" | "google" | "custom";
+
+function providerOf(model: string, baseUrl: string): Provider {
+  if (!model) return "simulated";
+  if (usesPlan(model)) return "plan";
+  if (baseUrl) return "custom";
+  if (model.startsWith("openai/")) return "openai";
+  if (model.startsWith("openrouter/")) return "openrouter";
+  if (model.startsWith("google/")) return "google";
+  return "anthropic";
+}
+
+function keyLabel(provider: Provider) {
+  switch (provider) {
+    case "anthropic": return tr("Anthropic API key");
+    case "openai": return tr("OpenAI API key");
+    case "openrouter": return tr("OpenRouter API key");
+    case "google": return tr("Google Gemini API key");
+    default: return tr("API key");
+  }
+}
+
+function ModelForm({ saved, savedBaseUrl, models }: { saved: string; savedBaseUrl: string; models: string[] }) {
+  const [provider, setProvider] = useState<Provider>(() => providerOf(saved, savedBaseUrl));
   const [model, setModel] = useState(saved);
   const [key, setKey] = useState("");
+  const [baseUrl, setBaseUrl] = useState(savedBaseUrl);
   const { data: computer } = useComputer();
   const plans = [...new Set([...(computer?.models ?? []), ...[saved, model].filter(usesPlan)])];
-  const needsKey = model !== "" && !usesPlan(model);
-  const hasKey = saved !== "" && !usesPlan(saved);
+  const needsKey = provider !== "simulated" && provider !== "plan";
+  const sameProvider = provider === providerOf(saved, savedBaseUrl);
+  const hasKey = sameProvider && saved !== "" && !usesPlan(saved);
   const save = useSaveModel({
     onSuccess: () => {
       setKey("");
       toast.success(tr("Model saved"));
     },
   });
+
+  const pickProvider = (next: Provider) => {
+    setProvider(next);
+    setKey("");
+    if (next !== "custom") setBaseUrl("");
+    if (next === "simulated") setModel("");
+    else if (next === "plan") setModel(plans[0] ?? "");
+    else if (next === "anthropic") setModel(models[0] ?? "");
+    else if (next === "openai") setModel(OPENAI_PRESETS[0]!);
+    else if (next === "openrouter") setModel(OPENROUTER_PRESETS[0]!);
+    else if (next === "google") setModel(GOOGLE_PRESETS[0]!);
+    else if (next === "custom") setModel(model.startsWith("openai/") ? model : "openai/gpt-4o-mini");
+  };
+
+  const presetList = provider === "anthropic" ? models
+    : provider === "openai" ? OPENAI_PRESETS
+    : provider === "openrouter" ? OPENROUTER_PRESETS
+    : provider === "google" ? GOOGLE_PRESETS
+    : [];
+
+  const dirty = model !== saved || key !== "" || baseUrl.trim() !== savedBaseUrl;
+
   return (
     <section>
       <div className="heading">
@@ -58,23 +109,74 @@ function ModelForm({ saved, models }: { saved: string; models: string[] }) {
       </div>
       <form className="fields plain" onSubmit={(e) => {
         e.preventDefault();
-        save.mutate({ model, key: needsKey ? key : "" });
+        save.mutate({
+          model: provider === "simulated" ? "" : model.trim(),
+          key: needsKey ? key : "",
+          baseUrl: provider === "custom" ? baseUrl.trim() : "",
+        });
       }}>
+        <Field label={tr("Provider")}>
           <Picker
-            aria-label={tr("Model")}
-            value={model || "simulated"}
-            onChange={(v) => setModel(v === "simulated" ? "" : v)}
-            options={[{ value: "simulated", label: tr("Simulated") }, ...plans.map((m) => ({ value: m, label: planLabel(m) })), ...models.map((m) => ({ value: m, label: `${m} (${tr("API key")})` }))]}
+            aria-label={tr("Provider")}
+            value={provider}
+            onChange={(v) => pickProvider(v as Provider)}
+            options={[
+              { value: "simulated", label: tr("Simulated") },
+              ...(plans.length > 0 ? [{ value: "plan", label: tr("Connected computer") }] : []),
+              { value: "anthropic", label: "Anthropic (Claude)" },
+              { value: "openai", label: "OpenAI" },
+              { value: "openrouter", label: "OpenRouter" },
+              { value: "google", label: "Google Gemini" },
+              { value: "custom", label: tr("Custom OpenAI-compatible") },
+            ]}
           />
+        </Field>
+        {provider === "plan" && (
+          <Field label={tr("Model")}>
+            <Picker
+              aria-label={tr("Model")}
+              value={model}
+              onChange={setModel}
+              options={plans.map((m) => ({ value: m, label: planLabel(m) }))}
+            />
+          </Field>
+        )}
+        {presetList.length > 0 && (
+          <Field label={tr("Model")}>
+            <Picker
+              aria-label={tr("Model")}
+              value={presetList.includes(model) ? model : "__custom"}
+              onChange={(v) => { if (v !== "__custom") setModel(v); }}
+              options={[
+                ...presetList.map((m) => ({ value: m, label: m })),
+                ...(!presetList.includes(model) && model ? [{ value: "__custom", label: model }] : []),
+              ]}
+            />
+          </Field>
+        )}
+        {(provider === "openai" || provider === "openrouter" || provider === "google" || provider === "custom") && (
+          <Field
+            label={tr("Model ID")}
+            required
+            hint={provider === "custom" ? tr("Use the prefix openai/<model-id>.") : tr("You can pick a preset above or type any model ID for this provider.")}
+          >
+            <Input required value={model} onChange={(e) => setModel(e.target.value)} placeholder={provider === "openrouter" ? "openrouter/anthropic/claude-sonnet-4" : provider === "google" ? "google/gemini-2.5-flash" : "openai/gpt-4.1"} />
+          </Field>
+        )}
+        {provider === "custom" && (
+          <Field label={tr("Base URL")} required hint={tr("OpenAI-compatible /v1 endpoint, for example https://api.example.com/v1.")}>
+            <Input type="url" required value={baseUrl} onChange={(e) => setBaseUrl(e.target.value)} placeholder="https://…/v1" />
+          </Field>
+        )}
         {usesPlan(model) && computer && !computer.connected && (
           <p className="callout">{tr("Your computer isn't connected, so this model can't run now. Connect it below.")}</p>
         )}
         {needsKey && (
-          <Field label={tr("Anthropic API key")} required={!hasKey} hint={tr("Stored encrypted and never shown again. Changing to the simulated model or to your plan deletes it.")}>
-            <Input type="password" autoComplete="off" required={!hasKey} value={key} placeholder={hasKey ? tr("Leave blank to keep the saved one") : ""} onChange={(e) => setKey(e.target.value)} />
+          <Field label={keyLabel(provider)} required={!hasKey && provider !== "custom"} hint={tr("Stored encrypted and never shown again. Changing to the simulated model or to your plan deletes it.")}>
+            <Input type="password" autoComplete="off" required={!hasKey && provider !== "custom"} value={key} placeholder={hasKey ? tr("Leave blank to keep the saved one") : ""} onChange={(e) => setKey(e.target.value)} />
           </Field>
         )}
-        <Button type="submit" disabled={save.isPending || (model === saved && key === "")}>{save.isPending ? tr("Checking…") : tr("Save model")}</Button>
+        <Button type="submit" disabled={save.isPending || !dirty}>{save.isPending ? tr("Checking…") : tr("Save model")}</Button>
       </form>
     </section>
   );

@@ -3,12 +3,17 @@ package api
 import (
 	"bytes"
 	"compress/gzip"
+	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"strings"
+	"time"
 
+	"tracebench/internal/agent"
+	"tracebench/internal/project"
 	"tracebench/internal/store"
 	"tracebench/internal/trace"
 )
@@ -95,7 +100,66 @@ func jsonItems(data []byte) (n int) {
 	return n
 }
 
+var webhookClient = &http.Client{Timeout: 5 * time.Second}
+
+func (s *Server) applyMonitors(ctx context.Context, st *store.Store, traces []*trace.Trace) {
+	if len(traces) == 0 {
+		return
+	}
+	projects, err := st.Projects(ctx)
+	if err != nil {
+		return
+	}
+	var monitored []project.Project
+	for _, p := range projects {
+		if p.Monitor != nil && len(p.Monitor.Checks) > 0 {
+			monitored = append(monitored, p)
+		}
+	}
+	if len(monitored) == 0 {
+		return
+	}
+	for _, t := range traces {
+		for _, p := range monitored {
+			if p.Monitor.Service != "" && !strings.EqualFold(p.Monitor.Service, t.Service) {
+				continue
+			}
+			checks := agent.EvaluateReceived(project.Setup{Case: project.Case{Checks: p.Monitor.Checks}}, t)
+			t.Checks = append(t.Checks, checks...)
+			var failed []trace.Check
+			for _, c := range checks {
+				if !c.Pass {
+					failed = append(failed, c)
+				}
+			}
+			if len(failed) > 0 && p.Monitor.WebhookURL != "" {
+				payload, _ := json.Marshal(map[string]any{
+					"event":        "trace.failed",
+					"projectId":    p.ID,
+					"projectName":  p.Name,
+					"traceId":      t.ID,
+					"traceName":    t.Name,
+					"service":      t.Service,
+					"failedChecks": failed,
+				})
+				go func(target string, body []byte) {
+					req, err := http.NewRequestWithContext(context.Background(), http.MethodPost, target, bytes.NewReader(body))
+					if err != nil {
+						return
+					}
+					req.Header.Set("Content-Type", "application/json")
+					res, err := webhookClient.Do(req)
+					if err == nil {
+						res.Body.Close()
+					}
+				}(p.Monitor.WebhookURL, payload)
+			}
+		}
+	}
+}
+
 func (s *Server) saveExport(r *http.Request, traces []*trace.Trace) (rejected int, reason string, err error) {
+	s.applyMonitors(r.Context(), s.data(r), traces)
 	rejected, err = s.data(r).Ingest(r.Context(), traces, s.keep)
 	if rejected > 0 {
 		reason = fmt.Sprintf("a trace can have up to %d spans and %d MB, and test runs can't be changed", maxTraceSpans, maxTraceBytes>>20)

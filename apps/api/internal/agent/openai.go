@@ -23,12 +23,16 @@ import (
 )
 
 const (
-	openAIPrefix    = "openai/"
-	openAIURL       = "https://api.openai.com/v1"
-	openAITimeout   = 10 * time.Minute
-	openAIRetries   = 4
-	maxRetryAfter   = time.Minute
-	maxOpenAIAnswer = 16 << 20
+	openAIPrefix     = "openai/"
+	openRouterPrefix = "openrouter/"
+	googlePrefix     = "google/"
+	openAIURL        = "https://api.openai.com/v1"
+	openRouterURL    = "https://openrouter.ai/api/v1"
+	googleOpenAIURL  = "https://generativelanguage.googleapis.com/v1beta/openai"
+	openAITimeout    = 10 * time.Minute
+	openAIRetries    = 4
+	maxRetryAfter    = time.Minute
+	maxOpenAIAnswer  = 16 << 20
 )
 
 type OpenAI struct {
@@ -45,6 +49,12 @@ func NewModel(ctx context.Context, name string) (Model, error) {
 	}
 	if id, ok := strings.CutPrefix(name, openAIPrefix); ok && id != "" {
 		return NewOpenAI(ctx, id, os.Getenv("OPENAI_BASE_URL"), os.Getenv("OPENAI_API_KEY"))
+	}
+	if id, ok := strings.CutPrefix(name, openRouterPrefix); ok && id != "" {
+		return NewOpenAI(ctx, id, cmp.Or(os.Getenv("OPENROUTER_BASE_URL"), openRouterURL), cmp.Or(os.Getenv("OPENROUTER_API_KEY"), os.Getenv("OPENAI_API_KEY")))
+	}
+	if id, ok := strings.CutPrefix(name, googlePrefix); ok && id != "" {
+		return NewOpenAI(ctx, id, cmp.Or(os.Getenv("GOOGLE_BASE_URL"), googleOpenAIURL), cmp.Or(os.Getenv("GOOGLE_API_KEY"), os.Getenv("GEMINI_API_KEY"), os.Getenv("OPENAI_API_KEY")))
 	}
 	if id, ok := strings.CutPrefix(name, claudeCodePrefix); ok && id != "" {
 		return NewClaudeCode(ctx, id)
@@ -69,6 +79,58 @@ func NewModel(ctx context.Context, name string) (Model, error) {
 			name, strings.Join(ClaudeModels(), ", "), claudeCodePrefix, codexPrefix, antigravityPrefix, ollamaPrefix, openCodePrefix, openAIPrefix)
 	}
 	return NewClaude(ctx, name)
+}
+
+func OpenAIWithKey(model, base, key string) (*OpenAI, error) {
+	base = strings.TrimRight(cmp.Or(strings.TrimSpace(base), openAIURL), "/")
+	u, err := url.Parse(base)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+		return nil, errors.New("base URL must start with http:// or https://")
+	}
+	return &OpenAI{client: &http.Client{Timeout: openAITimeout}, base: base, key: key, model: model, host: u.Host, wait: time.Second / 2}, nil
+}
+
+func ProviderBaseURL(model, customBase string) (id, base string, ok bool) {
+	customBase = strings.TrimSpace(customBase)
+	if id, ok := strings.CutPrefix(model, openAIPrefix); ok && id != "" {
+		return id, cmp.Or(customBase, openAIURL), true
+	}
+	if id, ok := strings.CutPrefix(model, openRouterPrefix); ok && id != "" {
+		return id, cmp.Or(customBase, openRouterURL), true
+	}
+	if id, ok := strings.CutPrefix(model, googlePrefix); ok && id != "" {
+		return id, cmp.Or(customBase, googleOpenAIURL), true
+	}
+	return "", "", false
+}
+
+func IsAPIModel(model string) bool {
+	if _, ok := prices[model]; ok {
+		return true
+	}
+	_, _, ok := ProviderBaseURL(model, "")
+	return ok
+}
+
+func ModelFromKey(model, key, baseURL string) (Model, error) {
+	if _, ok := prices[model]; ok {
+		return ClaudeWithKey(model, key), nil
+	}
+	if id, base, ok := ProviderBaseURL(model, baseURL); ok {
+		return OpenAIWithKey(id, base, key)
+	}
+	return nil, errors.New("there is no such model")
+}
+
+func CheckModelKey(ctx context.Context, model, key, baseURL string) error {
+	if _, ok := prices[model]; ok {
+		return CheckKey(ctx, model, key)
+	}
+	if id, base, ok := ProviderBaseURL(model, baseURL); ok {
+		_, err := NewOpenAI(ctx, id, base, key)
+		return err
+	}
+	return errors.New("there is no such model")
 }
 
 func NewOpenAI(ctx context.Context, model, base, key string) (*OpenAI, error) {

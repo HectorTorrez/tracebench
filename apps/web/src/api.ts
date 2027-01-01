@@ -1,6 +1,6 @@
 import { fromServer, lang, tr } from "./i18n";
 
-export type Check = { label: string; pass: boolean; got: string; spanId?: string };
+export type Check = { kind?: string; label: string; pass: boolean; got: string; spanId?: string };
 
 export type Span = {
   id: string;
@@ -20,10 +20,14 @@ export type Span = {
   inherited?: boolean;
 };
 
+export type TestedRef = { projectId: string; projectName: string; caseId: string };
+
 export type TraceSummary = {
   id: string;
   name: string;
   source: "demo" | "otlp";
+  service?: string;
+  testedBy?: TestedRef;
   projectId?: string;
   caseId?: string;
   promptId?: number;
@@ -62,8 +66,9 @@ export type CheckKind =
   | "judge";
 export type CheckDef = { kind: CheckKind; tool?: string; before?: string; args?: Record<string, string>; text?: string; max?: number };
 export type ChatMessage = { role: "user" | "assistant"; content: string };
-export type Case = { id: string; title: string; history?: ChatMessage[]; message: string; expect: string; checks: CheckDef[]; traceId?: string };
-export type Project = { id: string; name: string; example?: string; prompt: string; tools: Tool[]; cases: Case[]; agentUrl?: string; revision?: number };
+export type Case = { id: string; title: string; history?: ChatMessage[]; message: string; expect: string; checks: CheckDef[]; tags?: string[]; traceId?: string };
+export type Monitor = { service?: string; checks?: CheckDef[]; webhookUrl?: string };
+export type Project = { id: string; name: string; example?: string; prompt: string; tools: Tool[]; cases: Case[]; agentUrl?: string; judgeModel?: string; monitor?: Monitor; revision?: number };
 export type WorkspaceError = { file: string; error: string };
 export type WorkspaceInfo = { root: string; name: string; errors?: WorkspaceError[] };
 export type TeamMember = { userId: string; login: string; role: "owner" | "member"; joinedAt: number };
@@ -71,10 +76,10 @@ export type Team = { id: string; name: string; slug: string; role: "owner" | "me
 export type APIToken = { id: string; name: string; createdAt: number; createdBy?: string };
 export type SharedItem = { token: string; kind: "trace" | "version"; targetId: string; projectId?: string; createdAt: number; createdBy?: string; name: string; version?: number };
 export type TriedAgent = { ok: boolean; reply: string; tools: string[]; durationMs: number };
-export type ProjectFile = { version: 1; name: string; example?: string; prompt: string; agentUrl?: string; tools: Tool[]; cases: Case[] };
-export type TraceFilter = { source?: "otlp" | "demo"; search?: string; status?: "failed" | "ok"; project?: string; before?: number; limit?: number };
+export type ProjectFile = { version: 1; name: string; example?: string; prompt: string; agentUrl?: string; judgeModel?: string; monitor?: Monitor; tools: Tool[]; cases: Case[] };
+export type TraceFilter = { source?: "otlp" | "demo"; service?: string; search?: string; status?: "failed" | "ok"; project?: string; before?: number; limit?: number };
 export type ShareLink = { token: string; kind: "trace" | "version"; targetId: string; projectId?: string; url: string };
-export type RunMeta = { branch?: string; commit?: string; pr?: string; author?: string; ciUrl?: string; source?: string };
+export type RunMeta = { branch?: string; commit?: string; pr?: string; author?: string; ciUrl?: string; source?: string; label?: string; pinned?: boolean };
 export type ProjectSummary = {
   id: string;
   name: string;
@@ -99,6 +104,8 @@ export type Config = {
   teams?: Team[];
   activeTeam?: Team;
   models?: string[];
+  availableModels?: string[];
+  baseUrl?: string;
 };
 export type Computer = {
   connected: boolean;
@@ -146,6 +153,7 @@ export type Bench = {
 };
 export type Running = { text: string; startedAt: number; done: number; total: number; repeats?: number };
 export type Suggestion = { case: Case; responses: ({ tool: string } & Response)[]; why: string; rule?: string; question?: string };
+export type PromptFix = { prompt: string; summary: string };
 export type Rule = { id: string; label: string; detected: boolean; suggest: string };
 
 export class ApiError extends Error {
@@ -193,12 +201,13 @@ export const api = {
   running: (id: string) => request<{ running: Running | null }>(`${at(id)}/run`),
   tryAgent: (id: string, message: string) => request<TriedAgent>(`${at(id)}/try-agent`, { message }),
   suggest: (id: string, signal?: AbortSignal) => request<{ suggestions: Suggestion[] }>(`${at(id)}/suggest`, {}, "POST", signal),
+  suggestFix: (id: string, prompt: string) => request<PromptFix>(`${at(id)}/suggest-fix`, { prompt }),
   addProject: (body: { name: string; example?: string; agentUrl?: string; project?: ProjectFile }) => request<Project>("/api/projects", body),
   saveProject: (p: Omit<Project, "prompt"> & { prompt?: string }) => request<Project>(at(p.id), p, "PUT"),
   deleteProject: (id: string) => request<{ ok: true }>(at(id), {}, "DELETE"),
-  traces: ({ source, search, status, project, before, limit }: TraceFilter, signal?: AbortSignal) => {
+  traces: ({ source, service, search, status, project, before, limit }: TraceFilter, signal?: AbortSignal) => {
     const q = new URLSearchParams();
-    for (const [name, value] of Object.entries({ source, q: search, status, project, before, limit })) if (value) q.set(name, String(value));
+    for (const [name, value] of Object.entries({ source, service, q: search, status, project, before, limit })) if (value) q.set(name, String(value));
     return request<TraceSummary[]>(`/api/traces?${q}`, undefined, "GET", signal);
   },
   deleteTraces: (ids: string[]) => request<{ deleted: number }>("/api/traces/delete", { ids }),
@@ -211,14 +220,18 @@ export const api = {
       ...(model ? { model } : {}),
       ...(caseIds && caseIds.length > 0 ? { caseIds } : {}),
     }),
+  updateVersion: (id: string, vid: number, body: { label?: string; pinned?: boolean }) =>
+    request<{ ok: true }>(`${at(id)}/versions/${vid}`, body, "PUT"),
   stopRun: (id: string) => request<{ ok: true }>(`${at(id)}/run`, {}, "DELETE"),
   fork: (id: string, spanId: string, prompt: string) =>
     request<Trace>(`/api/traces/${encodeURIComponent(id)}/fork`, { spanId, prompt }),
   draftCase: (traceId: string) => request<CaseDraft>(`/api/traces/${encodeURIComponent(traceId)}/case`),
+  previewChecks: (traceId: string, checks: CheckDef[], signal?: AbortSignal) =>
+    request<{ checks: Check[]; pass: boolean }>(`/api/traces/${encodeURIComponent(traceId)}/preview-checks`, { checks }, "POST", signal),
   addCase: (traceId: string, body: { projectId: string; name: string; case: Case }) =>
     request<Project>(`/api/traces/${encodeURIComponent(traceId)}/case`, body),
   setAgentKey: (id: string, key: string) => request<{ ok: true }>(`${at(id)}/agent-key`, { key }, "PUT"),
-  setModel: (model: string, key: string) => request<{ ok: true }>("/api/account/model", { model, key }, "PUT"),
+  setModel: (model: string, key: string, baseUrl?: string) => request<{ ok: true }>("/api/account/model", { model, key, ...(baseUrl ? { baseUrl } : {}) }, "PUT"),
   newTraceKey: () => request<{ key: string }>("/api/account/trace-key", {}),
   computer: () => request<Computer>("/api/account/computer"),
   newConnectKey: () => request<{ key: string }>("/api/account/computer", {}),
@@ -234,8 +247,8 @@ export const api = {
   removeTeamMember: (teamId: string, userId: string) =>
     request<{ ok: true }>(`/api/teams/${encodeURIComponent(teamId)}/members/${encodeURIComponent(userId)}`, {}, "DELETE"),
   deleteTeam: (id: string) => request<{ ok: true }>(`/api/teams/${encodeURIComponent(id)}`, {}, "DELETE"),
-  setTeamModel: (id: string, model: string, key: string) =>
-    request<{ ok: true }>(`/api/teams/${encodeURIComponent(id)}/model`, { model, key }, "PUT"),
+  setTeamModel: (id: string, model: string, key: string, baseUrl?: string) =>
+    request<{ ok: true }>(`/api/teams/${encodeURIComponent(id)}/model`, { model, key, ...(baseUrl ? { baseUrl } : {}) }, "PUT"),
   newTeamTraceKey: (id: string) => request<{ key: string }>(`/api/teams/${encodeURIComponent(id)}/trace-key`, {}),
   tokens: () => request<APIToken[]>("/api/tokens"),
   createToken: (name: string) => request<{ token: APIToken; secret: string }>("/api/tokens", { name }),

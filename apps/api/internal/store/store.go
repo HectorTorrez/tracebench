@@ -155,6 +155,8 @@ type RunMeta struct {
 	Author string `json:"author,omitempty"`
 	CIURL  string `json:"ciUrl,omitempty"`
 	Source string `json:"source,omitempty"`
+	Label  string `json:"label,omitempty"`
+	Pinned bool   `json:"pinned,omitempty"`
 }
 
 type Prompt struct {
@@ -408,6 +410,69 @@ func (s *Store) addVersion(ctx context.Context, tx *sql.Tx, projectID string, r 
 	}
 	_, err := tx.ExecContext(ctx, `UPDATE prompts SET passing = ?, total = ? WHERE id = ?`, passing, len(ok), p.ID)
 	return p, err
+}
+
+func (s *Store) SetVersionMeta(ctx context.Context, projectID string, promptID int64, label *string, pinned *bool) error {
+	return s.tx(ctx, func(tx *sql.Tx) error {
+		if _, err := s.project(ctx, tx, projectID); err != nil {
+			return err
+		}
+		if pinned != nil && *pinned {
+			rows, err := tx.QueryContext(ctx, `SELECT id, meta FROM prompts WHERE project_id = ? AND id <> ? AND meta <> ''`, projectID, promptID)
+			if err != nil {
+				return err
+			}
+			type item struct {
+				id   int64
+				meta RunMeta
+			}
+			var unpin []item
+			for rows.Next() {
+				var id int64
+				var raw string
+				if err := rows.Scan(&id, &raw); err != nil {
+					rows.Close()
+					return err
+				}
+				var m RunMeta
+				if json.Unmarshal([]byte(raw), &m) == nil && m.Pinned {
+					m.Pinned = false
+					unpin = append(unpin, item{id, m})
+				}
+			}
+			rows.Close()
+			for _, u := range unpin {
+				b, _ := json.Marshal(u.meta)
+				if _, err := tx.ExecContext(ctx, `UPDATE prompts SET meta = ? WHERE id = ?`, string(b), u.id); err != nil {
+					return err
+				}
+			}
+		}
+		var raw string
+		err := tx.QueryRowContext(ctx, `SELECT meta FROM prompts WHERE id = ? AND project_id = ?`, promptID, projectID).Scan(&raw)
+		if errors.Is(err, sql.ErrNoRows) {
+			return ErrNotFound
+		}
+		if err != nil {
+			return err
+		}
+		var m RunMeta
+		if raw != "" {
+			_ = json.Unmarshal([]byte(raw), &m)
+		}
+		if label != nil {
+			m.Label = strings.TrimSpace(*label)
+			if len([]rune(m.Label)) > 48 {
+				m.Label = string([]rune(m.Label)[:48])
+			}
+		}
+		if pinned != nil {
+			m.Pinned = *pinned
+		}
+		b, _ := json.Marshal(m)
+		_, err = tx.ExecContext(ctx, `UPDATE prompts SET meta = ? WHERE id = ?`, string(b), promptID)
+		return err
+	})
 }
 
 func (s *Store) Prompts(ctx context.Context, projectID string) ([]Prompt, error) {
@@ -693,6 +758,7 @@ func (s *Store) Trace(ctx context.Context, id string) (*trace.Trace, error) {
 
 type Filter struct {
 	Source  string
+	Service string
 	Before  int64
 	Search  string
 	Failed  *bool
@@ -706,6 +772,9 @@ func (s *Store) Traces(ctx context.Context, f Filter) ([]trace.Trace, error) {
 	if f.Source != "" {
 		add(`source = ?`, f.Source)
 	}
+	if f.Service != "" {
+		add(`json_extract(data, '$.service') = ?`, f.Service)
+	}
 	if f.Project != "" {
 		add(`project_id = ?`, f.Project)
 	}
@@ -713,7 +782,8 @@ func (s *Store) Traces(ctx context.Context, f Filter) ([]trace.Trace, error) {
 		add(`(CASE WHEN COALESCE(json_array_length(data, '$.checks'), 0) > 0 THEN passed = 0 ELSE json_extract(data, '$.status') = 'error' END) = ?`, *f.Failed)
 	}
 	if text := plain(f.Search); text != "" {
-		add(`instr(plain(json_extract(data, '$.name')), ?) > 0`, text)
+		where += ` AND (instr(plain(json_extract(data, '$.name')), ?) > 0 OR instr(plain(COALESCE(json_extract(data, '$.service'), '')), ?) > 0 OR EXISTS (SELECT 1 FROM spans sp WHERE sp.trace_id = traces.id AND (instr(plain(json_extract(sp.data, '$.name')), ?) > 0 OR instr(plain(json_extract(sp.data, '$.input')), ?) > 0)))`
+		args = append(args, text, text, text, text)
 	}
 	rows, err := s.reads.QueryContext(ctx, `SELECT data FROM traces WHERE `+where+` ORDER BY created_at DESC, rowid DESC LIMIT ?`, append(args, f.Limit)...)
 	if err != nil {

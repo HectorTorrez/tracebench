@@ -468,17 +468,11 @@ func (s *Server) payForModel(r *http.Request, runs int, requested string) (agent
 		if key == "" {
 			return nil, httpError{http.StatusUnprocessableEntity, "save your API key again in Account"}
 		}
-		valid := false
-		for _, m := range agent.ClaudeModels() {
-			if m == requested {
-				valid = true
-				break
-			}
-		}
-		if !valid {
+		if !agent.IsAPIModel(requested) {
 			return nil, httpError{http.StatusBadRequest, "there is no such model"}
 		}
-		model = agent.ClaudeWithKey(requested, key)
+		baseURL, _ := from.ModelBaseURL(r.Context())
+		model, err = agent.ModelFromKey(requested, key, baseURL)
 	}
 	if err != nil {
 		return nil, err

@@ -4,7 +4,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import type { CaseDraft, CheckDef, Tool } from "./api";
+import { api, type CaseDraft, type CheckDef, type Tool } from "./api";
 import { useProject, useProjects } from "./data/projects";
 import { useAddCase, useCaseDraft } from "./data/traces";
 import { LoadError } from "./QueryState";
@@ -44,6 +44,24 @@ function Form({ traceId, draft, onClose }: { traceId: string; draft: CaseDraft; 
     keyed<CheckDef>({ kind: "replies" }),
     ...draft.tools.slice(0, 3).map((t) => keyed<CheckDef>({ kind: "called", tool: t.name })),
   ]);
+  const [preview, setPreview] = useState<{ pass: boolean } | null>(null);
+  useEffect(() => {
+    const clean = checks.map(({ key: _k, ...c }) => c).filter((c) => c.kind !== "judge");
+    if (clean.length === 0) {
+      setPreview(null);
+      return;
+    }
+    const ac = new AbortController();
+    const t = setTimeout(() => {
+      api.previewChecks(traceId, clean, ac.signal)
+        .then((res) => setPreview({ pass: res.pass }))
+        .catch(() => {});
+    }, 200);
+    return () => {
+      clearTimeout(t);
+      ac.abort();
+    };
+  }, [traceId, checks]);
   const target = useProject(projectId);
   const own = projectId === "" ? [] : target.data?.project.tools ?? [];
   const added = draft.tools.filter((t) => !own.some((o) => o.name === t.name));
@@ -103,6 +121,13 @@ function Form({ traceId, draft, onClose }: { traceId: string; draft: CaseDraft; 
         />
       ))}
       <Button type="button" variant="outline" size="sm" className="justify-self-start" onClick={() => setChecks([...checks, keyed<CheckDef>({ kind: "replies" })])}>{tr("Add check")}</Button>
+      {preview && (
+        <p className={preview.pass ? "callout" : "fine"} role="status">
+          {preview.pass
+            ? tr("With these checks, the original trace passes. Adjust them if you want to catch what went wrong.")
+            : tr("With these checks, the original trace fails — ready as a regression test.")}
+        </p>
+      )}
       </fieldset>
       {draft.tools.length > 0 && (
         <p className="fine">

@@ -85,7 +85,10 @@ func (s *Store) UserByConnectKey(ctx context.Context, key string) (User, error) 
 	return s.findUser(ctx, `connect_key = ?`, hash(key))
 }
 
-const modelKey = "anthropic"
+const (
+	modelKey        = "anthropic"
+	modelBaseURLKey = "model_base_url"
+)
 
 func AgentKey(projectID string) string { return "agent:" + projectID }
 
@@ -94,8 +97,23 @@ func (s *Store) SetModel(ctx context.Context, model, key string) error {
 		if err := s.setSecret(ctx, tx, modelKey, key); err != nil {
 			return err
 		}
+		if model == "" {
+			if err := s.setSecret(ctx, tx, modelBaseURLKey, ""); err != nil {
+				return err
+			}
+		}
 		return changed(tx.ExecContext(ctx, `UPDATE users SET model = ? WHERE id = ?`, model, s.user))
 	})
+}
+
+func (s *Store) SetModelBaseURL(ctx context.Context, baseURL string) error {
+	return s.tx(ctx, func(tx *sql.Tx) error {
+		return s.setSecret(ctx, tx, modelBaseURLKey, strings.TrimSpace(baseURL))
+	})
+}
+
+func (s *Store) ModelBaseURL(ctx context.Context) (string, error) {
+	return s.Secret(ctx, modelBaseURLKey)
 }
 
 func (s *Store) SetAgentKey(ctx context.Context, projectID, key string) error {

@@ -16,6 +16,7 @@ import { tr, plural } from "./i18n";
 
 const MANY = 8;
 const GUIDE = "tracebench-guide-hidden";
+const isLoopback = (raw: string) => /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?(\/|$)/i.test(raw);
 
 function useExample() {
   const router = useRouter();
@@ -161,18 +162,20 @@ function NewProject({ onClose }: { onClose: () => void }) {
   };
   const [submitted, setSubmitted] = useState(false);
   const importing = from === "file";
+  const otlp = from === "otlp";
   const example = config?.examples.find((x) => x.id === from);
   const accounts = !!config?.accounts;
   const trimmedUrl = agentUrl.trim();
-  const nameError = submitted && !example && !name.trim() ? tr("Enter a project name.") : undefined;
+  const localUrl = isLoopback(trimmedUrl);
+  const nameError = submitted && !example && !otlp && !name.trim() ? tr("Enter a project name.") : undefined;
   const agentUrlError = from !== "agent"
     ? undefined
-    : accounts && /^http:\/\//i.test(trimmedUrl)
-      ? tr("This server requires a public https:// address, not http:// or localhost.")
+    : accounts && /^http:\/\//i.test(trimmedUrl) && !localUrl
+      ? tr("This server requires a public https:// address or a localhost address (via your connected computer).")
       : submitted && !trimmedUrl
         ? tr("Enter the URL where your agent listens.")
-        : submitted && !(accounts ? /^https:\/\/.+/i : /^https?:\/\/.+/i).test(trimmedUrl)
-          ? accounts ? tr("Enter a valid https:// address.") : tr("Enter a valid http:// or https:// address.")
+        : submitted && !(accounts ? /^https:\/\/.+/i.test(trimmedUrl) || localUrl : /^https?:\/\/.+/i.test(trimmedUrl))
+          ? accounts ? tr("Enter a valid https:// or localhost address.") : tr("Enter a valid http:// or https:// address.")
           : undefined;
   const create = useAddProject({
     onSuccess: async (p) => {
@@ -188,15 +191,23 @@ function NewProject({ onClose }: { onClose: () => void }) {
     <Modal title={tr("New project")} onClose={onClose}>
       <form className="form" noValidate onSubmit={(e) => {
         e.preventDefault();
+        if (otlp) {
+          onClose();
+          void router.navigate({ to: "/traces", search: { connect: true } });
+          return;
+        }
         setSubmitted(true);
         const badName = !example && !name.trim();
-        const badUrl = from === "agent" && (!(accounts ? /^https:\/\/.+/i : /^https?:\/\/.+/i).test(trimmedUrl));
+        const badUrl = from === "agent" && !(accounts ? /^https:\/\/.+/i.test(trimmedUrl) || localUrl : /^https?:\/\/.+/i.test(trimmedUrl));
         if (badName || badUrl || (importing && !file)) return;
         create.mutate({ name, example: example?.id, agentUrl: from === "agent" ? trimmedUrl : undefined, project: importing ? file : undefined });
       }}>
         <fieldset>
           <legend>{tr("What do you want to test?")}</legend>
           <RadioGroup value={from} onValueChange={(v) => { setFrom(v); setSubmitted(false); }}>
+            <Choice value="otlp" title={tr("Traces from my agent (OTLP)")}>
+              {tr("No custom endpoint needed. Send OpenTelemetry traces and turn failures into tests.")}
+            </Choice>
             <Choice value="agent" title={tr("An agent I already have")} />
             <Choice value="model" title={tr("A prompt and tools I define here")} />
             {config?.examples.map((x) => <Choice key={x.id} value={x.id} title={tr("A copy of the example {0}", x.name)} />)}
@@ -213,17 +224,21 @@ function NewProject({ onClose }: { onClose: () => void }) {
             {!!(file as { promptFile?: string } | undefined)?.promptFile && !file?.prompt && <p className="callout">{tr("The prompt of this project is in another file, {0}. Paste it in the editor after importing.", (file as { promptFile?: string }).promptFile)}</p>}
           </>
         )}
-        <Field label={tr("Project name")} required={!example} error={nameError}>
-          <Input required={!example} maxLength={100} value={name} placeholder={example?.name} onChange={(e) => setName(e.target.value)} />
-        </Field>
+        {!otlp && (
+          <Field label={tr("Project name")} required={!example} error={nameError}>
+            <Input required={!example} maxLength={100} value={name} placeholder={example?.name} onChange={(e) => setName(e.target.value)} />
+          </Field>
+        )}
         {from === "agent" && (
           <Field label={tr("Agent URL")} required error={agentUrlError} hint={tr("TraceBench sends each test to this URL. The project's settings show the format of the answer.")}>
-            <Input type="url" required pattern={accounts ? "https://.+" : "https?://.+"} placeholder={accounts ? "https://…" : "http://localhost:4710"} value={agentUrl} onChange={(e) => setAgentUrl(e.target.value)} />
+            <Input type="url" required pattern="https?://.+" placeholder={accounts ? "https://… or http://localhost:4710" : "http://localhost:4710"} value={agentUrl} onChange={(e) => setAgentUrl(e.target.value)} />
           </Field>
         )}
         <footer>
           <ModalClose variant="outline">{tr("Cancel")}</ModalClose>
-          <Button type="submit" disabled={create.isPending || (importing && !file)}>{create.isPending ? tr("Creating…") : tr("Create project")}</Button>
+          <Button type="submit" disabled={create.isPending || (importing && !file)}>
+            {otlp ? tr("Open traces setup") : create.isPending ? tr("Creating…") : tr("Create project")}
+          </Button>
         </footer>
       </form>
     </Modal>

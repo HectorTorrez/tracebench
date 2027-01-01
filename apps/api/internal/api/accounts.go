@@ -104,7 +104,8 @@ func (s *Server) modelFor(r *http.Request) (agent.Model, error) {
 		if key == "" {
 			return nil, httpError{http.StatusUnprocessableEntity, "save your API key again in Account"}
 		}
-		return agent.ClaudeWithKey(team.Model, key), nil
+		baseURL, _ := s.data(r).ModelBaseURL(r.Context())
+		return agent.ModelFromKey(team.Model, key, baseURL)
 	}
 	u := userOf(r)
 	if u.Model == "" {
@@ -120,7 +121,8 @@ func (s *Server) modelFor(r *http.Request) (agent.Model, error) {
 	if key == "" {
 		return nil, httpError{http.StatusUnprocessableEntity, "save your API key again in Account"}
 	}
-	return agent.ClaudeWithKey(u.Model, key), nil
+	baseURL, _ := s.store.As(u.ID).ModelBaseURL(r.Context())
+	return agent.ModelFromKey(u.Model, key, baseURL)
 }
 
 type limiter struct {
@@ -310,10 +312,15 @@ func (s *Server) logout(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) setModel(r *http.Request) (any, error) {
-	var in struct{ Model, Key string }
+	var in struct {
+		Model   string `json:"model"`
+		Key     string `json:"key"`
+		BaseURL string `json:"baseUrl"`
+	}
 	if err := decode(r, &in); err != nil {
 		return nil, err
 	}
+	in.Model = strings.TrimSpace(in.Model)
 	if in.Model == "" {
 		return map[string]bool{"ok": true}, s.personal(r).SetModel(r.Context(), "", "")
 	}
@@ -327,7 +334,7 @@ func (s *Server) setModel(r *http.Request) (any, error) {
 		}
 		return map[string]bool{"ok": true}, s.personal(r).SetModel(r.Context(), in.Model, "")
 	}
-	if !slices.Contains(agent.ClaudeModels(), in.Model) {
+	if !agent.IsAPIModel(in.Model) {
 		return nil, httpError{http.StatusBadRequest, "there is no such model"}
 	}
 	key := strings.TrimSpace(in.Key)
@@ -337,16 +344,20 @@ func (s *Server) setModel(r *http.Request) (any, error) {
 			return nil, err
 		}
 	}
-	if key == "" {
-		return nil, httpError{http.StatusBadRequest, "add your Anthropic API key"}
+	baseURL := strings.TrimSpace(in.BaseURL)
+	if key == "" && baseURL == "" {
+		return nil, httpError{http.StatusBadRequest, "add your API key"}
 	}
 	if err := s.spend(r, "runs", 1, runsPerHour); err != nil {
 		return nil, err
 	}
-	if err := agent.CheckKey(r.Context(), in.Model, key); err != nil {
+	if err := agent.CheckModelKey(r.Context(), in.Model, key, baseURL); err != nil {
 		return nil, httpError{http.StatusUnprocessableEntity, err.Error()}
 	}
-	return map[string]bool{"ok": true}, s.personal(r).SetModel(r.Context(), in.Model, key)
+	if err := s.personal(r).SetModel(r.Context(), in.Model, key); err != nil {
+		return nil, err
+	}
+	return map[string]bool{"ok": true}, s.personal(r).SetModelBaseURL(r.Context(), baseURL)
 }
 
 func (s *Server) newTraceKey(r *http.Request) (any, error) {

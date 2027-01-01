@@ -29,6 +29,7 @@ func (a App) test(ctx context.Context, args []string) (err error) {
 	baselinePath, jsonPath, junitPath := fs.String("baseline", "", ""), fs.String("json", "", ""), fs.String("junit", "", "")
 	agentURL, dbPath := fs.String("agent-url", "", ""), fs.String("db", "", "")
 	filterFlag := fs.String("filter", "", "")
+	tagFlag := fs.String("tag", "", "")
 	modelsFlag := fs.String("models", "", "")
 	publishFlag := fs.String("publish", "", "")
 	shareFlag := fs.Bool("share", false, "")
@@ -47,6 +48,7 @@ func (a App) test(ctx context.Context, args []string) (err error) {
 		return misused("--repeat must be from 1 to 10")
 	}
 	filters := parseFilters(*filterFlag)
+	tags := parseFilters(*tagFlag)
 
 	var projects []project.Project
 	from := map[string]string{}
@@ -66,11 +68,20 @@ func (a App) test(ctx context.Context, args []string) (err error) {
 				continue
 			}
 		}
+		if len(tags) > 0 {
+			p.Cases = filterCasesByTags(p.Cases, tags)
+			if len(p.Cases) == 0 {
+				continue
+			}
+		}
 		totalCases += len(p.Cases)
 		projects = append(projects, p)
 	}
 	if len(filters) > 0 && totalCases == 0 {
 		return misused("no tests matched --filter %q", *filterFlag)
+	}
+	if len(tags) > 0 && totalCases == 0 {
+		return misused("no tests matched --tag %q", *tagFlag)
 	}
 	if *listFlag {
 		for i, p := range projects {
@@ -465,6 +476,23 @@ func parseFilters(raw string) []string {
 	for _, part := range strings.Split(raw, ",") {
 		if s := strings.TrimSpace(project.Fold(part)); s != "" {
 			out = append(out, s)
+		}
+	}
+	return out
+}
+
+func filterCasesByTags(cases []project.Case, tags []string) []project.Case {
+	want := make(map[string]bool, len(tags))
+	for _, t := range tags {
+		want[strings.ToLower(t)] = true
+	}
+	var out []project.Case
+	for _, c := range cases {
+		for _, t := range c.Tags {
+			if want[strings.ToLower(t)] {
+				out = append(out, c)
+				break
+			}
 		}
 	}
 	return out

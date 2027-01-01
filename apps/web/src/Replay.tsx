@@ -314,7 +314,7 @@ function Replay({ trace }: { trace: Trace }) {
                     <Icon name={c.pass ? "pass" : "fail"} />
                     <div>
                       {fromServer(c.label)}<span className="sr-only">{c.pass ? tr(": passed") : tr(": failed")}</span>
-                      {!c.pass && <p>{fromServer(c.got)}</p>}
+                      {(!c.pass || c.kind === "judge" || c.label.startsWith("Judge:")) && c.got && <p>{fromServer(c.got)}</p>}
                     </div>
                     {!c.pass && c.spanId && (
                       <Button type="button" variant="outline" size="xs" onClick={() => jump(spans.findIndex((s) => s.id === c.spanId))}>{tr("Go to step")}</Button>
@@ -451,6 +451,9 @@ function Comparison({ fork }: { fork: Trace }) {
             {run.running && ours ? tr("Running, {0} of {1}", run.running.done, run.running.total) : run.busy ? tr("Running all tests…") : tr("Run all tests with this prompt")}
           </Button>
         )}
+      {original.data && (
+        <ForkRunDiff original={original.data} fork={fork} />
+      )}
       {originalPrompt !== undefined && fork.promptText !== undefined && (
         <details>
           <summary>{tr("What changed in the prompt")}</summary>
@@ -458,6 +461,54 @@ function Comparison({ fork }: { fork: Trace }) {
         </details>
       )}
     </div>
+  );
+}
+
+function traceReply(t: Trace): string {
+  for (let i = t.spans.length - 1; i >= 0; i--) {
+    const sp = t.spans[i]!;
+    if (sp.kind === "llm") {
+      const d = parse<Decision>(sp.output);
+      if (d?.reply) return d.reply;
+      if (sp.output && !sp.output.trim().startsWith("{")) return sp.output.trim();
+    }
+    if ((sp.kind === "agent" || sp.kind === "other") && sp.output) return sp.output.trim();
+  }
+  return "";
+}
+
+function ForkRunDiff({ original, fork }: { original: Trace; fork: Trace }) {
+  const origTools = original.spans.filter((s) => s.kind === "tool").map((s) => `${s.name}(${s.input})`);
+  const forkTools = fork.spans.filter((s) => s.kind === "tool").map((s) => `${s.inherited ? "" : "★ "}${s.name}(${s.input})`);
+  const origReply = traceReply(original);
+  const forkReply = traceReply(fork);
+  const sameTools = origTools.join("\n") === fork.spans.filter((s) => s.kind === "tool").map((s) => `${s.name}(${s.input})`).join("\n");
+  const sameReply = origReply === forkReply;
+  if (sameTools && sameReply) return null;
+  return (
+    <details open>
+      <summary>{tr("What changed in the run")}</summary>
+      <div className="mt-2 grid gap-3">
+        {!sameTools && (
+          <div className="grid gap-2 md:grid-cols-2">
+            <div>
+              <p className="fine"><strong>{tr("Original tool calls")}</strong></p>
+              {origTools.length === 0 ? <p className="fine">{tr("None")}</p> : <pre>{origTools.join("\n")}</pre>}
+            </div>
+            <div>
+              <p className="fine"><strong>{tr("Fork tool calls")}</strong></p>
+              {forkTools.length === 0 ? <p className="fine">{tr("None")}</p> : <pre>{forkTools.join("\n")}</pre>}
+            </div>
+          </div>
+        )}
+        {!sameReply && (
+          <div>
+            <p className="fine"><strong>{tr("Final reply")}</strong></p>
+            <PromptDiff from={origReply} to={forkReply} />
+          </div>
+        )}
+      </div>
+    </details>
   );
 }
 

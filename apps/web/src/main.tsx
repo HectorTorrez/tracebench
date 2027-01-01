@@ -448,11 +448,13 @@ const setup = createRoute({
 const traces = createRoute({
   getParentRoute: () => root,
   path: "/traces",
-  validateSearch: (s: Record<string, unknown>): { view?: "runs"; q?: string; status?: "failed" | "ok"; project?: string } => ({
+  validateSearch: (s: Record<string, unknown>): { view?: "runs"; q?: string; status?: "failed" | "ok"; project?: string; service?: string; connect?: true } => ({
     ...(s.view === "runs" ? { view: "runs" } : {}),
     ...(text(s.q) ? { q: text(s.q) } : {}),
     ...(s.status === "failed" || s.status === "ok" ? { status: s.status } : {}),
     ...(text(s.project) ? { project: text(s.project) } : {}),
+    ...(text(s.service) ? { service: text(s.service) } : {}),
+    ...(String(s.connect) === "true" ? { connect: true } : {}),
   }),
   component: page(() => import("./Traces"), "TracesPage"),
 });

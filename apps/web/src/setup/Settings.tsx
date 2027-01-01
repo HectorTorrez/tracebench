@@ -5,14 +5,15 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { RadioGroup } from "@/components/ui/radio-group";
 import { adviseError } from "../advice";
-import { ApiError, ms, type Project, type ProjectFile } from "../api";
+import { ApiError, type CheckDef, ms, type Project, type ProjectFile } from "../api";
 import { download, fileName } from "../csv";
 import { useComputer, useConfig } from "../data/account";
 import { useAddProject, useSaveAgentKey, useTryAgent } from "../data/projects";
 import { Fixes } from "../Fixes";
 import { fromServer, tr } from "../i18n";
 import { Choice, confirm, Copy, Field, Status } from "../ui";
-import type { Draft, Edit } from "./draft";
+import { CheckEditor } from "./CheckEditor";
+import { type Draft, type Edit, toolNames } from "./draft";
 import { HowToRun } from "./HowToRun";
 import { AgentWithPlan } from "./PlanGuide";
 
@@ -129,6 +130,65 @@ export function Settings({ draft, savedUrl, external, setExternal, hasAgentKey, 
           <AgentWithPlan />
         </div>
       )}
+      <Field
+        label={tr("Judge model (optional)")}
+        hint={tr("Overrides the model used for LLM-as-a-judge checks (for example: claude-haiku-4-5-20251001, openai/gpt-4o-mini, or openrouter/...). Leave empty to use the run model or JUDGE_MODEL.")}
+      >
+        <Input maxLength={120} value={draft.judgeModel ?? ""} placeholder={tr("Same as run model")} onChange={(e) => edit((d) => ({ ...d, judgeModel: e.target.value }))} />
+      </Field>
+      <details open={!!draft.monitor?.checks?.length || !!draft.monitor?.webhookUrl}>
+        <summary>{tr("Production trace monitoring (online evals)")}</summary>
+        <div className="fields pt-3">
+          <p className="fine">{tr("Automatically score incoming OTLP traces with checks and optionally send a JSON webhook alert when any check fails.")}</p>
+          <Field label={tr("OTLP service name (optional)")} hint={tr("Matches service.name on incoming traces. Leave blank to monitor all incoming traces.")}>
+            <Input
+              maxLength={120}
+              value={draft.monitor?.service ?? ""}
+              placeholder="checkout-agent"
+              onChange={(e) => edit((d) => ({ ...d, monitor: { ...d.monitor, service: e.target.value } }))}
+            />
+          </Field>
+          <Field label={tr("Alert webhook URL (optional)")} hint={tr("Receives a POST JSON payload whenever a monitored trace fails a check.")}>
+            <Input
+              type="url"
+              value={draft.monitor?.webhookUrl ?? ""}
+              placeholder="https://hooks.slack.com/services/…"
+              onChange={(e) => edit((d) => ({ ...d, monitor: { ...d.monitor, webhookUrl: e.target.value } }))}
+            />
+          </Field>
+          <div className="grid gap-2">
+            <p className="fine"><strong>{tr("Online checks")}</strong></p>
+            {(draft.monitor?.checks ?? []).map((check, i) => (
+              <CheckEditor
+                key={i}
+                check={check}
+                tools={toolNames(draft.tools)}
+                onChange={(change) => edit((d) => {
+                  const list = [...(d.monitor?.checks ?? [])];
+                  list[i] = { ...list[i]!, ...change };
+                  return { ...d, monitor: { ...d.monitor, checks: list } };
+                })}
+                onRemove={() => edit((d) => ({
+                  ...d,
+                  monitor: { ...d.monitor, checks: (d.monitor?.checks ?? []).filter((_, j) => j !== i) },
+                }))}
+              />
+            ))}
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="justify-self-start"
+              onClick={() => edit((d) => ({
+                ...d,
+                monitor: { ...d.monitor, checks: [...(d.monitor?.checks ?? []), { kind: "replies" } as CheckDef] },
+              }))}
+            >
+              {tr("Add check")}
+            </Button>
+          </div>
+        </div>
+      </details>
       {children}
     </>
   );
@@ -257,8 +317,8 @@ function TryAgent({ id, ready, message, accounts }: { id: string; ready: boolean
 
 export function Carry({ project, dirty }: { project: Project; dirty: boolean }) {
   const navigate = useNavigate();
-  const file = ({ name, example, prompt, agentUrl, tools, cases }: Project): ProjectFile => ({
-    version: 1, name, example, prompt, agentUrl, tools, cases: cases.map((c) => ({ ...c, traceId: undefined })),
+  const file = ({ name, example, prompt, agentUrl, judgeModel, tools, cases }: Project): ProjectFile => ({
+    version: 1, name, example, prompt, agentUrl, ...(judgeModel ? { judgeModel } : {}), tools, cases: cases.map((c) => ({ ...c, traceId: undefined })),
   });
   const duplicate = useAddProject({
     onSuccess: async (p) => {

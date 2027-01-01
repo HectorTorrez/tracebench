@@ -146,6 +146,7 @@ function TeamsSection() {
 function TeamOwnerControls({ team, models }: { team: Team; models: string[] }) {
   const [model, setModel] = useState(team.model ?? "");
   const [key, setKey] = useState("");
+  const [baseUrl, setBaseUrl] = useState("");
   const saveModel = useSaveTeamModel(team.id, {
     onSuccess: () => {
       setKey("");
@@ -153,6 +154,8 @@ function TeamOwnerControls({ team, models }: { team: Team; models: string[] }) {
     },
   });
   const traceKey = useNewTeamTraceKey(team.id);
+  const presets = [...models, "openai/gpt-4.1", "openai/gpt-4o-mini", "openrouter/anthropic/claude-sonnet-4", "google/gemini-2.5-flash"];
+  const isCustomOpenAI = model.startsWith("openai/") || model.startsWith("openrouter/") || model.startsWith("google/");
 
   return (
     <details>
@@ -160,21 +163,35 @@ function TeamOwnerControls({ team, models }: { team: Team; models: string[] }) {
       <div className="fields mt-3">
         <form className="fields plain" onSubmit={(e) => {
           e.preventDefault();
-          saveModel.mutate({ model, key });
+          saveModel.mutate({ model: model.trim(), key, baseUrl: baseUrl.trim() });
         }}>
           <Field label={tr("Model")}>
             <Picker
-              value={model || "simulated"}
-              onChange={(v) => setModel(v === "simulated" ? "" : v)}
-              options={[{ value: "simulated", label: tr("Simulated") }, ...models.map((m) => ({ value: m, label: m }))]}
+              value={!model ? "simulated" : presets.includes(model) ? model : "__custom"}
+              onChange={(v) => setModel(v === "simulated" ? "" : v === "__custom" ? model : v)}
+              options={[
+                { value: "simulated", label: tr("Simulated") },
+                ...presets.map((m) => ({ value: m, label: m })),
+                ...(!presets.includes(model) && model ? [{ value: "__custom", label: model }] : []),
+              ]}
             />
           </Field>
           {model !== "" && (
-            <Field label={tr("Anthropic API key")} required={!team.model}>
-              <Input type="password" autoComplete="off" required={!team.model} value={key} placeholder={team.model ? tr("Leave blank to keep the saved one") : ""} onChange={(e) => setKey(e.target.value)} />
-            </Field>
+            <>
+              <Field label={tr("Model ID")} hint={tr("Supports Claude models, openai/<id>, openrouter/<id>, or google/<id>.")}>
+                <Input value={model} onChange={(e) => setModel(e.target.value)} />
+              </Field>
+              {isCustomOpenAI && (
+                <Field label={tr("Base URL (optional)")} hint={tr("Leave blank for the provider default, or enter a custom OpenAI-compatible /v1 URL.")}>
+                  <Input type="url" value={baseUrl} placeholder="https://…/v1" onChange={(e) => setBaseUrl(e.target.value)} />
+                </Field>
+              )}
+              <Field label={tr("API key")} required={!team.model && !baseUrl.trim()}>
+                <Input type="password" autoComplete="off" required={!team.model && !baseUrl.trim()} value={key} placeholder={team.model ? tr("Leave blank to keep the saved one") : ""} onChange={(e) => setKey(e.target.value)} />
+              </Field>
+            </>
           )}
-          <Button type="submit" size="sm" disabled={saveModel.isPending || (model === (team.model ?? "") && key === "")}>{tr("Save model")}</Button>
+          <Button type="submit" size="sm" disabled={saveModel.isPending || (model === (team.model ?? "") && key === "" && baseUrl === "")}>{tr("Save model")}</Button>
         </form>
 
         <div className="grid justify-items-start gap-2">

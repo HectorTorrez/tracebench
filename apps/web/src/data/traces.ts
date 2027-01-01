@@ -9,7 +9,7 @@ const PAGE = 200;
 export const traceQuery = (id: string) => queryOptions({ queryKey: keys.traces.detail(id), queryFn: () => api.trace(id) });
 export const useTrace = (id: string) => useQuery(traceQuery(id));
 
-export function useTraces(filter: Pick<TraceFilter, "source" | "search" | "status" | "project">) {
+export function useTraces(filter: Pick<TraceFilter, "source" | "service" | "search" | "status" | "project">) {
   return useInfiniteQuery({
     queryKey: keys.traces.page(filter),
     queryFn: ({ pageParam, signal }) => api.traces({ ...filter, before: pageParam }, signal),

@@ -167,6 +167,16 @@ export const useTryAgent = (id: string) => useMutation({ mutationFn: (message: s
 export const useSuggestTests = (id: string) =>
   useMutation({ mutationFn: async (signal: AbortSignal) => (await api.suggest(id, signal)).suggestions, meta: { quiet: true } });
 
+export function useUpdateVersion(id: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ vid, label, pinned }: { vid: number; label?: string; pinned?: boolean }) => api.updateVersion(id, vid, { label, pinned }),
+    onSuccess: async () => {
+      await client.invalidateQueries({ queryKey: keys.projects.detail(id) });
+    },
+  });
+}
+
 export function useLatestProject<Vars>(id: string, { onSuccess }: { onSuccess: After<Bench, Vars> }) {
   const client = useQueryClient();
   return useMutation({
