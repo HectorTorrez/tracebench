@@ -3,7 +3,15 @@ import { es, esServer, type Text } from "./es";
 
 export type Lang = "es" | "en";
 
-export let lang: Lang = localStorage.getItem("lang") === "en" ? "en" : "es";
+const isLang = (value: string | null | undefined): value is Lang => value === "es" || value === "en";
+
+function preferredLang(): Lang {
+  const chosen = localStorage.getItem("lang");
+  if (isLang(chosen)) return chosen;
+  return navigator.languages.map((tag) => tag.toLowerCase().split("-")[0]).find(isLang) ?? "en";
+}
+
+export let lang: Lang = preferredLang();
 function tell() {
   document.documentElement.lang = lang;
   document.cookie = `lang=${lang}; path=/; max-age=31536000; samesite=lax`;

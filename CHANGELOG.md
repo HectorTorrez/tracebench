@@ -4,6 +4,10 @@ Notable changes to TraceBench. Versions follow [Semantic Versioning](https://sem
 
 ## Unreleased
 
+### Changed
+
+- The first visit opens in the language of your browser, Spanish or English, and in English for any other. A language you chose before stays.
+
 ## [0.1.0] - 2027-01-01
 
 ### Added

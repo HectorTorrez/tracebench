@@ -1,8 +1,9 @@
 import { beforeEach, expect, test, vi } from "vitest";
 
-async function load(lang: string) {
+async function load(chosen: string | null, languages: string[] = []) {
   vi.resetModules();
-  vi.stubGlobal("localStorage", { getItem: () => lang });
+  vi.stubGlobal("localStorage", { getItem: () => chosen });
+  vi.stubGlobal("navigator", { languages });
   vi.stubGlobal("document", { documentElement: {} });
   return import("./i18n");
 }
@@ -37,4 +38,19 @@ test("English leaves server messages alone", async () => {
 
 test("plurals in Spanish", () => {
   expect([es.plural(1, "check"), es.plural(2, "tool")]).toEqual(["1 comprobación", "2 herramientas"]);
+});
+
+test.each([
+  [["es-CL", "en"], "es"],
+  [["en-US", "es"], "en"],
+  [["fr-FR", "es-MX", "en"], "es"],
+  [["fr-FR", "de"], "en"],
+  [[], "en"],
+])("without a choice, a browser set to %j gets %s", async (languages, expected) => {
+  expect((await load(null, languages)).lang).toBe(expected);
+});
+
+test("a chosen language wins over the browser", async () => {
+  expect((await load("es", ["en-US"])).lang).toBe("es");
+  expect((await load("en", ["es-CL"])).lang).toBe("en");
 });

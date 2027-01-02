@@ -186,7 +186,7 @@ scripts/    # Dev runner and sample OTLP trace sender
 
 ## Language
 
-The interface is in **Spanish** and **English** (defaults to Spanish; switch in the sidebar or sign-in page, or set `LOCALE=en`). All UI strings live in [`apps/web/src/es.ts`](apps/web/src/es.ts) and are verified by tests.
+The interface is in **Spanish** and **English** (it follows your browser, or English if it asks for neither; switch in the sidebar or on the landing page). `LOCALE=en` creates the built-in examples in English instead of Spanish when the server first starts. All UI strings live in [`apps/web/src/es.ts`](apps/web/src/es.ts) and are verified by tests.
 
 ## Self-hosting & multi-user accounts
 
