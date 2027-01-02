@@ -169,6 +169,8 @@ test("connects a computer with a plan, chooses its model and disconnects it", as
   expect(alive.ok()).toBe(true);
   await expect(page.getByText("Connected: laptop, with Claude Code, Codex, Antigravity CLI, Ollama, OpenCode.")).toBeVisible();
   await expect(page.getByText(key)).toBeHidden();
+  await page.getByRole("combobox", { name: "Provider" }).click();
+  await page.getByRole("option", { name: "Connected computer" }).click();
   await page.getByRole("combobox", { name: "Model" }).click();
   await expect(page.getByRole("option", { name: "gemini-helium-high (your Google plan)" })).toBeVisible();
   await expect(page.getByRole("option", { name: "llama3.2 (Ollama)" })).toBeVisible();

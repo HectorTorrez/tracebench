@@ -2,6 +2,12 @@
 
 Replay an AI agent's run step by step, change the prompt at the exact point where it went wrong, and see which eval tests the change fixes or breaks — in the browser or from the CLI in CI.
 
+**Live demo:** [tracebench.hectortorrez.com](https://tracebench.hectortorrez.com)
+
+![TraceBench eval results matrix](docs/images/eval-matrix.png)
+
+![TraceBench step-by-step trace replay and prompt fork](docs/images/trace-replay.png)
+
 ## Quick start
 
 Needs Go 1.27+, Node 24+ and pnpm.

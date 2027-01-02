@@ -71,7 +71,7 @@ test("traces are searched on the server, and the chosen ones deleted", async ({ 
   await sendTrace(request, `${mark}-one`);
   await sendTrace(request, `${mark}-two`);
   await page.goto("/traces");
-  await page.getByRole("searchbox", { name: "Search by name" }).fill(mark.toUpperCase());
+  await page.getByRole("searchbox", { name: "Search name, input, or tool" }).fill(mark.toUpperCase());
   await expect(page).toHaveURL(new RegExp(`q=${mark.toUpperCase()}`));
   await expect(page.locator(".list tbody tr")).toHaveCount(2);
   await page.reload();

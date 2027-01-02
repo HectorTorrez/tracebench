@@ -4,7 +4,11 @@ Notable changes to TraceBench. Versions follow [Semantic Versioning](https://sem
 
 ## Unreleased
 
+## [0.1.0] - 2027-01-01
+
 ### Added
+
+- Open Graph and Twitter social preview metadata (`og:image`, `twitter:card`) plus UI screenshots and live demo link in the README.
 
 - "Create a key", in the settings of an agent of your own: TraceBench makes the key, saves it and gives you the command that starts the example agent with it. You no longer make up a password and write it in two places.
 - "Run failing" runs only the tests that fail, and "Share" in the results copies a link to the latest version.
