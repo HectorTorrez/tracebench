@@ -278,7 +278,7 @@ func (s *Server) addVersion(r *http.Request) (any, error) {
 	defer s.finish(j)
 	p, err := st.Project(ctx, r.PathValue("id"))
 	if err != nil {
-		return nil, err
+		return nil, because(ctx, err)
 	}
 	text, err := "", error(nil)
 	if p.AgentURL == "" || !blank(in.Text) {
@@ -345,7 +345,7 @@ func (s *Server) reset(r *http.Request) (any, error) {
 	defer s.finish(j)
 	p, err := st.Project(ctx, r.PathValue("id"))
 	if err != nil {
-		return nil, err
+		return nil, because(ctx, err)
 	}
 	e, ok := project.FindExample(p.Example, s.lang(r))
 	if !ok {
